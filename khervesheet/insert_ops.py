@@ -1001,6 +1001,9 @@ def save_insert_data(sheet):
                 boxes[f"{r},{c}"] = (it.checkState() == Qt.Checked)
     if boxes:
         d['checkboxes'] = boxes
+    rules = getattr(sheet, '_cond_rules', None)
+    if rules:
+        d['cond_formats'] = rules
     btns = getattr(sheet, '_cell_buttons', {})
     if btns:
         d['buttons'] = {f"{r},{c}": v for (r, c), v in btns.items()}
@@ -1012,6 +1015,8 @@ def load_insert_data(sheet, json_str):
     if not json_str:
         return
     d = json.loads(json_str)
+    if 'cond_formats' in d and hasattr(sheet, '_cond_rules'):
+        sheet._cond_rules[:] = list(d['cond_formats'])
     if 'buttons' in d:
         sheet._cell_buttons.clear()
         for k, spec in d['buttons'].items():

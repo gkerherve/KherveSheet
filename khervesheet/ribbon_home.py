@@ -207,7 +207,10 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
     _track_number_format(w, num)
 
     # ── Styles ──────────────────────────────────────────────────────
+    from .cond_format import build_menu as cond_menu
     home.add_group("Styles", rows=[
+        [b.menu_act("Conditional Formatting",
+                    ic("mdi.table-heart"), cond_menu(w))],
         [b.menu_act("Format as Table", icons.table_design_icon(ico),
                     w._table_design_menu)],
         [b.act("Cell Styles", ic("mdi.format-paint", accent), fmt_cells)]])

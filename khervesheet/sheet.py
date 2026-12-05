@@ -1417,6 +1417,8 @@ class SheetWidget(CellValues, QWidget):
         from .excel_keys import InlineEditorKeys
         self._editor_keys = InlineEditorKeys(self)
         self._fmt_delegate.editor_hook = self._editor_keys.attach
+        from .cond_format import attach as _cond_attach
+        _cond_attach(self)
 
     # ── Public API ───────────────────────────────────────────────────
     def clear_all_data(self):
