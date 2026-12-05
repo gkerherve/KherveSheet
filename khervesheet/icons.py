@@ -1851,7 +1851,7 @@ def solver_icon(size: int = 28) -> QIcon:
         p.drawLine(QPointF(mid, m), QPointF(mid, s - m))
         # Centre dot
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#d04040"))
+        p.setBrush(QColor("#217346"))
         p.drawEllipse(QPointF(mid, mid), s * 0.05, s * 0.05)
     return _fmt_icon(size, _draw)
 
@@ -1877,7 +1877,7 @@ def fitting_icon(size: int = 28) -> QIcon:
                      0.50 * s, 0.20 * s)
         path.cubicTo(0.60 * s, 0.20 * s, 0.66 * s, 0.80 * s,
                      0.88 * s, 0.82 * s)
-        p.setPen(QPen(QColor("#d04040"), max(1.4, s / 14)))
+        p.setPen(QPen(QColor("#217346"), max(1.4, s / 14)))
         p.setBrush(Qt.NoBrush)
         p.drawPath(path)
         # Baseline axis.

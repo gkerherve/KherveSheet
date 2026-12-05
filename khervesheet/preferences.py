@@ -131,7 +131,7 @@ class PreferencesDialog(QDialog):
         self._font_size_spin.setValue(
             int(s.value("prefs/font_size", 11)))
 
-        theme = s.value("theme", "Light")
+        theme = s.value("theme", "Excel")
         idx = self._theme_combo.findText(theme)
         if idx >= 0:
             self._theme_combo.setCurrentIndex(idx)
@@ -166,7 +166,7 @@ class PreferencesDialog(QDialog):
 
         # Theme change is applied immediately.
         new_theme = self._theme_combo.currentText()
-        old_theme = s.value("theme", "Light")
+        old_theme = s.value("theme", "Excel")
         if new_theme != old_theme:
             parent = self.parent()
             if parent and hasattr(parent, '_apply_theme'):

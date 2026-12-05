@@ -948,6 +948,12 @@ class MainWindow(QMainWindow):
         zm.setCursor(Qt.PointingHandCursor)
         zm.mousePressEvent = lambda _: self._zoom_out()
         self._zoom_slider = QSlider(Qt.Horizontal)
+        # Excel's grey track and handle (not the system accent colour).
+        self._zoom_slider.setStyleSheet(
+            "QSlider::groove:horizontal{height:2px;background:#8a8886;}"
+            "QSlider::sub-page:horizontal{background:#8a8886;}"
+            "QSlider::handle:horizontal{width:4px;margin:-6px 0;"
+            "background:#605e5c;border-radius:1px;}")
         self._zoom_slider.setRange(1, 200)
         self._zoom_slider.setValue(100)
         self._zoom_slider.setMaximumWidth(120)
