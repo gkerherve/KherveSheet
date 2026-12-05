@@ -120,16 +120,13 @@ def build_ribbon(win) -> Ribbon:
     # and Linux the bar goes (macOS keeps its global one).
     rb.set_file_menu(b.menu("File"))
 
-    undo = b.find("Edit", "Undo", icon=icons.undo_icon(_ICO))
-    redo = b.find("Edit", "Redo", icon=icons.redo_icon(_ICO))
-    save = b.find("File", "Save", icon=icons.save_file_icon(_ICO))
     collapse = b.act("Collapse the Ribbon", _ic("mdi.chevron-up"),
                      lambda: rb.set_collapsed(not rb.is_collapsed()),
                      tip="Collapse the Ribbon (double-click a tab)")
     rb.collapsedChanged.connect(lambda c: collapse.setIcon(
         _ic("mdi.chevron-down" if c else "mdi.chevron-up")))
-    rb.set_quick_access([a for a in (save, undo, redo) if a] +
-                        [None, w._ai_chat_act, collapse])
+    # Save / Undo / Redo live in the green title bar, as in Excel.
+    rb.set_quick_access([w._ai_chat_act, collapse])
 
     from .ribbon_home import build_home
     build_home(rb, b, w, _ic, ACCENT, _ICO)
@@ -299,6 +296,8 @@ def build_ribbon(win) -> Ribbon:
         if bar.parent() is w:
             w.removeToolBar(bar)
             bar.hide()
+    from . import title_bar
+    title_bar.install(w)
     bar = QToolBar("Ribbon", w)
     bar.setObjectName("RibbonBar")
     bar.setMovable(False)

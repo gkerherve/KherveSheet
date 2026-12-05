@@ -1,0 +1,369 @@
+"""Excel's green title bar: AutoSave switch, Home, Save, Save As,
+Undo ▾, Redo, More ⋯ on the left, the document name in the middle, Share
+and Search on the right.
+
+On macOS the native title bar is made transparent (through the
+Objective-C runtime, no extra package) so the strip takes its place
+beside the window buttons; elsewhere it sits right under the title bar.
+
+Copyright (C) 2026 Gwilherm Kerherve
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+from PyQt5.QtCore import QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QPainter
+from PyQt5.QtWidgets import (
+    QAbstractButton, QHBoxLayout, QLabel, QMenu, QToolBar, QToolButton,
+    QWidget,
+)
+
+from . import icons
+
+GREEN = "#217346"
+_H = 38
+_MAC_LIGHTS = 78         # room for the window's close / minimise / zoom
+
+
+def _white(name: str):
+    try:
+        import qtawesome as qta
+        return qta.icon(name, color="#ffffff",
+                        color_disabled=QColor(255, 255, 255, 110))
+    except Exception:
+        return icons.themed_icon(name, color="#ffffff")
+
+
+class _Switch(QAbstractButton):
+    """Excel's little on/off switch (white outline, white knob)."""
+    toggledByUser = pyqtSignal(bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(34, 18)
+        self.clicked.connect(lambda: self.toggledByUser.emit(
+            self.isChecked()))
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        on = self.isChecked()
+        p.setPen(QColor("#ffffff"))
+        p.setBrush(QColor("#ffffff") if on else Qt.NoBrush)
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        d = r.height() - 6
+        x = r.right() - d - 3 if on else r.left() + 3
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(GREEN) if on else QColor("#ffffff"))
+        p.drawEllipse(QRectF(x, r.top() + 3, d, d))
+
+
+class ExcelTitleBar(QWidget):
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.setObjectName("ExcelTitleBar")
+        self.setFixedHeight(_H)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            QWidget#ExcelTitleBar {{ background: {GREEN}; }}
+            QLabel {{ color: #ffffff; background: transparent; }}
+            QToolButton {{ border: none; padding: 3px; border-radius: 4px;
+                           color: #ffffff; background: transparent; }}
+            QToolButton:hover {{ background: rgba(255,255,255,0.18); }}
+            QToolButton:disabled {{ color: rgba(255,255,255,0.5); }}
+            QToolButton::menu-indicator {{ image: none; }}
+            QToolButton#TitleShare {{ background: rgba(255,255,255,0.85);
+                color: {GREEN}; padding: 3px 12px; border-radius: 13px; }}
+            QToolButton#TitleShare:hover {{ background: #ffffff; }}
+        """)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(_MAC_LIGHTS if sys.platform == "darwin" else 8,
+                             0, 8, 0)
+        h.setSpacing(4)
+
+        # AutoSave
+        lab = QLabel("AutoSave")
+        f = lab.font()
+        f.setPointSize(12)
+        lab.setFont(f)
+        h.addWidget(lab)
+        self.autosave = _Switch()
+        self.autosave.setToolTip(
+            "AutoSave: save the workbook a few seconds after each change")
+        self.autosave.setChecked(
+            QSettings("KherveSheet", "KherveSheet").value(
+                "autosave", False, type=bool))
+        self.autosave.toggledByUser.connect(self._on_autosave)
+        h.addWidget(self.autosave)
+        h.addSpacing(6)
+
+        home = QMenu(self)
+        home.addAction(_icon("mdi.file-outline"), "New", win._new_workbook)
+        home.addAction(_icon("mdi.folder-open-outline"), "Open…",
+                       win._open_file)
+        self._recent = home.addMenu("Recent")
+        self._recent.aboutToShow.connect(self._fill_recent)
+        self.home = self._btn("mdi.home-outline", "Home", menu=home)
+        self.save = self._btn("mdi.content-save-outline", "Save (Ctrl+S)",
+                              win._save_file)
+        self.save_as = self._btn("mdi.content-save-edit-outline",
+                                 "Save As…", win._save_file_as)
+        stack = win._undo_stack
+        self.undo = self._btn("mdi.undo", "Undo (Ctrl+Z)", stack.undo)
+        undo_list = QMenu(self)
+        undo_list.aboutToShow.connect(lambda: self._fill_undo(undo_list))
+        self.undo_more = self._btn("mdi.chevron-down", "Undo history",
+                                   menu=undo_list, small=True)
+        self.redo = self._btn("mdi.redo", "Redo (Ctrl+Y)", stack.redo)
+        more = QMenu(self)
+        for path, label in ((("File", "Print"), "Print…"),
+                            (("File", "Print Preview"), "Print Preview")):
+            act = _find_action(win, *path)
+            if act is not None:
+                more.addAction(label, act.trigger)
+        more.addAction("Show the Ribbon", lambda: _ribbon_expand(win))
+        self.more = self._btn("mdi.dots-horizontal", "More Commands",
+                              menu=more)
+        for b in (self.home, self.save, self.save_as, self.undo,
+                  self.undo_more, self.redo, self.more):
+            h.addWidget(b)
+        stack.canUndoChanged.connect(self._sync_undo)
+        stack.canRedoChanged.connect(self._sync_undo)
+        self._sync_undo()
+
+        h.addStretch(1)
+        # Centred on the whole window, as in Excel (placed in resizeEvent).
+        self.title = QLabel("", self)
+        tf = self.title.font()
+        tf.setPointSize(13)
+        self.title.setFont(tf)
+        self.title.setAlignment(Qt.AlignCenter)
+        self.title.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+        share_menu = getattr(getattr(win, "_live", None), "menu", None)
+        self.share = QToolButton()
+        self.share.setObjectName("TitleShare")
+        self.share.setText("Share")
+        self.share.setIcon(_icon("mdi.share-variant-outline", GREEN))
+        self.share.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.share.setFocusPolicy(Qt.NoFocus)
+        self.share.setFixedHeight(26)
+        live = _find_menu(win, "File", "Live Sharing")
+        if live is not None:
+            self.share.setMenu(live)
+            self.share.setPopupMode(QToolButton.InstantPopup)
+        else:
+            self.share.setEnabled(bool(share_menu))
+        h.addWidget(self.share)
+        self.search = self._btn("mdi.magnify", "Search (Find)",
+                                lambda: _find(win))
+        h.addWidget(self.search)
+
+        # AutoSave: save a moment after the last change.
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(2500)
+        self._timer.timeout.connect(self._autosave_now)
+        stack.indexChanged.connect(lambda _i: self._changed())
+
+    # ── widgets ─────────────────────────────────────────────────────
+    def _btn(self, icon, tip, slot=None, menu=None, small=False):
+        b = QToolButton()
+        b.setIcon(_white(icon))
+        b.setIconSize(QSize(12, 12) if small else QSize(20, 20))
+        b.setToolTip(tip)
+        b.setFocusPolicy(Qt.NoFocus)
+        b.setAutoRaise(True)
+        if menu is not None:
+            b.setMenu(menu)
+            b.setPopupMode(QToolButton.InstantPopup)
+        if slot is not None:
+            b.clicked.connect(slot)
+        return b
+
+    def set_title(self, name: str) -> None:
+        self.title.setText(name)
+        self._place_title()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._place_title()
+
+    def _place_title(self) -> None:
+        w = self.title.sizeHint().width() + 20
+        self.title.setGeometry((self.width() - w) // 2, 0, w, self.height())
+        self.title.lower()
+
+    def _sync_undo(self, *_):
+        try:
+            st = self.win._undo_stack
+            can_undo, can_redo = st.canUndo(), st.canRedo()
+        except RuntimeError:              # window closing
+            return
+        self.undo.setEnabled(can_undo)
+        self.undo_more.setEnabled(can_undo)
+        self.redo.setEnabled(can_redo)
+
+    def _fill_undo(self, menu: QMenu) -> None:
+        """Excel's Undo ▾: the last changes, newest first; picking one
+        undoes back to (and including) it."""
+        menu.clear()
+        st = self.win._undo_stack
+        for i in range(st.index() - 1, max(-1, st.index() - 16), -1):
+            menu.addAction(st.text(i) or "Change",
+                           lambda i=i: st.setIndex(i))
+
+    def _fill_recent(self) -> None:
+        self._recent.clear()
+        paths = QSettings("KherveSheet", "KherveSheet").value(
+            "recent_files", []) or []
+        if isinstance(paths, str):
+            paths = [paths]
+        for p in paths[:10]:
+            self._recent.addAction(os.path.basename(p),
+                                   lambda p=p: self.win._open_recent(p))
+        if not paths:
+            self._recent.addAction("(no recent workbooks)").setEnabled(False)
+
+    # ── AutoSave ────────────────────────────────────────────────────
+    def _on_autosave(self, on: bool) -> None:
+        if on and not self.win._current_file:
+            # Like Excel: AutoSave needs a saved file — ask for a name.
+            if not self.win._save_file_as():
+                self.autosave.setChecked(False)
+                on = False
+        QSettings("KherveSheet", "KherveSheet").setValue("autosave", on)
+
+    def _changed(self) -> None:
+        if self.autosave.isChecked() and self.win._current_file:
+            self._timer.start()
+
+    def _autosave_now(self) -> None:
+        path = self.win._current_file or ""
+        if (self.autosave.isChecked() and path.lower().endswith(
+                (".ksheet", ".csv"))
+                and not self.win._undo_stack.isClean()):
+            self.win._save_file()
+
+    # ── window dragging (the strip replaces the title bar) ─────────
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.LeftButton:
+            wh = self.win.windowHandle()
+            if wh is not None and hasattr(wh, "startSystemMove"):
+                wh.startSystemMove()
+                return
+        super().mousePressEvent(ev)
+
+    def mouseDoubleClickEvent(self, ev):
+        if self.win.isMaximized():
+            self.win.showNormal()
+        else:
+            self.win.showMaximized()
+
+
+def _icon(name, color=""):
+    return icons.themed_icon(name, color=color)
+
+
+def _find_action(win, *path):
+    m = _find_menu(win, *path[:-1])
+    if m is None:
+        return None
+    from .ribbon import short
+    return next((a for a in m.actions()
+                 if not a.menu() and short(a.text()) == path[-1]), None)
+
+
+def _find_menu(win, *path):
+    from .ribbon import short
+    m = next((a.menu() for a in win.menuBar().actions()
+              if a.menu() and short(a.text()) == path[0]), None)
+    for name in path[1:]:
+        if m is None:
+            return None
+        m = next((a.menu() for a in m.actions()
+                  if a.menu() and short(a.text()) == name), None)
+    return m
+
+
+def _find(win):
+    from .ribbon_home import _find as find
+    find(win)
+
+
+def _ribbon_expand(win):
+    rb = getattr(win, "_ribbon", None)
+    if rb is not None:
+        rb.set_collapsed(False)
+
+
+def install(win) -> ExcelTitleBar:
+    """Put the strip above the ribbon; on macOS, under the window's own
+    buttons in place of its title bar."""
+    bar = ExcelTitleBar(win)
+    tb = QToolBar("Title", win)
+    tb.setObjectName("ExcelTitleToolBar")
+    tb.setMovable(False)
+    tb.setFloatable(False)
+    tb.setStyleSheet("QToolBar#ExcelTitleToolBar { padding: 0; margin: 0;"
+                     f" border: none; spacing: 0; background: {GREEN}; }}")
+    tb.addWidget(bar)
+    win.addToolBar(Qt.TopToolBarArea, tb)
+    win.addToolBarBreak(Qt.TopToolBarArea)
+    win._title_bar = bar
+    if sys.platform == "darwin":
+        QTimer.singleShot(0, lambda: _mac_unified_title(win))
+    return bar
+
+
+def _mac_unified_title(win) -> None:
+    """Transparent, title-less native bar with the content beneath it,
+    and the window background in Excel green."""
+    try:
+        import ctypes
+        import ctypes.util
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+
+        def fn(res, *args):
+            return ctypes.CFUNCTYPE(res, ctypes.c_void_p, ctypes.c_void_p,
+                                    *args)(send)
+
+        def sel(n):
+            return objc.sel_registerName(n.encode())
+
+        view = ctypes.c_void_p(int(win.winId()))
+        window = fn(ctypes.c_void_p)(view, sel("window"))
+        if not window:
+            return
+        fn(None, ctypes.c_bool)(window, sel("setTitlebarAppearsTransparent:"),
+                                True)
+        fn(None, ctypes.c_long)(window, sel("setTitleVisibility:"), 1)
+        mask = fn(ctypes.c_ulong)(window, sel("styleMask"))
+        fn(None, ctypes.c_ulong)(window, sel("setStyleMask:"),
+                                 mask | (1 << 15))   # full-size content
+        c = QColor(GREEN)
+        ns_color = fn(ctypes.c_void_p, ctypes.c_double, ctypes.c_double,
+                      ctypes.c_double, ctypes.c_double)(
+            objc.objc_getClass(b"NSColor"),
+            sel("colorWithSRGBRed:green:blue:alpha:"),
+            c.redF(), c.greenF(), c.blueF(), 1.0)
+        fn(None, ctypes.c_void_p)(window, sel("setBackgroundColor:"),
+                                  ns_color)
+    except Exception:                    # never block start-up on this
+        pass

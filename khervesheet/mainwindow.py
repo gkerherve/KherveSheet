@@ -162,6 +162,10 @@ class MainWindow(QMainWindow):
         if self._current_file:
             name = os.path.basename(self._current_file)
         self.setWindowTitle(f"{APP_NAME} v{__version__} \u2014 {name}")
+        tb = getattr(self, "_title_bar", None)
+        if tb is not None:
+            tb.set_title(os.path.splitext(name)[0] if self._current_file
+                         else "Book1")
 
     # ── Menu bar ─────────────────────────────────────────────────────
     def _build_menu_bar(self):
