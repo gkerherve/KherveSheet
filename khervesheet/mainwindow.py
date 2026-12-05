@@ -3307,6 +3307,8 @@ class MainWindow(QMainWindow):
 
     def _refresh_toolbar_icons(self):
         """Rebuild format toolbar icons so they match the current theme."""
+        if getattr(self, "_ribbon", None) is not None:
+            return          # the ribbon keeps its Excel-style icons
         s = self._ico
         self._bold_act.setIcon(icons.bold_icon(s))
         self._italic_act.setIcon(icons.italic_icon(s))

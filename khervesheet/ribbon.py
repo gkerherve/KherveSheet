@@ -170,7 +170,8 @@ class RibbonTab(QWidget):
         self._lay.addStretch(1)
 
     def add_group(self, label: str, *, large=(), rows=(),
-                  text: bool = True, launcher=None) -> None:
+                  text: bool = True, launcher=None,
+                  small_first: bool = False) -> None:
         """One labelled group: `large` items as tall buttons, then `rows`
         (each a list of items) stacked as small buttons — Excel's three
         rows. Items are QActions, (QAction, label) pairs or widgets.
@@ -181,8 +182,10 @@ class RibbonTab(QWidget):
         v.setSpacing(0)
         body = QHBoxLayout()
         body.setSpacing(1)
-        for it in large:
-            body.addWidget(self._item(it, True, True))
+        bigs = [self._item(it, True, True) for it in large]
+        if not small_first:
+            for wdg in bigs:
+                body.addWidget(wdg)
         if rows:
             grid = QGridLayout()
             grid.setSpacing(1)
@@ -195,6 +198,9 @@ class RibbonTab(QWidget):
                 line.addStretch(1)
                 grid.addLayout(line, r, 0)
             body.addLayout(grid)
+        if small_first:
+            for wdg in bigs:
+                body.addWidget(wdg)
         frame = QWidget()
         frame.setFixedHeight(_BODY_H)
         frame.setLayout(body)

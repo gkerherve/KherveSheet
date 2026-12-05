@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import (
     QAction, QMenu, QToolBar, QToolButton,
 )
 
+from . import excel_icons_home as xh
 from . import icons
 from .ribbon import Ribbon, accent_color, short
 
@@ -134,13 +135,13 @@ def build_ribbon(win) -> Ribbon:
     # ── Insert ──────────────────────────────────────────────────────
     ins = rb.add_tab("Insert")
     ins.add_group("Tables", large=[
-        b.menu_act("Table", icons.table_design_icon(_ICO),
+        b.menu_act("Table", xh.table(),
                    w._table_design_menu),
-        b.act("Pivot /\nTranspose", _ic("mdi.table-pivot"),
+        b.act("Pivot /\nTranspose", xh.pivot(),
               w._transpose_selection)])
     ins.add_group("Illustrations", large=[
-        b.act("Pictures", icons.image_icon(_ICO), w._insert_image),
-        b.menu_act("Shapes", icons.shapes_button_icon(_ICO),
+        b.act("Pictures", xh.pictures(), w._insert_image),
+        b.menu_act("Shapes", xh.shapes(),
                    w._shapes_btn.menu())])
     fns = w._plot_icon_fns
 
@@ -156,33 +157,33 @@ def build_ribbon(win) -> Ribbon:
                              lambda k=kind: w._plot_from_menu(k))
     others.addSeparator()
     others.addAction("From Template…", w._insert_chart_from_template)
-    rec = b.act("Recommended\nCharts", fns["Line"](_ICO),
+    rec = b.act("Recommended\nCharts", xh.recommended_charts(),
                 lambda: w._plot_from_menu(w._last_plot_type),
                 menu=w._plot_btn.menu())
     ins.add_group("Charts", large=[rec], rows=[
         [chart("Line"), chart("Bar"), chart("Pie")],
         [chart("Scatter"), chart("Line+Symbol"), chart("Histogram")],
-        [chart("Box"), b.menu_act("More", _ic("mdi.chart-box-plus-outline"),
+        [chart("Box"), b.menu_act("More", xh.more_charts(),
                                   others)]], text=False)
     spark = w._sparkline_btn.menu()
     ins.add_group("Sparklines", large=[
-        (b.act("Sparkline", icons.sparkline_icon(_ICO),
+        (b.act("Sparkline", xh.sparkline(),
                w._insert_sparklines_bulk, menu=spark), "Line")])
     ins.add_group("Controls", rows=[
-        [b.act("Checkbox", icons.checkbox_icon(20), w._insert_checkbox)],
-        [b.act("Button", icons.checkbox_icon(20), w._insert_button)],
-        [b.act("Dropdown", icons.dropdown_icon(20), w._insert_dropdown)]])
+        [b.act("Checkbox", xh.checkbox_small(), w._insert_checkbox)],
+        [b.act("Button", xh.button_small(), w._insert_button)],
+        [b.act("Dropdown", xh.dropdown_small(), w._insert_dropdown)]])
     ins.add_group("Links", large=[
-        b.act("Link", icons.link_icon(_ICO), w._insert_link,
+        b.act("Link", xh.link(), w._insert_link,
               tip="Insert Link (Ctrl+K)")])
     ins.add_group("Comments", large=[
-        b.act("Comment", icons.comment_icon(_ICO), w._insert_comment),
-        b.act("Note", icons.note_icon(_ICO), w._insert_note)])
+        b.act("Comment", xh.comment(), w._insert_comment),
+        b.act("Note", xh.note(), w._insert_note)])
     ins.add_group("Symbols", large=[
-        b.menu_act("Equation", icons.equation_icon(_ICO),
+        b.menu_act("Equation", xh.equation(),
                    w._equation_btn.menu()),
-        b.menu_act("Symbol", icons.omega_icon(_ICO), w._symbol_btn.menu()),
-        b.menu_act("Emoji", icons.emoji_icon(_ICO), b.menu("Insert",
+        b.menu_act("Symbol", xh.symbol(), w._symbol_btn.menu()),
+        b.menu_act("Emoji", xh.emoji(), b.menu("Insert",
                                                           "Emoji"))])
 
     # ── Page Layout ─────────────────────────────────────────────────
@@ -198,21 +199,21 @@ def build_ribbon(win) -> Ribbon:
     da = rb.add_tab("Data")
     imp = b.menu("File", "Import")
     da.add_group("Get & Transform Data", large=[
-        b.menu_act("Get\nData", _ic("mdi.database-import", ACCENT), imp)],
-        rows=[[b.act("From Text/CSV", _ic("mdi.file-delimited-outline"),
+        b.menu_act("Get\nData", xh.get_data(), imp)],
+        rows=[[b.act("From Text/CSV", xh.from_text(),
                      w._import_text)],
-              [b.act("From Excel", _ic("mdi.microsoft-excel"),
+              [b.act("From Excel", xh.from_workbook(),
                      w._import_excel)]])
     ribbon_more.data_sort_filter(da, b, w, _ic)
     da.add_group("Data Tools", large=[
-        b.menu_act("Set Column\nAs X / Y", _ic("mdi.axis-arrow"),
+        b.menu_act("Set Column\nAs X / Y", xh.set_xy(),
                    b.menu("Data", "Set Column As"))])
     da.add_group("Analyze", large=[
-        b.act("Solver", icons.solver_icon(_ICO), w._open_solver),
-        b.act("Curve\nFitting", icons.fitting_icon(_ICO), w._open_fitting),
-        b.act("Statistics", _ic("mdi.chart-bell-curve"),
+        b.act("Solver", xh.solver(), w._open_solver),
+        b.act("Curve\nFitting", xh.curve_fitting(), w._open_fitting),
+        b.act("Statistics", xh.statistics(),
               w._show_statistics),
-        b.menu_act("Science\nTools", icons.science_icon(_ICO),
+        b.menu_act("Science\nTools", xh.science(),
                    w._science_btn.menu())])
 
     # ── Review ──────────────────────────────────────────────────────
@@ -222,8 +223,8 @@ def build_ribbon(win) -> Ribbon:
               tip="Spelling (F7)")],
         rows=[[(w._spell_live_act, "Check as You Type")]])
     rv.add_group("Comments", large=[
-        b.act("New\nComment", icons.comment_icon(_ICO), w._insert_comment),
-        b.act("New\nNote", icons.note_icon(_ICO), w._insert_note)])
+        b.act("New\nComment", xh.comment(), w._insert_comment),
+        b.act("New\nNote", xh.note(), w._insert_note)])
     rv.add_group("Version History", large=[
         b.act("History", _ic("mdi.history"), w._open_history)],
         rows=[[b.act("Push", _ic("mdi.cloud-upload-outline"), w._vc_push)],

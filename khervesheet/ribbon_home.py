@@ -24,6 +24,7 @@ from PyQt5.QtWidgets import (
     QTableWidgetSelectionRange, QToolButton,
 )
 
+from . import excel_icons_home as xh
 from . import icons
 
 # Excel's Number Format list: shown name → KherveSheet format string.
@@ -60,15 +61,15 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
                          w._transpose_selection)
     paste_menu.addSeparator()
     paste_menu.addAction("Paste Special…", lambda: _paste_special(w))
-    paste = b.act("Paste", ic("mdi.content-paste", accent), w._paste,
+    paste = b.act("Paste", xh.paste(), w._paste,
                   menu=paste_menu, tip="Paste (Ctrl+V)")
-    painter = b.act("Format Painter", ic("mdi.brush"),
+    painter = b.act("Format Painter", xh.format_painter(),
                     lambda: _format_painter(w),
                     tip="Format Painter: copy the formatting of the "
                         "current cell, then select where to apply it")
     home.add_group("Clipboard", large=[paste], rows=[
-        [b.act("Cut", ic("mdi.content-cut"), w._cut, tip="Cut (Ctrl+X)")],
-        [b.act("Copy", ic("mdi.content-copy"), w._copy,
+        [b.act("Cut", xh.cut(), w._cut, tip="Cut (Ctrl+X)")],
+        [b.act("Copy", xh.copy(), w._copy,
                tip="Copy (Ctrl+C)")],
         [painter]], text=False)
 
@@ -89,10 +90,9 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
     w._font_combo, w._font_size = font_combo, size_combo
     font_combo.setProperty("tip_key", "font")
     size_combo.setProperty("tip_key", "size")
-    grow = b.act("Increase Font Size", ic("mdi.format-font-size-increase"),
+    grow = b.act("Increase Font Size", xh.grow_font(),
                  lambda: _step_font(w, +1), tip="Increase Font Size")
-    shrink = b.act("Decrease Font Size",
-                   ic("mdi.format-font-size-decrease"),
+    shrink = b.act("Decrease Font Size", xh.shrink_font(),
                    lambda: _step_font(w, -1), tip="Decrease Font Size")
 
     def twin(old: QToolButton, slot_name: str) -> QToolButton:
@@ -117,25 +117,33 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
     for t, key in ((borders, "borders"), (fill, "fill"), (fcolor, "fcolor")):
         t.setProperty("tip_key", key)
     w._ico = 16
+    for act, icon in ((w._bold_act, xh.bold()), (w._italic_act, xh.italic()),
+                      (w._underline_act, xh.underline()),
+                      (w._align_left_act, xh.align_left()),
+                      (w._align_center_act, xh.align_center()),
+                      (w._align_right_act, xh.align_right())):
+        act.setIcon(icon)
     home.add_group("Font", rows=[
         [font_combo, size_combo, grow, shrink],
         [w._bold_act, w._italic_act, w._underline_act, borders, fill,
          fcolor]], text=False, launcher=fmt_cells)
 
     # ── Alignment ───────────────────────────────────────────────────
-    top = b.act("Top Align", ic("mdi.format-vertical-align-top"),
+    top = b.act("Top Align", xh.align_top(),
                 lambda: _set_valign(w, Qt.AlignTop))
-    mid = b.act("Middle Align", ic("mdi.format-vertical-align-center"),
+    mid = b.act("Middle Align", xh.align_middle(),
                 lambda: _set_valign(w, Qt.AlignVCenter))
-    bot = b.act("Bottom Align", ic("mdi.format-vertical-align-bottom"),
+    bot = b.act("Bottom Align", xh.align_bottom(),
                 lambda: _set_valign(w, Qt.AlignBottom))
     wrap = b.find("Format", "Wrap Text")
+    if wrap:
+        wrap.setIcon(xh.wrap_text())
     merge_menu = QMenu(w)
     merge_menu.addAction(icons.merge_cells_icon(20), "Merge & Center",
                          w._merge_cells)
     merge_menu.addAction(icons.unmerge_cells_icon(20), "Unmerge Cells",
                          w._unmerge_cells)
-    merge = b.act("Merge & Center", icons.merge_cells_icon(ico),
+    merge = b.act("Merge & Center", xh.merge_center(),
                   w._toggle_merge, menu=merge_menu)
     orient_menu = QMenu(w)
     for label, icon, angle in (
@@ -149,11 +157,11 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
                               lambda a=angle: _set_rotation(w, a))
     orient_menu.addSeparator()
     orient_menu.addAction("No Rotation", lambda: _set_rotation(w, None))
-    orient = b.act("Orientation", ic("mdi.format-text-rotation-angle-up"),
+    orient = b.act("Orientation", xh.orientation(),
                    lambda: _set_rotation(w, 45), menu=orient_menu)
-    dec_ind = b.act("Decrease Indent", ic("mdi.format-indent-decrease"),
+    dec_ind = b.act("Decrease Indent", xh.decrease_indent(),
                     lambda: _step_indent(w, -1))
-    inc_ind = b.act("Increase Indent", ic("mdi.format-indent-increase"),
+    inc_ind = b.act("Increase Indent", xh.increase_indent(),
                     lambda: _step_indent(w, +1))
     home.add_group("Alignment", rows=[
         [top, mid, bot, orient],
@@ -188,19 +196,19 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
                            w._set_number_format("Accounting:" + s))
     cur_menu.addSeparator()
     cur_menu.addAction("More Accounting Formats…", fmt_cells)
-    cur = b.act("Accounting Number Format", ic("mdi.cash"),
+    cur = b.act("Accounting Number Format", xh.accounting(),
                 lambda: w._set_number_format("Accounting:$"),
                 menu=cur_menu)
-    pct = b.act("Percent Style", ic("mdi.percent"),
+    pct = b.act("Percent Style", xh.percent(),
                 lambda: w._set_number_format("Percent:0"),
                 tip="Percent Style (Ctrl+Shift+%)")
-    comma = b.act("Comma Style", ic("mdi.comma"),
+    comma = b.act("Comma Style", xh.comma(),
                   lambda: w._set_number_format("Accounting:"),
                   tip="Comma Style: thousands separator, 2 decimals")
     from .ribbon_tabs import _step_decimals
-    inc = b.act("Increase Decimal", ic("mdi.decimal-increase"),
+    inc = b.act("Increase Decimal", xh.increase_decimal(),
                 lambda: _step_decimals(w, +1))
-    dec = b.act("Decrease Decimal", ic("mdi.decimal-decrease"),
+    dec = b.act("Decrease Decimal", xh.decrease_decimal(),
                 lambda: _step_decimals(w, -1))
     home.add_group("Number", rows=[[num], [cur, pct, comma, inc, dec]],
                    text=False, launcher=fmt_cells)
@@ -208,12 +216,12 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
 
     # ── Styles ──────────────────────────────────────────────────────
     from .cond_format import build_menu as cond_menu
-    home.add_group("Styles", rows=[
-        [b.menu_act("Conditional Formatting",
-                    ic("mdi.table-heart"), cond_menu(w))],
-        [b.menu_act("Format as Table", icons.table_design_icon(ico),
-                    w._table_design_menu)],
-        [b.act("Cell Styles", ic("mdi.format-paint", accent), fmt_cells)]])
+    home.add_group("Styles", large=[
+        b.menu_act("Conditional\nFormatting", xh.conditional_formatting(),
+                   cond_menu(w)),
+        b.menu_act("Format\nas Table", xh.format_as_table(),
+                   w._table_design_menu),
+        b.act("Cell\nStyles", xh.cell_styles(), fmt_cells)])
 
     # ── Cells ───────────────────────────────────────────────────────
     ins_cells = QMenu(w)
@@ -235,9 +243,9 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
     fmt_menu.addSeparator()
     fmt_menu.addAction("Format Cells…", fmt_cells)
     home.add_group("Cells", rows=[
-        [b.menu_act("Insert", ic("mdi.table-row-plus-after"), ins_cells)],
-        [b.menu_act("Delete", ic("mdi.table-row-remove"), del_cells)],
-        [b.menu_act("Format", ic("mdi.table-cog"), fmt_menu)]])
+        [b.menu_act("Insert", xh.insert_cells(), ins_cells)],
+        [b.menu_act("Delete", xh.delete_cells(), del_cells)],
+        [b.menu_act("Format", xh.format_cells(), fmt_menu)]])
 
     # ── Editing ─────────────────────────────────────────────────────
     from .ribbon_tabs import _autosum_menu
@@ -257,7 +265,7 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
                         "Sort Z to A", w._sort_desc)
     from PyQt5.QtWidgets import QAction
     from .auto_filter import toggle_filter
-    w._filter_act = QAction(ic("mdi.filter-outline", accent), "Filter", w)
+    w._filter_act = QAction(xh.filter_large(), "Filter", w)
     w._filter_act.setShortcut("Ctrl+Shift+L")
     w._filter_act.setToolTip("Filter (Ctrl+Shift+L)")
     w._filter_act.triggered.connect(lambda: toggle_filter(w))
@@ -271,19 +279,18 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
     find_menu.addAction(ic("mdi.arrow-right-bold"), "Go To…",
                         lambda: _goto(w))
     w._find_menu = find_menu
-    home.add_group("Editing", large=[
-        b.menu_act("Sort &&\nFilter", ic("mdi.sort", accent), sort_menu),
-        b.menu_act("Find &&\nSelect", ic("mdi.magnify", accent),
+    home.add_group("Editing", small_first=True, large=[
+        b.menu_act("Sort &&\nFilter", xh.sort_filter(), sort_menu),
+        b.menu_act("Find &&\nSelect", xh.find_select(),
                    find_menu)], rows=[
-        [b.act("AutoSum", ic("mdi.sigma", accent),
+        [b.act("AutoSum", xh.autosum_small(),
                lambda: w._insert_function("SUM"), menu=_autosum_menu(w))],
-        [b.menu_act("Fill", ic("mdi.arrow-down-bold-box-outline"),
-                    fill_menu)],
-        [b.menu_act("Clear", ic("mdi.eraser"), clear_menu)]])
+        [b.menu_act("Fill", xh.fill_down(), fill_menu)],
+        [b.menu_act("Clear", xh.clear(), clear_menu)]], text=False)
 
     home.add_group("Analysis", large=[
-        b.act("Solver", icons.solver_icon(ico), w._open_solver),
-        b.act("Curve\nFitting", icons.fitting_icon(ico), w._open_fitting)])
+        b.act("Solver", xh.solver(), w._open_solver),
+        b.act("Curve\nFitting", xh.curve_fitting(), w._open_fitting)])
 
 
 # ── commands ────────────────────────────────────────────────────────

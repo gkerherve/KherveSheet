@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (
 )
 
 from . import excel_icons as xi
+from . import excel_icons_home as xh
 from . import icons
 
 _MARGINS = [   # Excel's presets, in mm
@@ -134,13 +135,13 @@ def formulas(rb, b, w, ic, accent) -> None:
 def data_sort_filter(da, b, w, ic) -> None:
     from .auto_filter import apply_rows
     da.add_group("Sort & Filter", large=[w._filter_act], rows=[
-        [b.act("Sort A to Z", ic("mdi.sort-alphabetical-ascending"),
+        [b.act("Sort A to Z", xh.sort_az(),
                w._sort_asc),
-         b.act("Clear", ic("mdi.filter-remove-outline"),
+         b.act("Clear", xh.filter_clear(),
                lambda: _clear_filter(w), tip="Clear the filter criteria")],
-        [b.act("Sort Z to A", ic("mdi.sort-alphabetical-descending"),
+        [b.act("Sort Z to A", xh.sort_za(),
                w._sort_desc),
-         b.act("Reapply", ic("mdi.refresh"),
+         b.act("Reapply", xh.filter_reapply(),
                lambda: (w._active_sheet() and apply_rows(
                    w._active_sheet())), tip="Reapply the filter")]])
 
