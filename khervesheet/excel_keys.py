@@ -45,6 +45,9 @@ class InlineEditorKeys(QObject):
             editor.setProperty("ks_edit_mode",
                                not editor.property("ks_edit_mode"))
             return True
+        if key == Qt.Key_F4 and editor.text().startswith("="):
+            self.sheet._toggle_absolute_ref(editor)   # A1 → $A$1 → A$1 → $A1
+            return True
         if key not in _ARROWS or event.modifiers() & (
                 Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier
                 | Qt.ShiftModifier):

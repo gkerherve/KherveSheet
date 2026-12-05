@@ -123,6 +123,8 @@ class MainWindow(QMainWindow):
         if self._settings.value("toolbar_style", "ribbon") != "classic":
             from .ribbon_tabs import build_ribbon
             self._ribbon = build_ribbon(self)
+        from . import excel_shortcuts
+        excel_shortcuts.install(self)
         self._build_status_bar()
         self._update_title()
         # Apply the default live spell-check state now menus + sheets exist.
