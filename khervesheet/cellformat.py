@@ -162,6 +162,15 @@ class CellFormatDelegate(QStyledItemDelegate):
     for performance; only borders need custom painting.
     """
 
+    # Called with each new in-cell editor (the sheet's Excel key modes).
+    editor_hook = None
+
+    def createEditor(self, parent, option, index):
+        ed = super().createEditor(parent, option, index)
+        if self.editor_hook is not None and ed is not None:
+            self.editor_hook(ed)
+        return ed
+
     # Cycling colours for formula reference highlights (Excel-like).
     REF_COLORS = [
         "#4472c4",   # blue

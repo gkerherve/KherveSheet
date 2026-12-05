@@ -1412,6 +1412,9 @@ class SheetWidget(CellValues, QWidget):
         self.table.viewport().installEventFilter(self)
         self.table.installEventFilter(self)
         self._formula_bar.installEventFilter(self)
+        from .excel_keys import InlineEditorKeys
+        self._editor_keys = InlineEditorKeys(self)
+        self._fmt_delegate.editor_hook = self._editor_keys.attach
 
     # ── Public API ───────────────────────────────────────────────────
     def clear_all_data(self):
@@ -4774,6 +4777,13 @@ class SheetWidget(CellValues, QWidget):
                 QTimer.singleShot(0, _try_connect)
             except Exception:
                 pass
+
+        # ── F2 / double-click open the editor in Excel's Edit mode ──
+        if ((obj is self.table and event.type() == QEvent.KeyPress
+                and event.key() == Qt.Key_F2)
+                or (obj is self.table.viewport()
+                    and event.type() == QEvent.MouseButtonDblClick)):
+            self._cell_edit_mode = True
 
         # ── Formula bar focus-in: show highlights for existing formula ──
         if obj is self._formula_bar and event.type() == QEvent.FocusIn:
