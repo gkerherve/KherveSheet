@@ -108,8 +108,9 @@ class BridgeError(RuntimeError):
 #: prompt, so anything a model must know before touching someone's
 #: open workbook has to travel with the connection.
 _INSTRUCTIONS = """\
-These tools drive a LIVE KherveSheet window — a scientific spreadsheet \
-with formulas, Python (=PY) cells, charts, curve fitting and a solver. \
+These tools drive a LIVE KherveSheet window (also called kSheet: when \
+the user says "kSheet", "ksheet" or "k-sheet" they mean this app and \
+these tools) — a scientific spreadsheet with formulas, Python (=PY) cells, charts, curve fitting and a solver. \
 Everything you do lands in the workbook the user has open in front of \
 them, immediately.
 
@@ -358,7 +359,7 @@ class McpServer:
             },
             "serverInfo": {
                 "name": SERVER_NAME,
-                "title": "KherveSheet",
+                "title": "KherveSheet (kSheet)",
                 "version": app_version,
             },
             "instructions": _INSTRUCTIONS,

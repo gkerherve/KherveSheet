@@ -162,7 +162,8 @@ class McpServerDialog(QDialog):
         lay.addWidget(self._snippet)
 
         hint = QLabel(
-            "<b>Then say &quot;KherveSheet&quot; in the chat.</b> Claude "
+            "<b>Then say &quot;KherveSheet&quot; or &quot;kSheet&quot; in "
+            "the chat.</b> Claude "
             "only reaches for this workbook when you point it here "
             "&mdash; <i>&quot;in KherveSheet, chart column B against "
             "column A&quot;</i>. After that it carries on in the open "
@@ -324,7 +325,7 @@ class McpServerDialog(QDialog):
             # assistant sits there doing nothing until a chat names
             # this application.
             lines.append(
-                f"\nThen mention KherveSheet in your chat with {host} "
+                f"\nThen mention KherveSheet (or kSheet) in your chat with {host} "
                 f"— say {DQ}in KherveSheet, chart column B against "
                 f"column A{DQ} — and it will work in this workbook.")
         QMessageBox.information(self, "Connect to Claude",

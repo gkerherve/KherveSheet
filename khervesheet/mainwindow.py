@@ -4769,7 +4769,7 @@ class MainWindow(QMainWindow):
 
         QMessageBox.about(
             self, f"About {APP_NAME}",
-            f"<h2>{APP_NAME}</h2>"
+            f"<h2>{APP_NAME}</h2><p>also called <b>kSheet</b></p>"
             f"<p><b>Version {__version__}</b></p>"
             f"<hr>"
             f"<p>{APP_NAME} is a spreadsheet application with the familiar "
