@@ -4111,6 +4111,7 @@ class MainWindow(QMainWindow):
                 old_fmt = s._col_formats.get(c)
                 s._col_formats[c] = fmt
                 changes.append((c, old_fmt, fmt))
+                s._reformat_column(c)
         if changes and self._undo_stack is not None:
             self._undo_stack.push(
                 SetNumberFormatCmd(s, changes, "Number Format"))

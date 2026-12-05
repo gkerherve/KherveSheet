@@ -118,6 +118,34 @@ def format_value(raw: str, fmt: str) -> str:
     if fmt == "Percentage":
         return f"{val * 100:.2f}%"
 
+    if fmt.startswith("Percent:"):
+        try:
+            places = int(fmt.split(":", 1)[1])
+        except ValueError:
+            places = 0
+        return f"{val * 100:.{places}f}%"
+
+    # ── Accounting / Comma Style: negatives in brackets ──────────
+    if fmt.startswith("Accounting"):
+        sym = fmt.split(":", 1)[1] if ":" in fmt else "$"
+        body = "-" if val == 0 else f"{abs(val):,.2f}"
+        text = f"{sym} {body}" if sym else body
+        return f"({text})" if val < 0 else text
+
+    # ── Fraction (up to one digit, like Excel's "# ?/?") ─────────
+    if fmt == "Fraction":
+        from fractions import Fraction
+        whole = int(val)
+        frac = Fraction(abs(val - whole)).limit_denominator(9)
+        if frac.numerator == frac.denominator:
+            whole += 1 if val >= 0 else -1
+            frac = Fraction(0)
+        sign = "-" if val < 0 and whole == 0 and frac else ""
+        if not frac:
+            return f"{whole}"
+        head = f"{whole} " if whole else sign
+        return f"{head}{frac.numerator}/{frac.denominator}"
+
     # ── Currency (with symbol) ───────────────────────────────────
     if fmt == "Currency" or fmt.startswith("Currency:"):
         sym = "$"

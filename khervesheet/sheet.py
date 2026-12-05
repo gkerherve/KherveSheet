@@ -415,40 +415,37 @@ class FormatCellsCmd(QUndoCommand):
         sheet.table.blockSignals(True)
         for (r, c), cf in fmts.items():
             if cf is None:
+                # No format: put every visual back to the grid default.
                 sheet._cell_formats.pop((r, c), None)
                 it = sheet.table.item(r, c)
-                if it:
-                    it.setBackground(QBrush())
-                    it.setForeground(QBrush())
+                if it is None:
+                    continue
+                cf = CellFormat()
             else:
                 sheet._cell_formats[(r, c)] = cf
                 it = sheet.table.item(r, c)
                 if it is None:
                     it = QTableWidgetItem("")
                     sheet.table.setItem(r, c, it)
-                # Apply visual state.
-                if cf.bg_color:
-                    it.setBackground(QColor(cf.bg_color))
-                else:
-                    it.setBackground(QBrush())
-                if cf.font_color:
-                    it.setForeground(QColor(cf.font_color))
-                else:
-                    it.setForeground(QBrush())
-                if cf.alignment is not None:
-                    it.setTextAlignment(cf.alignment)
-                f = it.font()
-                if cf.bold is not None:
-                    f.setBold(cf.bold)
-                if cf.italic is not None:
-                    f.setItalic(cf.italic)
-                if cf.underline is not None:
-                    f.setUnderline(cf.underline)
-                if cf.font_family is not None:
-                    f.setFamily(cf.font_family)
-                if cf.font_size is not None:
-                    f.setPointSizeF(cf.font_size)
-                it.setFont(f)
+            # Apply visual state.
+            if cf.bg_color:
+                it.setBackground(QColor(cf.bg_color))
+            else:
+                it.setBackground(QBrush())
+            if cf.font_color:
+                it.setForeground(QColor(cf.font_color))
+            else:
+                it.setForeground(QBrush())
+            it.setTextAlignment(cf.alignment or 0)
+            f = QFont(sheet.table.font())
+            f.setBold(bool(cf.bold))
+            f.setItalic(bool(cf.italic))
+            f.setUnderline(bool(cf.underline))
+            if cf.font_family is not None:
+                f.setFamily(cf.font_family)
+            if cf.font_size is not None:
+                f.setPointSizeF(cf.font_size)
+            it.setFont(f)
         sheet.table.blockSignals(False)
         sheet.table.viewport().update()
 
@@ -980,6 +977,7 @@ class SetNumberFormatCmd(QUndoCommand):
                 self.sheet._col_formats[col] = old_fmt
             else:
                 self.sheet._col_formats.pop(col, None)
+            self.sheet._reformat_column(col)
 
     def redo(self):
         if not getattr(self, "_first_redo_done", False):
@@ -987,6 +985,7 @@ class SetNumberFormatCmd(QUndoCommand):
             return
         for col, _old_fmt, new_fmt in self.changes:
             self.sheet._col_formats[col] = new_fmt
+            self.sheet._reformat_column(col)
 
 
 class ResizeSectionsCmd(QUndoCommand):
@@ -1584,6 +1583,28 @@ class SheetWidget(CellValues, QWidget):
         self._merged_ranges = keep
         if unmerged and self._undo_stack is not None:
             self._undo_stack.push(UnmergeCellsCmd(self, unmerged))
+
+    def _reformat_column(self, col: int) -> None:
+        """Redraw the numbers of a column in its (new) number format, as
+        Excel does the moment a format is picked."""
+        t = self.table
+        t.blockSignals(True)
+        try:
+            for r in range(t.rowCount()):
+                it = t.item(r, col)
+                if it is None or not it.text():
+                    continue
+                v = self._value(r, col)
+                if not isinstance(v, float) or (r, col) in self._py_errors:
+                    continue
+                disp = self._apply_cell_number_format(repr(v), r, col,
+                                                      exact=v)
+                if disp != it.text():
+                    it.setText(disp)
+                self._remember_value(r, col, disp, v)
+        finally:
+            t.blockSignals(False)
+        t.viewport().update()
 
     def _apply_cell_number_format(self, text: str, row: int,
                                    col: int, exact=None) -> str:

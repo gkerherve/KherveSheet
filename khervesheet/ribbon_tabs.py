@@ -17,10 +17,9 @@ from __future__ import annotations
 
 import sys
 
-from PyQt5.QtCore import QSize, Qt
-from PyQt5.QtGui import QFont
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
-    QAction, QComboBox, QFontComboBox, QMenu, QToolBar, QToolButton,
+    QAction, QMenu, QToolBar, QToolButton,
 )
 
 from . import icons
@@ -132,137 +131,8 @@ def build_ribbon(win) -> Ribbon:
     rb.set_quick_access([a for a in (save, undo, redo) if a] +
                         [None, w._ai_chat_act, collapse])
 
-    fmt_cells = w._open_format_cells_dialog
-
-    # ── Home ────────────────────────────────────────────────────────
-    home = rb.add_tab("Home")
-    paste_menu = QMenu(w)
-    paste_menu.addAction(_ic("mdi.content-paste"), "Paste", w._paste)
-    paste_menu.addAction(_ic("mdi.numeric"), "Paste Values Only",
-                         w._paste_values)
-    paste_menu.addAction(_ic("mdi.swap-horizontal"), "Transpose",
-                         w._transpose_selection)
-    paste = b.act("Paste", _ic("mdi.content-paste", ACCENT), w._paste,
-                  menu=paste_menu, tip="Paste (Ctrl+V)")
-    home.add_group("Clipboard", large=[paste], rows=[
-        [b.act("Cut", _ic("mdi.content-cut"), w._cut, tip="Cut (Ctrl+X)")],
-        [b.act("Copy", _ic("mdi.content-copy"), w._copy,
-               tip="Copy (Ctrl+C)")],
-        [b.act("Paste Values", _ic("mdi.numeric"), w._paste_values,
-               tip="Paste Values Only (Ctrl+Shift+V)")]])
-
-    font_combo = QFontComboBox()
-    font_combo.setCurrentFont(w._font_combo.currentFont())
-    font_combo.setFixedWidth(150)
-    font_combo.currentFontChanged.connect(w._apply_font_family)
-    size_combo = QComboBox()
-    size_combo.setEditable(True)
-    size_combo.setFixedWidth(52)
-    for i in range(w._font_size.count()):
-        size_combo.addItem(w._font_size.itemText(i))
-    size_combo.setCurrentText(w._font_size.currentText())
-    size_combo.currentTextChanged.connect(w._apply_font_size)
-    for cb in (font_combo, size_combo):
-        cb.setFocusPolicy(Qt.ClickFocus)
-    w._font_combo, w._font_size = font_combo, size_combo
-    font_combo.setProperty("tip_key", "font")
-    size_combo.setProperty("tip_key", "size")
-
-    def twin(old: QToolButton, label: str) -> QToolButton:
-        """A small ribbon copy of a classic-toolbar menu button."""
-        t = QToolButton()
-        t.setIcon(old.icon())
-        t.setToolTip(old.toolTip())
-        t.setMenu(old.menu())
-        t.setPopupMode(old.popupMode())
-        t.setAutoRaise(True)
-        t.setFocusPolicy(Qt.NoFocus)
-        t.setIconSize(QSize(16, 16))
-        for slot in (getattr(w, label, None),):
-            if slot is not None:
-                t.clicked.connect(slot)
-        return t
-
-    borders = twin(w._border_btn, "")
-    fill = twin(w._fill_btn, "_apply_last_fill_color")
-    fcolor = twin(w._font_color_btn, "_apply_last_font_color")
-    # The colour handlers repaint these by name with the window's size.
-    w._fill_btn, w._font_color_btn = fill, fcolor
-    for t, key in ((borders, "borders"), (fill, "fill"), (fcolor, "fcolor")):
-        t.setProperty("tip_key", key)
-    w._ico = 16
-    home.add_group("Font", rows=[
-        [font_combo, size_combo],
-        [w._bold_act, w._italic_act, w._underline_act, borders, fill,
-         fcolor]], text=False, launcher=fmt_cells)
-
-    wrap = b.find("Format", "Wrap Text")
-    merge = b.act("Merge & Center", icons.merge_cells_icon(_ICO),
-                  w._toggle_merge, menu=_merge_menu(w))
-    home.add_group("Alignment", rows=[
-        [w._align_left_act, w._align_center_act, w._align_right_act],
-        [(wrap, "Wrap Text")] if wrap else [],
-        [merge]], launcher=fmt_cells)
-
-    from .sheet import NUMBER_FORMATS
-    num = QComboBox()
-    num.addItems(NUMBER_FORMATS)
-    num.setFixedWidth(118)
-    num.setFocusPolicy(Qt.NoFocus)
-    num.textActivated.connect(w._set_number_format)
-    num.setProperty("tip_key", "number")
-    pct = next((f for f in NUMBER_FORMATS if "%" in f), None)
-    sci = next((f for f in NUMBER_FORMATS if "Sci" in f or "E+" in f), None)
-    quick = []
-    if pct:
-        quick.append(b.act("Percent Style", _ic("mdi.percent"),
-                           lambda: w._set_number_format(pct)))
-    if sci:
-        quick.append(b.act("Scientific", _ic("mdi.alpha-e-box-outline"),
-                           lambda: w._set_number_format(sci)))
-    quick += [
-        b.act("Increase Decimal", _ic("mdi.decimal-increase"),
-              lambda: _step_decimals(w, +1)),
-        b.act("Decrease Decimal", _ic("mdi.decimal-decrease"),
-              lambda: _step_decimals(w, -1))]
-    home.add_group("Number", rows=[[num], quick], text=False,
-                   launcher=fmt_cells)
-
-    home.add_group("Styles", large=[
-        b.menu_act("Format as\nTable", icons.table_design_icon(_ICO),
-                   w._table_design_menu),
-        b.act("Cell\nStyles", _ic("mdi.format-paint", ACCENT), fmt_cells)])
-
-    ins_cells = QMenu(w)
-    ins_cells.addAction("Insert Sheet Rows Above", w._insert_row_above)
-    ins_cells.addAction("Insert Sheet Rows Below", w._insert_row_below)
-    ins_cells.addAction("Insert Sheet Columns", w._insert_column)
-    ins_cells.addAction("Insert Sheet", lambda: w._workbook.add_sheet())
-    fmt_menu = QMenu(w)
-    fmt_menu.addAction("Row Height…", w._format_row_height)
-    fmt_menu.addAction("Column Width…", w._format_col_width)
-    fmt_menu.addSeparator()
-    fmt_menu.addAction("Format Cells…", fmt_cells)
-    home.add_group("Cells", large=[
-        b.act("Insert", _ic("mdi.table-row-plus-after"),
-              w._insert_row_below, menu=ins_cells),
-        b.menu_act("Format", _ic("mdi.table-cog"), fmt_menu)])
-
-    sort_menu = QMenu(w)
-    sort_menu.addAction(_ic("mdi.sort-alphabetical-ascending"),
-                        "Sort A to Z", w._sort_asc)
-    sort_menu.addAction(_ic("mdi.sort-alphabetical-descending"),
-                        "Sort Z to A", w._sort_desc)
-    home.add_group("Editing", rows=[
-        [b.act("AutoSum", _ic("mdi.sigma", ACCENT),
-               lambda: w._insert_function("SUM"),
-               menu=_autosum_menu(w))],
-        [b.act("Clear", _ic("mdi.eraser"), w._clear, tip="Clear (Del)")],
-        [b.menu_act("Sort & Filter", _ic("mdi.sort"), sort_menu)]])
-
-    home.add_group("Analysis", large=[
-        b.act("Solver", icons.solver_icon(_ICO), w._open_solver),
-        b.act("Curve\nFitting", icons.fitting_icon(_ICO), w._open_fitting)])
+    from .ribbon_home import build_home
+    build_home(rb, b, w, _ic, ACCENT, _ICO)
 
     # ── Insert ──────────────────────────────────────────────────────
     ins = rb.add_tab("Insert")
