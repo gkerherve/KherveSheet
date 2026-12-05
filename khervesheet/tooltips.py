@@ -148,12 +148,11 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "Starts a =SUM( ) formula in the selected cell — pick the cells "
         "to add, then press Enter. The arrow offers Average, Count, Max "
         "and Min.", "Shortcut Alt+Shift+=."),
-    "Clear": ("Clear",
-        "Empties the selected cells, or deletes the selected chart, "
-        "shape or equation.", "Shortcut Delete. Undo brings it back."),
     "Sort & Filter": ("Sort & Filter",
         "Sorts the rows of the current column from smallest to largest "
-        "(A to Z) or the reverse.",
+        "(A to Z) or the reverse, or turns on Filter (Ctrl+Shift+L): "
+        "drop-down arrows on the header row that sort a column or hide "
+        "the rows you untick.",
         "Click a cell in the column to sort by before choosing."),
     "Solver": ("Solver",
         "Finds the input values that make a formula reach its minimum, "
@@ -361,7 +360,156 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "Looks for a newer version of KherveSheet.", ""),
     "About": ("About KherveSheet",
         "Version, licence and credits.", ""),
+    # ----- added with the Excel-style ribbon -----
+    "Format Painter": ("Format Painter",
+        "Copies the look of the selected cell — font, colours, borders, "
+        "alignment, number format — so you can stamp it on other cells. "
+        "Select a formatted cell, click Format Painter, then select the "
+        "cells that should look the same.",
+        "Only the format is copied; values and formulas stay as they "
+        "are. Ctrl+Z undoes the painting."),
+    "Increase Font Size": ("Increase Font Size",
+        "Makes the selected cells' text one step larger (8, 9, 10, 11, "
+        "12, 14, 16, 18, 20, 24…).",
+        "Shortcut Ctrl+Shift+>. Rows grow to fit the bigger text."),
+    "Decrease Font Size": ("Decrease Font Size",
+        "Makes the selected cells' text one step smaller.",
+        "Shortcut Ctrl+Shift+<."),
+    "Top Align": ("Top Align",
+        "Puts the text at the top of the cell. Useful in tall rows "
+        "holding wrapped text.", ""),
+    "Middle Align": ("Middle Align",
+        "Centres the text between the top and the bottom of the cell.",
+        ""),
+    "Bottom Align": ("Bottom Align",
+        "Puts the text at the bottom of the cell — Excel's default.",
+        "Cells with no alignment chosen are bottom aligned, numbers to "
+        "the right and text to the left, as in Excel."),
+    "Orientation": ("Orientation",
+        "Turns the text in the selected cells: Angle Counterclockwise "
+        "(45°), Angle Clockwise (−45°), Vertical Text (letters stacked), "
+        "Rotate Text Up (90°) or Rotate Text Down (−90°).",
+        "Handy for narrow column headers. Pick the same entry again, or "
+        "Format Cells ▸ Alignment, to return to horizontal text."),
+    "Page Orientation": ("Orientation",
+        "Prints the sheet in Portrait (tall) or Landscape (wide) pages.",
+        "Landscape fits more columns on a page; the setting is kept for "
+        "Print and Print Preview."),
+    "Decrease Indent": ("Decrease Indent",
+        "Moves the text back towards the cell's edge by one indent "
+        "level.", ""),
+    "Increase Indent": ("Increase Indent",
+        "Moves the text away from the cell's edge by one level (about "
+        "three characters). Use it to show sub-items under a heading.",
+        "Right-aligned cells are indented from the right edge."),
+    "Accounting Number Format": ("Accounting Number Format",
+        "Shows numbers as money with the currency symbol, two decimals "
+        "and thousands separators; negatives in brackets and zero as a "
+        "dash. The arrow picks £, $, € or ¥.",
+        "Unlike Currency, Accounting lines the symbols up in a column."),
+    "Comma Style": ("Comma Style",
+        "Shows numbers with thousands separators and two decimals, e.g. "
+        "1,234.50.", "The value itself is not changed, only how it shows."),
+    "Conditional Formatting": ("Conditional Formatting",
+        "Colours cells by their value: Highlight Cells Rules (greater "
+        "than, less than, between, equal to, text that contains, "
+        "duplicates), Top/Bottom Rules (top 10, above average…), Data "
+        "Bars, Color Scales, Clear Rules and Manage Rules.",
+        "The colours follow the values: change a number and its cell is "
+        "recoloured at once. Rules are saved with the workbook and can "
+        "be undone."),
+    "Delete": ("Delete",
+        "Deletes the selected cells, rows or columns, or the whole "
+        "sheet. The cells below or to the right move to fill the gap.",
+        "Formulas that pointed to moved cells are updated."),
+    "Find & Select": ("Find & Select",
+        "Find (Ctrl+F) searches the sheet for text or numbers; Replace "
+        "(Ctrl+H) changes them; Go To (Ctrl+G) jumps to a cell or range "
+        "such as B12 or A1:D20.",
+        "Replace can be undone in one step with Ctrl+Z."),
+    "Fill": ("Fill",
+        "Copies the first cell of the selection into the rest: Down "
+        "(Ctrl+D), Right (Ctrl+R), Up or Left. Formulas are adjusted as "
+        "they are copied.",
+        "Dragging the small square at the corner of the selection (the "
+        "fill handle) does the same and continues number series."),
+    "Margins": ("Margins",
+        "Sets the blank border around printed pages: Normal, Wide or "
+        "Narrow, or Custom Margins for your own sizes.", ""),
+    "Size": ("Paper Size",
+        "Chooses the paper the sheet prints on: A4, Letter, A3, Legal…",
+        ""),
+    "Print Area": ("Print Area",
+        "Set Print Area prints only the selected cells; Clear Print Area "
+        "prints the whole used sheet again.",
+        "The print area is saved with the workbook."),
+    "Page Setup": ("Page Setup",
+        "Opens the print settings: paper, orientation, margins, scaling, "
+        "headers, gridlines and which pages to print.", ""),
+    "Recently Used": ("Recently Used",
+        "The functions people use most — SUM, AVERAGE, IF, COUNT, MAX, "
+        "MIN, VLOOKUP, XLOOKUP, SUMIF, ROUND. Pick one to start it in "
+        "the selected cell.", ""),
+    "More Functions": ("More Functions",
+        "Every other function category: Statistical, Engineering, "
+        "Information, Scientific and more.",
+        "Insert Function (Shift+F3) searches all ~290 functions by name "
+        "or description."),
+    "Show Formulas": ("Show Formulas",
+        "Shows the formula in each cell instead of its result, so you "
+        "can check how the sheet is calculated. Click again to show the "
+        "results.", "Shortcut Ctrl+` (the key left of 1)."),
+    "Calculate Now": ("Calculate Now",
+        "Recalculates every formula in the workbook.",
+        "Shortcut F9. KherveSheet recalculates by itself after each "
+        "change; use this after editing many cells from Python or to "
+        "refresh RAND(), NOW() and TODAY()."),
+    "Filter": ("Filter",
+        "Adds drop-down arrows to the header row of the table around the "
+        "selected cell. Each arrow sorts that column or hides the rows "
+        "whose values you untick. Click again to remove the filter.",
+        "Shortcut Ctrl+Shift+L. A funnel on an arrow means that column "
+        "is filtering; hidden rows are only hidden, never deleted."),
+    "Clear": ("Clear",
+        "Home tab: clears the selected cells — All, Formats, Contents, "
+        "Comments and Notes, or Hyperlinks. Data tab: shows every row "
+        "the filter hid, keeping the arrows.", ""),
+    "Reapply": ("Reapply",
+        "Runs the filter again after values changed, so rows that now "
+        "match or no longer match are shown or hidden.", ""),
+    "Zoom": ("Zoom",
+        "Chooses the magnification of the sheet: 200%, 100%, 75%, 50%, "
+        "25% or your own.",
+        "The slider at the bottom right does the same; Ctrl + mouse "
+        "wheel zooms too."),
+    "Zoom to 100%": ("Zoom to 100%",
+        "Returns the sheet to its normal size.", ""),
+    "Zoom to Selection": ("Zoom to Selection",
+        "Zooms so the selected cells fill the window.", ""),
+    # ----- title bar -----
+    "AutoSave": ("AutoSave",
+        "When on, the workbook is saved by itself a few seconds after "
+        "each change, so you never lose work.",
+        "It needs a file name: switching it on for a new workbook first "
+        "asks where to save it. Only .ksheet and .csv files are "
+        "autosaved; for Excel files use Save."),
+    "Home": ("Home",
+        "Start a new workbook, open one, or reopen a recent one.", ""),
+    "Undo history": ("Undo list",
+        "Your last changes, newest first. Pick one to undo it and every "
+        "change after it in one go.", ""),
+    "Search": ("Search",
+        "Type what you want to do — \"merge\", \"chart\", \"filter\", "
+        "\"freeze\" — to find the ribbon command and run it, or the "
+        "user guide page that explains it.",
+        "Shortcut Alt+Q (Ctrl+Option+Q on a Mac). Results also look "
+        "through the text of the user guide."),
+    "Comments": ("Comments",
+        "Opens the Comments pane: every comment and note in the "
+        "workbook, with its cell. Click one to jump to it, or add a new "
+        "comment to the selected cell.", ""),
 }
+
 
 # Function-category buttons on the Formulas tab share one tip.
 _CATEGORY = ("{name} functions",
@@ -401,6 +549,10 @@ def apply(ribbon) -> None:
         key = w.property("tip_key")
         shortcut = ""
         act = w.defaultAction() if isinstance(w, QToolButton) else None
+        if not key and act is not None:
+            key = act.property("tip_key")
+            if key:
+                shortcut = act.shortcut().toString()
         if not key and act is not None:
             key = short(act.text()).replace("\n", " ")
             shortcut = act.shortcut().toString()

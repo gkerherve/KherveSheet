@@ -54,9 +54,12 @@ def page_layout(rb, b, w, ic, accent, ico, grid, heads) -> None:
         w._active_sheet(), w._undo_stack))
     area.addAction("Clear Print Area", lambda: clear_print_area(
         w._active_sheet(), w._undo_stack))
+    page_orient = b.menu_act("Orientation", ic("mdi.phone-rotate-landscape"),
+                             orient)
+    page_orient.setProperty("tip_key", "Page Orientation")
     pl.add_group("Page Setup", large=[
         b.menu_act("Margins", ic("mdi.border-outside"), margins),
-        b.menu_act("Orientation", ic("mdi.phone-rotate-landscape"), orient),
+        page_orient,
         b.menu_act("Size", ic("mdi.file-outline"), size),
         b.menu_act("Print\nArea", ic("mdi.file-table-outline"), area),
         b.act("Page\nSetup", icons.print_icon(ico), w._open_print_dialog)])

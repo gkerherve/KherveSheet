@@ -1,6 +1,6 @@
-"""Excel's green title bar: AutoSave switch, Home, Save, Save As,
-Undo ▾, Redo, More ⋯ on the left, the document name in the middle, Share
-and Search on the right.
+"""Excel's green title bar: AutoSave switch, Home, Save, Undo ▾ and
+Redo on the left, the document name in the middle, and Search, Share and
+Comments on the right.
 
 On macOS the native title bar is made transparent (through the
 Objective-C runtime, no extra package) so the strip takes its place
@@ -88,6 +88,9 @@ class ExcelTitleBar(QWidget):
             QToolButton#TitleShare {{ background: rgba(255,255,255,0.85);
                 color: {GREEN}; padding: 3px 12px; border-radius: 13px; }}
             QToolButton#TitleShare:hover {{ background: #ffffff; }}
+            QToolButton#TitleComments {{ border: 1px solid
+                rgba(255,255,255,0.8); padding: 3px 10px;
+                border-radius: 13px; }}
         """)
         h = QHBoxLayout(self)
         h.setContentsMargins(_MAC_LIGHTS if sys.platform == "darwin" else 8,
@@ -119,26 +122,15 @@ class ExcelTitleBar(QWidget):
         self.home = self._btn("mdi.home-outline", "Home", menu=home)
         self.save = self._btn("mdi.content-save-outline", "Save (Ctrl+S)",
                               win._save_file)
-        self.save_as = self._btn("mdi.content-save-edit-outline",
-                                 "Save As…", win._save_file_as)
         stack = win._undo_stack
-        self.undo = self._btn("mdi.undo", "Undo (Ctrl+Z)", stack.undo)
+        self.undo = self._btn("mdi.undo", "Undo", stack.undo)
         undo_list = QMenu(self)
         undo_list.aboutToShow.connect(lambda: self._fill_undo(undo_list))
         self.undo_more = self._btn("mdi.chevron-down", "Undo history",
                                    menu=undo_list, small=True)
-        self.redo = self._btn("mdi.redo", "Redo (Ctrl+Y)", stack.redo)
-        more = QMenu(self)
-        for path, label in ((("File", "Print"), "Print…"),
-                            (("File", "Print Preview"), "Print Preview")):
-            act = _find_action(win, *path)
-            if act is not None:
-                more.addAction(label, act.trigger)
-        more.addAction("Show the Ribbon", lambda: _ribbon_expand(win))
-        self.more = self._btn("mdi.dots-horizontal", "More Commands",
-                              menu=more)
-        for b in (self.home, self.save, self.save_as, self.undo,
-                  self.undo_more, self.redo, self.more):
+        self.redo = self._btn("mdi.redo", "Redo", stack.redo)
+        for b in (self.home, self.save, self.undo, self.undo_more,
+                  self.redo):
             h.addWidget(b)
         stack.canUndoChanged.connect(self._sync_undo)
         stack.canRedoChanged.connect(self._sync_undo)
@@ -153,7 +145,10 @@ class ExcelTitleBar(QWidget):
         self.title.setAlignment(Qt.AlignCenter)
         self.title.setAttribute(Qt.WA_TransparentForMouseEvents)
 
-        share_menu = getattr(getattr(win, "_live", None), "menu", None)
+        from .title_search import SearchBox
+        self.search = SearchBox(win, self)
+        h.addWidget(self.search)
+        h.addSpacing(8)
         self.share = QToolButton()
         self.share.setObjectName("TitleShare")
         self.share.setText("Share")
@@ -166,11 +161,19 @@ class ExcelTitleBar(QWidget):
             self.share.setMenu(live)
             self.share.setPopupMode(QToolButton.InstantPopup)
         else:
-            self.share.setEnabled(bool(share_menu))
+            self.share.setEnabled(False)
         h.addWidget(self.share)
-        self.search = self._btn("mdi.magnify", "Search (Find)",
-                                lambda: _find(win))
-        h.addWidget(self.search)
+        from .comments_pane import toggle as toggle_comments
+        self.comments = QToolButton()
+        self.comments.setObjectName("TitleComments")
+        self.comments.setText("Comments")
+        self.comments.setIcon(_white("mdi.comment-text-outline"))
+        self.comments.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.comments.setFocusPolicy(Qt.NoFocus)
+        self.comments.setFixedHeight(26)
+        self.comments.clicked.connect(lambda: toggle_comments(win))
+        h.addWidget(self.comments)
+        self._help_tips()
 
         # AutoSave: save a moment after the last change.
         self._timer = QTimer(self)
@@ -180,6 +183,23 @@ class ExcelTitleBar(QWidget):
         stack.indexChanged.connect(lambda _i: self._changed())
 
     # ── widgets ─────────────────────────────────────────────────────
+    def _help_tips(self) -> None:
+        """The same long hover help as the ribbon buttons."""
+        from .tooltips import tip_for
+        for w, key, sc in (
+                (self.autosave, "AutoSave", ""),
+                (self.home, "Home", ""),
+                (self.save, "Save", "Ctrl+S"),
+                (self.undo, "Undo", "Ctrl+Z"),
+                (self.undo_more, "Undo history", ""),
+                (self.redo, "Redo", "Ctrl+Y"),
+                (self.search.edit, "Search", "Alt+Q"),
+                (self.share, "Share", ""),
+                (self.comments, "Comments", "")):
+            tip = tip_for(key, sc)
+            if tip:
+                w.setToolTip(tip)
+
     def _btn(self, icon, tip, slot=None, menu=None, small=False):
         b = QToolButton()
         b.setIcon(_white(icon))
@@ -278,15 +298,6 @@ def _icon(name, color=""):
     return icons.themed_icon(name, color=color)
 
 
-def _find_action(win, *path):
-    m = _find_menu(win, *path[:-1])
-    if m is None:
-        return None
-    from .ribbon import short
-    return next((a for a in m.actions()
-                 if not a.menu() and short(a.text()) == path[-1]), None)
-
-
 def _find_menu(win, *path):
     from .ribbon import short
     m = next((a.menu() for a in win.menuBar().actions()
@@ -297,17 +308,6 @@ def _find_menu(win, *path):
         m = next((a.menu() for a in m.actions()
                   if a.menu() and short(a.text()) == name), None)
     return m
-
-
-def _find(win):
-    from .ribbon_home import _find as find
-    find(win)
-
-
-def _ribbon_expand(win):
-    rb = getattr(win, "_ribbon", None)
-    if rb is not None:
-        rb.set_collapsed(False)
 
 
 def install(win) -> ExcelTitleBar:

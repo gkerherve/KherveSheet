@@ -4810,12 +4810,9 @@ class MainWindow(QMainWindow):
         from .python_engine import show_python_help
         show_python_help(self)
 
-    def _open_user_guide(self):
-        from PyQt5.QtGui import QDesktopServices
-        from PyQt5.QtCore import QUrl
-        from . import resources
-        guide = resources.package_file("userguide.html")
-        QDesktopServices.openUrl(QUrl.fromLocalFile(guide))
+    def _open_user_guide(self, anchor: str = ""):
+        from .title_search import open_guide
+        open_guide(self, anchor)
 
     def _open_github(self):
         from PyQt5.QtGui import QDesktopServices
