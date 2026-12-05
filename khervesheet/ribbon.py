@@ -65,6 +65,12 @@ QWidget#RibbonPage QToolButton::menu-indicator {{
     width: 7px; height: 7px;
 }}
 QWidget#RibbonPage QToolButton[popupMode="2"] {{ padding-right: 9px; }}
+QWidget#RibbonPage QToolButton[ribbonLarge="true"][popupMode="2"]
+    {{ padding-right: 12px; }}
+QWidget#RibbonPage QToolButton[ribbonLarge="true"]::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: top right;
+    top: 13px; right: 1px;
+}}
 QLabel#RibbonCaption {{ color: palette(dark); font-size: 10px; }}
 QToolButton#RibbonLauncher {{
     border: none; padding: 0; font-size: 9px; color: palette(dark);
@@ -131,6 +137,7 @@ def _button(action: QAction, large: bool, text: bool,
                        if action.property("ribbon_menu_only")
                        else QToolButton.MenuButtonPopup)
     if large:
+        b.setProperty("ribbonLarge", True)
         b.setIconSize(_LARGE)
         b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         b.setMinimumWidth(46)

@@ -12,8 +12,12 @@ the Free Software Foundation, either version 3 of the License, or
 """
 from __future__ import annotations
 
-from PyQt5.QtWidgets import QAction, QInputDialog, QMenu
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import (
+    QAction, QCheckBox, QInputDialog, QLabel, QMenu, QVBoxLayout, QWidget,
+)
 
+from . import excel_icons as xi
 from . import icons
 
 _MARGINS = [   # Excel's presets, in mm
@@ -54,21 +58,19 @@ def page_layout(rb, b, w, ic, accent, ico, grid, heads) -> None:
         w._active_sheet(), w._undo_stack))
     area.addAction("Clear Print Area", lambda: clear_print_area(
         w._active_sheet(), w._undo_stack))
-    page_orient = b.menu_act("Orientation", ic("mdi.phone-rotate-landscape"),
-                             orient)
+    page_orient = b.menu_act("Orientation", xi.orientation(), orient)
     page_orient.setProperty("tip_key", "Page Orientation")
     pl.add_group("Page Setup", large=[
-        b.menu_act("Margins", ic("mdi.border-outside"), margins),
+        b.menu_act("Margins", xi.margins(), margins),
         page_orient,
-        b.menu_act("Size", ic("mdi.file-outline"), size),
-        b.menu_act("Print\nArea", ic("mdi.file-table-outline"), area),
-        b.act("Page\nSetup", icons.print_icon(ico), w._open_print_dialog)])
-    pl.add_group("Sheet Options", rows=[[grid], [heads]])
-    pl.add_group("Arrange", rows=[
-        [b.act("Bring Forward", ic("mdi.arrange-bring-forward"),
-               w._bring_forward)],
-        [b.act("Send Backward", ic("mdi.arrange-send-backward"),
-               w._send_backward)]])
+        b.menu_act("Size", xi.size(), size),
+        b.menu_act("Print\nArea", xi.print_area(), area),
+        b.act("Page\nSetup", xi.page_setup(), w._open_print_dialog)])
+    pl.add_group("Sheet Options", large=[_sheet_option("Gridlines", grid),
+                                         _sheet_option("Headings", heads)])
+    pl.add_group("Arrange", large=[
+        b.act("Bring\nForward", xi.bring_forward(), w._bring_forward),
+        b.act("Send\nBackward", xi.send_backward(), w._send_backward)])
 
 
 def formulas(rb, b, w, ic, accent) -> None:
@@ -78,17 +80,17 @@ def formulas(rb, b, w, ic, accent) -> None:
     for fn in _RECENT:
         recent.addAction(fn, lambda f=fn: w._insert_function(f))
     large = [
-        b.act("Insert\nFunction", ic("mdi.function-variant", accent),
+        b.act("Insert\nFunction", xi.insert_function(),
               w._open_insert_function_dialog,
               tip="Insert Function (Shift+F3)"),
-        b.act("AutoSum", ic("mdi.sigma"), lambda: w._insert_function("SUM"),
+        b.act("AutoSum", xi.autosum(), lambda: w._insert_function("SUM"),
               menu=_autosum_menu(w)),
-        b.menu_act("Recently\nUsed", ic("mdi.star-outline"), recent)]
-    glyph = {"Financ": "mdi.cash", "Logic": "mdi.help-rhombus-outline",
-             "Text": "mdi.format-text", "Date": "mdi.calendar-clock",
-             "Look": "mdi.magnify", "Math": "mdi.calculator-variant",
-             "Stat": "mdi.chart-bar", "Eng": "mdi.cog-outline",
-             "Info": "mdi.information-outline"}
+        b.menu_act("Recently\nUsed", xi.recently_used(), recent)]
+    glyph = {"Financ": xi.financial, "Logic": xi.logical,
+             "Text": xi.text, "Date": xi.date_time,
+             "Look": xi.lookup, "Math": xi.math_trig,
+             "Stat": xi.statistical, "Eng": xi.engineering,
+             "Info": xi.information}
     order = ["Financ", "Logic", "Text", "Date", "Look", "Math"]
     fm = b.menu("Formulas")
     cats = {}
@@ -108,25 +110,24 @@ def formulas(rb, b, w, ic, accent) -> None:
             name, menu = cats[k]
             label = name.replace(" & ", " &&\n").replace("Lookup &&\n",
                                                           "Lookup &&\n")
-            btn = b.menu_act(label, ic(glyph[k]), menu)
+            btn = b.menu_act(label, glyph[k](), menu)
             btn.setProperty("tip_category", True)
             large.append(btn)
-    large.append(b.menu_act("More\nFunctions", ic("mdi.dots-horizontal"),
-                            more))
+    large.append(b.menu_act("More\nFunctions", xi.more_functions(), more))
     fo.add_group("Function Library", large=large)
-    w._show_formulas_act = QAction(ic("mdi.function"), "Show\nFormulas", w)
+    w._show_formulas_act = QAction(xi.show_formulas(), "Show\nFormulas", w)
     w._show_formulas_act.setCheckable(True)
     w._show_formulas_act.setShortcut("Ctrl+`")
     w._show_formulas_act.toggled.connect(lambda on: show_formulas(w, on))
     w.addAction(w._show_formulas_act)
     fo.add_group("Formula Auditing", large=[w._show_formulas_act])
-    calc = b.act("Calculate\nNow", ic("mdi.calculator"),
+    calc = b.act("Calculate\nNow", xi.calculate_now(),
                  lambda: calculate_now(w), tip="Calculate Now (F9)")
     calc.setShortcut("F9")
     w.addAction(calc)
     fo.add_group("Calculation", large=[calc])
     fo.add_group("Python", large=[
-        b.act("Python\nCell", ic("mdi.language-python", accent),
+        b.act("Python\nCell", xi.python_cell(),
               w._insert_python_cell)])
 
 
@@ -149,14 +150,41 @@ def view(rb, b, w, ic, grid, heads) -> None:
     normal = b.find("View", "Normal", icon=ic("mdi.grid-large"))
     page = b.find("View", "Page Layout", icon=ic("mdi.file-document"))
     vw.add_group("Workbook Views", large=[a for a in (normal, page) if a])
-    vw.add_group("Show", rows=[[grid], [heads]])
+    vw.add_group("Show", rows=[[_check(grid, "Gridlines")],
+                               [_check(heads, "Headings")]])
     vw.add_group("Zoom", large=[
-        b.act("Zoom", icons.zoom_in_icon(32), lambda: _zoom_dialog(w)),
-        b.act("Zoom to\n100%", ic("mdi.magnify-scan"), w._zoom_reset),
-        b.act("Zoom to\nSelection", ic("mdi.selection-search"),
+        b.act("Zoom", xi.zoom(), lambda: _zoom_dialog(w)),
+        b.act("Zoom to\n100%", xi.zoom_100(), w._zoom_reset),
+        b.act("Zoom to\nSelection", xi.zoom_selection(),
               lambda: zoom_to_selection(w))])
     vw.add_group("Window", large=[
         b.act("New\nWindow", ic("mdi.dock-window"), w._new_window)])
+
+
+def _check(act: QAction, text: str, key: str = "") -> QCheckBox:
+    """A ribbon checkbox that stays in step with a checkable action."""
+    box = QCheckBox(text)
+    box.setFocusPolicy(Qt.NoFocus)
+    box.setChecked(act.isChecked())
+    box.toggled.connect(lambda on: act.isChecked() != on and act.trigger())
+    act.toggled.connect(box.setChecked)
+    from . import tooltips
+    tip = tooltips.tip_for(key or text)
+    if tip:
+        box.setToolTip(tip)
+    return box
+
+
+def _sheet_option(title: str, act: QAction) -> QWidget:
+    """Excel's Sheet Options column: a title over a View checkbox."""
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(6, 4, 6, 0)
+    v.setSpacing(4)
+    v.addWidget(QLabel(title))
+    v.addWidget(_check(act, "View", title))
+    v.addStretch(1)
+    return w
 
 
 # ── commands ────────────────────────────────────────────────────────
