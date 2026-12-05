@@ -18,7 +18,9 @@ from __future__ import annotations
 import os
 import sys
 
-from PyQt5.QtCore import QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import (
+    QEvent, QObject, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal,
+)
 from PyQt5.QtGui import QColor, QPainter
 from PyQt5.QtWidgets import (
     QAbstractButton, QHBoxLayout, QLabel, QMenu, QToolBar, QToolButton,
@@ -323,8 +325,29 @@ def install(win) -> ExcelTitleBar:
     win.addToolBarBreak(Qt.TopToolBarArea)
     win._title_bar = bar
     if sys.platform == "darwin":
-        QTimer.singleShot(0, lambda: _mac_unified_title(win))
+        win.installEventFilter(_ShowHook(win))
     return bar
+
+
+class _ShowHook(QObject):
+    """Merge into the native title bar just after the window's first
+    real show: earlier AppKit keeps the bar opaque, and a window that is
+    never shown (tests) must not be touched at all."""
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Show and obj.isWindow():
+            obj.removeEventFilter(self)
+            from PyQt5.QtGui import QGuiApplication
+            if QGuiApplication.platformName() == "cocoa":
+                QTimer.singleShot(0, lambda: _merge_if_alive(obj))
+        return False
+
+
+def _merge_if_alive(win) -> None:
+    from PyQt5 import sip
+    if sip.isdeleted(win) or not win.isVisible():
+        return
+    _mac_unified_title(win)
 
 
 def _mac_unified_title(win) -> None:
