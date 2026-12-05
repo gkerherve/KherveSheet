@@ -186,33 +186,13 @@ def build_ribbon(win) -> Ribbon:
                                                           "Emoji"))])
 
     # ── Page Layout ─────────────────────────────────────────────────
-    pl = rb.add_tab("Page Layout")
-    pl.add_group("Themes", large=[
-        b.menu_act("Themes", _ic("mdi.palette", ACCENT),
-                   b.menu("View", "Theme"))])
-    pl.add_group("Page Setup", large=[
-        b.act("Print\nSetup", icons.print_icon(_ICO), w._open_print_dialog)])
     grid = b.find("View", "Gridlines", icon=_ic("mdi.grid"))
     heads = b.find("View", "Headings", icon=_ic("mdi.format-header-pound"))
-    pl.add_group("Sheet Options", rows=[[grid], [heads]])
-    pl.add_group("Arrange", rows=[
-        [b.act("Bring Forward", _ic("mdi.arrange-bring-forward"),
-               w._bring_forward)],
-        [b.act("Send Backward", _ic("mdi.arrange-send-backward"),
-               w._send_backward)]])
+    from . import ribbon_more
+    ribbon_more.page_layout(rb, b, w, _ic, ACCENT, _ICO, grid, heads)
 
     # ── Formulas ────────────────────────────────────────────────────
-    fo = rb.add_tab("Formulas")
-    fo.add_group("Function Library", large=[
-        b.act("Insert\nFunction", _ic("mdi.function-variant", ACCENT),
-              w._open_insert_function_dialog,
-              tip="Insert Function (Shift+F3)"),
-        b.act("AutoSum", _ic("mdi.sigma"),
-              lambda: w._insert_function("SUM"), menu=_autosum_menu(w))],
-        rows=_category_rows(b))
-    fo.add_group("Python", large=[
-        b.act("Python\nCell", _ic("mdi.language-python", ACCENT),
-              w._insert_python_cell)])
+    ribbon_more.formulas(rb, b, w, _ic, ACCENT)
 
     # ── Data ────────────────────────────────────────────────────────
     da = rb.add_tab("Data")
@@ -223,11 +203,7 @@ def build_ribbon(win) -> Ribbon:
                      w._import_text)],
               [b.act("From Excel", _ic("mdi.microsoft-excel"),
                      w._import_excel)]])
-    da.add_group("Sort & Filter", rows=[
-        [b.act("Sort A to Z", _ic("mdi.sort-alphabetical-ascending"),
-               w._sort_asc)],
-        [b.act("Sort Z to A", _ic("mdi.sort-alphabetical-descending"),
-               w._sort_desc)]], large=[w._filter_act])
+    ribbon_more.data_sort_filter(da, b, w, _ic)
     da.add_group("Data Tools", large=[
         b.menu_act("Set Column\nAs X / Y", _ic("mdi.axis-arrow"),
                    b.menu("Data", "Set Column As"))])
@@ -260,17 +236,7 @@ def build_ribbon(win) -> Ribbon:
                        share)])
 
     # ── View ────────────────────────────────────────────────────────
-    vw = rb.add_tab("View")
-    normal = b.find("View", "Normal", icon=_ic("mdi.grid-large"))
-    page = b.find("View", "Page Layout", icon=_ic("mdi.file-document"))
-    vw.add_group("Workbook Views", large=[a for a in (normal, page) if a])
-    vw.add_group("Show", rows=[[grid], [heads]])
-    vw.add_group("Zoom", large=[
-        b.act("Zoom In", icons.zoom_in_icon(_ICO), w._zoom_in),
-        b.act("Zoom Out", icons.zoom_out_icon(_ICO), w._zoom_out),
-        b.act("100%", _ic("mdi.magnify-scan"), w._zoom_reset)])
-    vw.add_group("Window", large=[
-        b.act("New\nWindow", _ic("mdi.dock-window"), w._new_window)])
+    ribbon_more.view(rb, b, w, _ic, grid, heads)
 
     # ── Automate / AI / Help ────────────────────────────────────────
     ai = rb.add_tab("AI")
