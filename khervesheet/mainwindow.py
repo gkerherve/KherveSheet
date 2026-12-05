@@ -3256,9 +3256,14 @@ class MainWindow(QMainWindow):
         if r < 0 or c < 0:
             return
         it = s.table.item(r, c)
+        # A cell without its own font shows the grid's (Excel's default),
+        # not Qt's application font.
+        own = it.data(Qt.FontRole) if it is not None else None
+        f = QFont(own) if own is not None else QFont(s.table.font())
         if it is None:
-            return
-        f = it.font()
+            from PyQt5.QtWidgets import QTableWidgetItem
+            it = QTableWidgetItem("")      # read below, never installed
+            it.setFont(f)
 
         # Block signals to avoid re-triggering formatting.
         self._font_combo.blockSignals(True)

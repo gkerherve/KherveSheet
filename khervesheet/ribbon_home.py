@@ -137,10 +137,29 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
                          w._unmerge_cells)
     merge = b.act("Merge & Center", icons.merge_cells_icon(ico),
                   w._toggle_merge, menu=merge_menu)
+    orient_menu = QMenu(w)
+    for label, icon, angle in (
+            ("Angle Counterclockwise", "mdi.format-text-rotation-angle-up",
+             45),
+            ("Angle Clockwise", "mdi.format-text-rotation-angle-down", -45),
+            ("Vertical Text", "mdi.format-text-rotation-vertical", 255),
+            ("Rotate Text Up", "mdi.format-text-rotation-up", 90),
+            ("Rotate Text Down", "mdi.format-text-rotation-down", -90)):
+        orient_menu.addAction(ic(icon), label,
+                              lambda a=angle: _set_rotation(w, a))
+    orient_menu.addSeparator()
+    orient_menu.addAction("No Rotation", lambda: _set_rotation(w, None))
+    orient = b.act("Orientation", ic("mdi.format-text-rotation-angle-up"),
+                   lambda: _set_rotation(w, 45), menu=orient_menu)
+    dec_ind = b.act("Decrease Indent", ic("mdi.format-indent-decrease"),
+                    lambda: _step_indent(w, -1))
+    inc_ind = b.act("Increase Indent", ic("mdi.format-indent-increase"),
+                    lambda: _step_indent(w, +1))
     home.add_group("Alignment", rows=[
-        [top, mid, bot] + ([wrap] if wrap else []),
-        [w._align_left_act, w._align_center_act, w._align_right_act,
-         merge]], text=False, launcher=fmt_cells)
+        [top, mid, bot, orient],
+        [w._align_left_act, w._align_center_act, w._align_right_act]
+        + ([wrap] if wrap else []),
+        [dec_ind, inc_ind, merge]], text=False, launcher=fmt_cells)
 
     # ── Number ──────────────────────────────────────────────────────
     num = QComboBox()
@@ -316,6 +335,38 @@ def _set_formats(w, s, new: dict, label: str) -> None:
     cmd._apply(new)
     if w._undo_stack is not None:
         w._undo_stack.push(cmd)          # its first redo is a no-op
+
+
+def _change_cells(w, label: str, change) -> None:
+    """Apply `change(CellFormat)` to a copy of each selected cell's
+    format and push it as one undo step."""
+    s = w._active_sheet()
+    if s is None:
+        return
+    from .cellformat import CellFormat
+    from .sheet import _snapshot_format
+    new = {}
+    for k in w._selected_cell_keys():
+        cf = _snapshot_format(s._cell_formats.get(k)) or CellFormat()
+        change(cf)
+        new[k] = None if cf.is_empty() else cf
+    _set_formats(w, s, new, label)
+
+
+def _step_indent(w, step: int) -> None:
+    def change(cf):
+        cf.indent = max(0, min(15, (cf.indent or 0) + step)) or None
+        # Excel indents from the side the text is aligned to; a cell
+        # with no alignment gets Left, as Excel does.
+        if cf.indent and not cf.alignment:
+            cf.alignment = int(Qt.AlignLeft | Qt.AlignBottom)
+    _change_cells(w, "Indent", change)
+
+
+def _set_rotation(w, angle) -> None:
+    def change(cf):
+        cf.rotation = angle
+    _change_cells(w, "Orientation", change)
 
 
 def _clear_formats(w) -> None:

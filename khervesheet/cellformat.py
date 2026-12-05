@@ -514,16 +514,24 @@ class CellFormatDelegate(QStyledItemDelegate):
         # Wrapped multi-line text isn't laid out single-line here; skip
         # so underlines never land in the wrong place.
         cf = self._formats.get((index.row(), index.column()))
-        if cf and cf.wrap_text:
+        if cf and (cf.wrap_text or cf.rotation):
             return
         font = index.data(Qt.FontRole) or option.font
         fm = QFontMetrics(font)
         text_rect = option.rect.adjusted(3, 0, -3, 0)
+        if cf and cf.indent:
+            text_rect.adjust(9 * cf.indent, 0, 0, 0)
+        from .excel_style import default_alignment
         align = int(index.data(Qt.TextAlignmentRole) or
-                    (Qt.AlignLeft | Qt.AlignVCenter))
+                    default_alignment(text))
         # Underline sits just below the text baseline, clamped in cell.
-        y = min(text_rect.center().y() + fm.ascent() // 2 + 2,
-                text_rect.bottom() - 1)
+        if align & int(Qt.AlignBottom):
+            base = text_rect.bottom() - fm.descent() - 1
+        elif align & int(Qt.AlignTop):
+            base = text_rect.top() + 1 + fm.ascent()
+        else:
+            base = text_rect.center().y() + fm.ascent() // 2
+        y = min(base + 2, text_rect.bottom() - 1)
         painter.save()
         painter.setClipRect(option.rect)
         pen = QPen(QColor("#e53935"), 1.0)
