@@ -538,12 +538,17 @@ def _goto(w) -> None:
     ref, ok = QInputDialog.getText(w, "Go To", "Reference:")
     if not ok or not ref.strip():
         return
+    if not goto_ref(s, ref):
+        QMessageBox.warning(w, "Go To", "Reference isn't valid.")
+
+
+def goto_ref(s, ref: str) -> bool:
+    """Select a cell (B12) or range (A1:D20) — Go To and the Name Box."""
     import re
     m = re.fullmatch(r"\s*\$?([A-Za-z]+)\$?(\d+)"
                      r"(?::\$?([A-Za-z]+)\$?(\d+))?\s*", ref)
     if not m:
-        QMessageBox.warning(w, "Go To", "Reference isn't valid.")
-        return
+        return False
 
     def col(letters: str) -> int:
         n = 0
@@ -557,6 +562,8 @@ def _goto(w) -> None:
         s.table.clearSelection()
         s.table.setRangeSelected(QTableWidgetSelectionRange(
             min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2)), True)
+    s.table.setFocus()
+    return True
 
 
 def _track_number_format(w, combo: QComboBox) -> None:

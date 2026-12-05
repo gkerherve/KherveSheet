@@ -1211,26 +1211,28 @@ class SheetWidget(CellValues, QWidget):
         fbar.setContentsMargins(4, 2, 4, 2)
         fbar.setSpacing(4)
 
-        cell_lbl = QLabel("Cell:")
-        cell_lbl.setMinimumWidth(28)
-        self._cell_ref_label = QLabel("")
-        self._cell_ref_label.setMinimumWidth(60)
+        # Excel's Name Box: shows the active cell; type B12 or A1:D20
+        # and press Enter to go there.
+        self._cell_ref_label = QLineEdit("")
+        self._cell_ref_label.setFixedWidth(90)
+        self._cell_ref_label.setToolTip(
+            "Name Box: the active cell. Type a reference such as B12 or "
+            "A1:D20 and press Enter to go there.")
         self._cell_ref_label.setStyleSheet(
-            "background:#fafafa; border:1px solid #b8bcc3; "
-            "padding:1px 4px;")
+            "QLineEdit { background:#ffffff; border:1px solid #c6c6c6; "
+            "padding:1px 4px; }")
+        self._cell_ref_label.returnPressed.connect(self._name_box_go)
         from PyQt5.QtWidgets import QToolButton
         self._fx_btn = QToolButton()
         self._fx_btn.setText("fx")
         self._fx_btn.setStyleSheet(
-            "QToolButton { color:#3a78b4; font-weight:bold; "
-            "font-style:italic; border:1px solid #b8bcc3; "
-            "padding:1px 6px; background:#fafafa; }"
-            "QToolButton:hover { background:#e0ecf8; }")
+            "QToolButton { color:#404040; font-weight:bold; "
+            "font-style:italic; border:none; "
+            "padding:1px 6px; background:transparent; }"
+            "QToolButton:hover { background:#e1efe6; color:#217346; }")
         self._fx_btn.setToolTip("Insert Function (Shift+F3)")
         self._fx_btn.clicked.connect(self._open_insert_function)
         self._formula_bar = _FormulaEdit()
-        self._formula_bar.setPlaceholderText(
-            "Value or =formula  (e.g. =SUM(A1:A10), =B1+C1)")
         self._formula_bar.returnPressed.connect(self._apply_formula_bar)
         self._formula_bar.textEdited.connect(self._on_formula_bar_text)
         self._formula_bar.popOutRequested.connect(self._open_python_popout)
@@ -1238,7 +1240,6 @@ class SheetWidget(CellValues, QWidget):
         self._formula_bar.loopPlayRequested.connect(self._on_loop_play)
         self._formula_bar.loopStopRequested.connect(self._on_loop_stop)
 
-        fbar.addWidget(cell_lbl)
         fbar.addWidget(self._cell_ref_label)
         fbar.addWidget(self._fx_btn)
         fbar.addWidget(self._formula_bar, stretch=1)
@@ -2277,7 +2278,15 @@ class SheetWidget(CellValues, QWidget):
                 wb.clear_active_formula(self)
             self._clear_ref_highlights()
 
+    def _status_mode(self, text: str) -> None:
+        """Excel's status-bar mode: Ready, Enter, Edit or Point."""
+        lab = getattr(self.window(), "_status_label", None)
+        if lab is not None:
+            lab.setText(text)
+
     def _exit_formula_mode(self):
+        if self._formula_entry_cell is not None:
+            self._status_mode("Ready")
         self._formula_entry_cell = None
         self._inline_formula_text = None
         self._inline_formula_cell = None
@@ -2580,7 +2589,19 @@ class SheetWidget(CellValues, QWidget):
             from .python_engine import show_python_help
             show_python_help(self)
 
+    def _name_box_go(self):
+        from .ribbon_home import goto_ref
+        if not goto_ref(self, self._cell_ref_label.text()):
+            r, c = self.table.currentRow(), self.table.currentColumn()
+            self._cell_ref_label.setText(
+                f"{col_index_to_letter(c)}{r + 1}" if r >= 0 and c >= 0
+                else "")
+
     def _apply_formula_bar(self):
+        self._status_mode("Ready")
+        self._apply_formula_bar_text()
+
+    def _apply_formula_bar_text(self):
         self._formula_entry_cell = None
         self._inline_formula_text = None
         self._inline_formula_cell = None
@@ -4836,6 +4857,7 @@ class SheetWidget(CellValues, QWidget):
                 if (self._formula_entry_cell is not None
                         and self._should_arrow_insert_ref(self._formula_bar)):
                     if self._handle_arrow_key(key, self._formula_bar):
+                        self._status_mode("Point")
                         return True
             elif key == Qt.Key_Escape:
                 self._exit_formula_mode()
@@ -4866,6 +4888,7 @@ class SheetWidget(CellValues, QWidget):
                     self._formula_bar.setText("=")
                     self._formula_bar.setFocus()
                     self._formula_bar.setCursorPosition(1)
+                    self._status_mode("Enter")
                     wb = self._workbook()
                     if wb is not None:
                         wb.set_active_formula(self)
@@ -4885,6 +4908,7 @@ class SheetWidget(CellValues, QWidget):
                     self._formula_bar.setText("=")
                     self._formula_bar.setFocus()
                     self._formula_bar.setCursorPosition(1)
+                    self._status_mode("Enter")
                     wb = self._workbook()
                     if wb is not None:
                         wb.set_active_formula(self)

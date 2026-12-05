@@ -36,6 +36,20 @@ class InlineEditorKeys(QObject):
                            bool(getattr(self.sheet, "_cell_edit_mode", False)))
         self.sheet._cell_edit_mode = False
         editor.installEventFilter(self)
+        self._mode(editor)
+        editor.destroyed.connect(lambda *_: self._show("Ready"))
+
+    # Excel's status-bar mode: Ready, Enter, Edit or Point.
+    def _show(self, text: str) -> None:
+        try:
+            lab = getattr(self.sheet.window(), "_status_label", None)
+            if lab is not None:
+                lab.setText(text)
+        except RuntimeError:              # window closing
+            pass
+
+    def _mode(self, editor) -> None:
+        self._show("Edit" if editor.property("ks_edit_mode") else "Enter")
 
     def eventFilter(self, editor, event):
         if event.type() != QEvent.KeyPress:
@@ -44,6 +58,7 @@ class InlineEditorKeys(QObject):
         if key == Qt.Key_F2:
             editor.setProperty("ks_edit_mode",
                                not editor.property("ks_edit_mode"))
+            self._mode(editor)
             return True
         if key == Qt.Key_F4 and editor.text().startswith("="):
             self.sheet._toggle_absolute_ref(editor)   # A1 → $A$1 → A$1 → $A1
@@ -62,6 +77,7 @@ class InlineEditorKeys(QObject):
                     s._formula_entry_cell = (r, c)
             if (s._should_arrow_insert_ref(editor)
                     and s._handle_arrow_key(key, editor)):
+                self._show("Point")
                 return True
         return self._commit_and_move(editor, key)
 
