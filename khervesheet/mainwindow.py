@@ -23,7 +23,7 @@ from PyQt5.QtWidgets import (
     QWidgetAction, QGridLayout, QDialog, QShortcut,
 )
 
-from . import APP_NAME, __version__
+from . import DISPLAY_NAME, __version__
 from .workbook import WorkbookWidget
 from .sheet import SheetWidget, col_index_to_letter
 from .excel_style import excel_font_size
@@ -163,7 +163,7 @@ class MainWindow(QMainWindow):
         name = self._current_file or "Untitled"
         if self._current_file:
             name = os.path.basename(self._current_file)
-        self.setWindowTitle(f"{APP_NAME} v{__version__} \u2014 {name}")
+        self.setWindowTitle(f"{DISPLAY_NAME} v{__version__} \u2014 {name}")
         tb = getattr(self, "_title_bar", None)
         if tb is not None:
             tb.set_title(os.path.splitext(name)[0] if self._current_file
@@ -4768,11 +4768,11 @@ class MainWindow(QMainWindow):
         from PyQt5.QtCore import QT_VERSION_STR, PYQT_VERSION_STR
 
         QMessageBox.about(
-            self, f"About {APP_NAME}",
-            f"<h2>{APP_NAME}</h2><p>also called <b>kSheet</b></p>"
+            self, f"About {DISPLAY_NAME}",
+            f"<h2>{DISPLAY_NAME}</h2><p>formerly KherveSheet</p>"
             f"<p><b>Version {__version__}</b></p>"
             f"<hr>"
-            f"<p>{APP_NAME} is a spreadsheet application with the familiar "
+            f"<p>{DISPLAY_NAME} is a spreadsheet application with the familiar "
             f"look and feel of Microsoft Excel, built specifically for "
             f"scientists and researchers. It combines data analysis, "
             f"curve fitting, solver, and Origin-class plotting with "

@@ -663,7 +663,7 @@ def build_system_prompt(mainwindow) -> str:
                   f"{s.bottomRow() + 1}")
             sel_str = tl if tl == br else f"{tl}:{br}"
     return f"""\
-You are a helpful AI assistant embedded in KherveSheet (also called kSheet), a scientific \
+You are a helpful AI assistant embedded in kSheet (formerly KherveSheet), a scientific \
 spreadsheet application.  You can directly manipulate the spreadsheet \
 using the tools provided.
 

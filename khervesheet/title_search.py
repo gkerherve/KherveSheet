@@ -461,7 +461,7 @@ class GuideWindow(QMainWindow):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("KherveSheet User Guide")
+        self.setWindowTitle("kSheet User Guide")
         self.resize(980, 760)
         from . import resources
         self._url = QUrl.fromLocalFile(

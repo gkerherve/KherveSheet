@@ -65,10 +65,10 @@ jobs:
         # finished bundle: no Info.plist, or h5py's HDF5 extension
         # dropped, which surfaces to users as "h5py is required".
         run: |
-          test -x dist/KherveSheet.app/Contents/MacOS/KherveSheet
-          plutil -p dist/KherveSheet.app/Contents/Info.plist \
+          test -x dist/kSheet.app/Contents/MacOS/KherveSheet
+          plutil -p dist/kSheet.app/Contents/Info.plist \
             | grep -E 'CFBundleIdentifier|CFBundleShortVersionString'
-          find dist/KherveSheet.app -name 'libhdf5*' -o -name '*h5py*' \
+          find dist/kSheet.app -name 'libhdf5*' -o -name '*h5py*' \
             | head -5 | grep -q . \
             || { echo "h5py missing from the bundle" >&2; exit 1; }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Wrap dist/KherveSheet.app into a distributable .dmg.
+# Wrap dist/kSheet.app into a distributable .dmg.
 #
 # The macOS counterpart of KherveSheet_setup.iss.  Unlike the Windows
 # installer there is nothing to unregister or clean up on upgrade: a
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$ROOT/dist/KherveSheet.app"
+APP="$ROOT/dist/kSheet.app"
 OUT_DIR="${1:-$ROOT/installer}"
 STAGE="$ROOT/build/dmg"
 
@@ -51,11 +51,20 @@ cp -R "$APP" "$STAGE/"
 # The /Applications symlink is what turns the mounted window into the
 # familiar drag-to-install gesture.
 ln -s /Applications "$STAGE/Applications"
+# Updaters released before the rename look for KherveSheet.app on the
+# image. A hidden hard-linked twin satisfies them without doubling the
+# download (HFS+ stores hard links once); their next update, run by the
+# new updater, moves the install to kSheet.app.
+mkdir "$STAGE/KherveSheet.app"
+(cd "$STAGE/kSheet.app" && find . -type d -exec mkdir -p "../KherveSheet.app/{}" \; \
+  && find . \( -type f -o -type l \) -exec sh -c \
+     'if [ -L "$1" ]; then cp -P "$1" "../KherveSheet.app/$1"; else ln "$1" "../KherveSheet.app/$1"; fi' _ {} \;)
+chflags hidden "$STAGE/KherveSheet.app"
 
 echo "==> building $DMG"
 rm -f "$DMG"
 hdiutil create \
-  -volname "KherveSheet" \
+  -volname "kSheet" \
   -srcfolder "$STAGE" \
   -fs HFS+ \
   -format UDZO \

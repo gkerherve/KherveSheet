@@ -14,7 +14,11 @@
 ;
 ; Output lands in .\installer\.
 
-#define MyAppName        "KherveSheet"
+; kSheet is the name users see (Start menu, desktop, Apps & features).
+; AppId, the exe and the download file names keep the old name so
+; upgrades and the auto-updater recognise existing installs.
+#define MyAppName        "kSheet"
+#define MyOldAppName     "KherveSheet"
 #define MyAppPublisher   "Gwilherm Kerherve"
 #define MyAppExeName     "KherveSheet.exe"
 #ifndef MyAppVersion
@@ -33,6 +37,9 @@ AppPublisher={#MyAppPublisher}
 ; "Program Files" or "Program Files (x86)" based on 64/32-bit).
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
+; Put the shortcuts under the new name even when upgrading an install
+; made before the rename (its old ones are removed in [InstallDelete]).
+UsePreviousGroup=no
 ; Need admin to write under Program Files. The override dialog lets
 ; the user fall back to a per-user install if they want to.
 PrivilegesRequired=admin
@@ -70,6 +77,9 @@ Name: "fileassoc_csv"; Description: "Open .csv files with {#MyAppName}"; GroupDe
 ; Everything here is build output reinstalled immediately below; no user data
 ; lives under {app}.
 Type: filesandordirs; Name: "{app}\_internal"
+; Shortcuts left by installs made before the rename to kSheet.
+Type: filesandordirs; Name: "{autoprograms}\{#MyOldAppName}"
+Type: files; Name: "{autodesktop}\{#MyOldAppName}.lnk"
 
 [Files]
 ; Sweep the entire PyInstaller dist folder — bootloader + _internal
@@ -86,7 +96,7 @@ Name: "{autodesktop}\{#MyAppName}";        Filename: "{app}\{#MyAppExeName}"; Ta
 ; Optional .ksheet association — only writes when the user ticks the
 ; corresponding task.
 Root: HKA; Subkey: "Software\Classes\.ksheet\OpenWithProgids"; ValueType: string; ValueName: "KherveSheet.Document"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc_ksheet
-Root: HKA; Subkey: "Software\Classes\KherveSheet.Document"; ValueType: string; ValueData: "KherveSheet Document"; Flags: uninsdeletekey; Tasks: fileassoc_ksheet
+Root: HKA; Subkey: "Software\Classes\KherveSheet.Document"; ValueType: string; ValueData: "kSheet Workbook"; Flags: uninsdeletekey; Tasks: fileassoc_ksheet
 Root: HKA; Subkey: "Software\Classes\KherveSheet.Document\DefaultIcon"; ValueType: string; ValueData: "{app}\{#MyAppExeName},0"; Tasks: fileassoc_ksheet
 Root: HKA; Subkey: "Software\Classes\KherveSheet.Document\shell\open\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: fileassoc_ksheet
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" ""%1"""

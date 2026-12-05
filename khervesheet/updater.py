@@ -43,7 +43,7 @@ import urllib.request
 from PyQt5.QtCore import QObject, QSettings, QThread, QTimer, pyqtSignal
 from PyQt5.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
-from . import APP_NAME, __version__
+from . import APP_NAME, DISPLAY_NAME, __version__
 from .resources import is_frozen, user_data_dir
 
 GITHUB_OWNER = "gkerherve"
@@ -200,7 +200,8 @@ def can_self_update() -> bool:
 
 
 def mac_app_bundle() -> "str | None":
-    """Path of the running ``KherveSheet.app``, or None."""
+    """Path of the running ``kSheet.app`` (or a pre-rename
+    ``KherveSheet.app``), or None."""
     path = os.path.abspath(sys.executable)
     while path and path != os.path.dirname(path):
         if path.endswith(".app"):
@@ -399,25 +400,39 @@ def _powershell_command(installer_path: str, exe: str) -> list:
 
 
 _HELPER_SH = """#!/bin/sh
-# Wait for KherveSheet to exit, swap in the new bundle, relaunch.
+# Wait for the app to exit, swap in the new bundle, relaunch. The bundle
+# is installed as kSheet.app next to the running one; an install still
+# called KherveSheet.app (from before the rename) is replaced by it.
 exec >"$CACHE/install.log" 2>&1
 i=0
 while kill -0 {pid} 2>/dev/null && [ $i -lt 240 ]; do sleep 0.5; i=$((i+1)); done
+DEST="$(dirname "$APP")/kSheet.app"
+LAUNCH="$APP"
 MNT="$(mktemp -d /tmp/khervesheet-update.XXXXXX)"
 if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MNT" "$DMG"; then
-  if [ -d "$MNT/KherveSheet.app" ]; then
-    rm -rf "$APP.new"
-    if ditto "$MNT/KherveSheet.app" "$APP.new"; then
+  SRC="$MNT/kSheet.app"
+  [ -d "$SRC" ] || SRC="$MNT/KherveSheet.app"
+  if [ -d "$SRC" ]; then
+    rm -rf "$DEST.new"
+    if ditto "$SRC" "$DEST.new"; then
       rm -rf "$APP.old"
-      mv "$APP" "$APP.old" && mv "$APP.new" "$APP" && rm -rf "$APP.old"
-      [ -d "$APP" ] || mv "$APP.old" "$APP"
-      xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+      if mv "$APP" "$APP.old"; then
+        if [ "$APP" != "$DEST" ] && [ -e "$DEST" ]; then rm -rf "$DEST"; fi
+        if mv "$DEST.new" "$DEST"; then
+          rm -rf "$APP.old"
+          LAUNCH="$DEST"
+          xattr -dr com.apple.quarantine "$DEST" 2>/dev/null
+        else
+          mv "$APP.old" "$APP"
+        fi
+      fi
+      rm -rf "$DEST.new"
     fi
   fi
   hdiutil detach -quiet "$MNT"
 fi
 rmdir "$MNT" 2>/dev/null
-open "$APP"
+open "$LAUNCH"
 rm -f "$0"
 """
 
@@ -622,7 +637,7 @@ class UpdateManager(QObject):
                 self._window._status_msg("Ready")
                 QMessageBox.information(
                     self._window, "Check for Updates",
-                    f"{APP_NAME} {__version__} is up to date.")
+                    f"{DISPLAY_NAME} {__version__} is up to date.")
             return
 
         # A silently-skipped version stays skipped until asked about again.
@@ -643,7 +658,7 @@ class UpdateManager(QObject):
         box = QMessageBox(self._window)
         box.setIcon(QMessageBox.Information)
         box.setWindowTitle("Update Available")
-        box.setText(f"{APP_NAME} {rel.version_text} is available "
+        box.setText(f"{DISPLAY_NAME} {rel.version_text} is available "
                     f"(you have {__version__}).")
         box.setInformativeText(
             "This copy can't update itself (it runs from source, or its "
@@ -667,9 +682,9 @@ class UpdateManager(QObject):
 
         if not self._silent:
             self._window._status_msg(
-                f"Downloading {APP_NAME} {rel.version_text}…")
+                f"Downloading {DISPLAY_NAME} {rel.version_text}…")
             dlg = QProgressDialog(
-                f"Downloading {APP_NAME} {rel.version_text}…",
+                f"Downloading {DISPLAY_NAME} {rel.version_text}…",
                 "Cancel", 0, 100, self._window)
             dlg.setWindowTitle("Update")
             dlg.setAutoClose(False)
@@ -688,7 +703,7 @@ class UpdateManager(QObject):
         if total > 0:
             self._progress_dlg.setValue(int(done * 100 / total))
             self._progress_dlg.setLabelText(
-                f"Downloading {APP_NAME} {self._release.version_text}… "
+                f"Downloading {DISPLAY_NAME} {self._release.version_text}… "
                 f"{done / 1048576:.0f} / {total / 1048576:.0f} MB")
 
     def _clear_download_worker(self):
@@ -722,10 +737,10 @@ class UpdateManager(QObject):
         box = QMessageBox(self._window)
         box.setIcon(QMessageBox.Question)
         box.setWindowTitle("Update Ready")
-        box.setText(f"{APP_NAME} {rel.version_text} is ready to install.")
+        box.setText(f"{DISPLAY_NAME} {rel.version_text} is ready to install.")
         box.setInformativeText(
             f"You are running {__version__}. The update has already been "
-            f"downloaded — {APP_NAME} will close, update itself, and "
+            f"downloaded — {DISPLAY_NAME} will close, update itself, and "
             f"reopen. Unsaved work is saved first.")
         if rel.notes.strip():
             box.setDetailedText(rel.notes.strip())

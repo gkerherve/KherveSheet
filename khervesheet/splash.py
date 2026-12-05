@@ -19,7 +19,7 @@ from PyQt5.QtGui import (QColor, QFont, QLinearGradient, QPainter,
                          QPainterPath, QPen, QPixmap)
 from PyQt5.QtWidgets import QApplication, QSplashScreen
 
-from . import APP_NAME, __version__
+from . import DISPLAY_NAME, __version__
 from . import appmark
 
 WIDTH, HEIGHT = 640, 380
@@ -108,7 +108,7 @@ def splash_pixmap(dpr: float = 1.0) -> QPixmap:
     title.setBold(True)
     p.setFont(title)
     p.drawText(QRectF(40, 180, 400, 54), Qt.AlignLeft | Qt.AlignVCenter,
-               APP_NAME)
+               DISPLAY_NAME)
     sub = QFont()
     sub.setPointSizeF(12.5)
     p.setFont(sub)

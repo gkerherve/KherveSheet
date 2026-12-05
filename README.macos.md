@@ -36,14 +36,14 @@ DMG is the faster one for a Mac you know is Apple Silicon.
 The DMG is **ad-hoc signed, not notarized.** The ad-hoc signature is what
 lets the binary execute at all on Apple Silicon; it does nothing for
 Gatekeeper. macOS quarantines anything downloaded from a browser, so on
-first launch users will see *"KherveSheet is damaged and can't be
+first launch users will see *"kSheet is damaged and can't be
 opened"* — which is misleading. Nothing is damaged; the app simply has no
 Developer ID.
 
 Either:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/KherveSheet.app
+xattr -dr com.apple.quarantine /Applications/kSheet.app
 ```
 
 or right-click the app → **Open** → **Open** in the dialog. A DMG copied
@@ -67,4 +67,4 @@ you have one, add `codesign --options runtime` with the identity plus a
 - **File associations** are declared in the bundle's `Info.plist`, but
   macOS only honours them once the app has been moved to `/Applications`
   and registered by LaunchServices — which can take a login cycle, or a
-  manual `lsregister -f /Applications/KherveSheet.app`.
+  manual `lsregister -f /Applications/kSheet.app`.

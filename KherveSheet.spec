@@ -176,7 +176,9 @@ coll = COLLECT(
 # ── macOS .app bundle ────────────────────────────────────────────────
 #
 # COLLECT alone yields dist/KherveSheet/ — a bare folder Finder will not
-# treat as an application.  BUNDLE wraps it into KherveSheet.app with the
+# treat as an application.  BUNDLE wraps it into kSheet.app (the name users
+# see; the bundle id stays com.kerherve.khervesheet so settings, file
+# associations and permissions carry over) with the
 # Info.plist that makes the Dock icon, the document associations and the
 # Retina-native rendering work.
 if IS_MAC:
@@ -189,7 +191,7 @@ if IS_MAC:
 
     _doc_types = [
         {
-            "CFBundleTypeName": "KherveSheet Workbook",
+            "CFBundleTypeName": "kSheet Workbook",
             "CFBundleTypeExtensions": ["ksheet"],
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Owner",
@@ -211,13 +213,13 @@ if IS_MAC:
 
     app = BUNDLE(
         coll,
-        name="KherveSheet.app",
+        name="kSheet.app",
         icon=str(ICON_PATH),
         bundle_identifier="com.kerherve.khervesheet",
         version=_short_version,
         info_plist={
-            "CFBundleName": "KherveSheet",
-            "CFBundleDisplayName": "KherveSheet",
+            "CFBundleName": "kSheet",
+            "CFBundleDisplayName": "kSheet",
             "CFBundleShortVersionString": _short_version,
             "CFBundleVersion": _short_version,
             "LSMinimumSystemVersion": "11.0",

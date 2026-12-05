@@ -279,7 +279,7 @@ class McpHttpServer(QObject):
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": False},
                              "resources": {}, "prompts": {}},
-            "serverInfo": {"name": SERVER_NAME, "title": "KherveSheet (kSheet)",
+            "serverInfo": {"name": SERVER_NAME, "title": "kSheet (KherveSheet)",
                            "version": __version__},
             "instructions": _INSTRUCTIONS,
         }
