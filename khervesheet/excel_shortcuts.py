@@ -56,6 +56,7 @@ def _table():
          lambda w: w._set_number_format("Time:%H:%M")),
         (["Alt+="], "AutoSum", lambda w: w._insert_function("SUM")),
         (["Shift+F11"], "Insert a new sheet", _new_sheet),
+        (["Ctrl+Alt+M"], "New Comment", lambda w: w._insert_comment()),
     ]
 
 

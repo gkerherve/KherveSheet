@@ -1007,6 +1007,9 @@ def save_insert_data(sheet):
     flt = getattr(sheet, '_filter', None)
     if flt:
         d['filter'] = flt
+    hid = getattr(sheet, '_hidden', None)
+    if hid and (hid.get("rows") or hid.get("cols")):
+        d['hidden'] = hid
     btns = getattr(sheet, '_cell_buttons', {})
     if btns:
         d['buttons'] = {f"{r},{c}": v for (r, c), v in btns.items()}
@@ -1020,6 +1023,11 @@ def load_insert_data(sheet, json_str):
     d = json.loads(json_str)
     if 'cond_formats' in d and hasattr(sheet, '_cond_rules'):
         sheet._cond_rules[:] = list(d['cond_formats'])
+    if d.get('hidden'):
+        from .header_menus import apply_hidden
+        sheet._hidden = {"rows": list(d['hidden'].get("rows", [])),
+                         "cols": list(d['hidden'].get("cols", []))}
+        apply_hidden(sheet)
     if d.get('filter') and hasattr(sheet, '_filter'):
         from .auto_filter import apply_rows
         sheet._filter = d['filter']

@@ -3283,65 +3283,13 @@ class SheetWidget(CellValues, QWidget):
 
     # ── Right-click menus ────────────────────────────────────────────
     def _header_menu(self, pos):
-        col = self.table.horizontalHeader().logicalIndexAt(pos)
-        if col < 0:
-            return
-        sel = self.selected_columns()
-        if col not in sel:
-            self.table.selectColumn(col)
-            sel = [col]
-        menu = QMenu(self)
-
-        # Plot submenu first (like KhervePlot)
-        self._add_plot_submenu(menu, sel)
-        menu.addSeparator()
-
-        # Designation
-        desig_menu = menu.addMenu("Set As")
-        for d in ("X", "Y", "None"):
-            desig_menu.addAction(
-                d, lambda _=False, dd=d, cc=col:
-                self.set_designation(cc, dd))
-
-        menu.addSeparator()
-
-        # Column operations
-        menu.addAction("Insert Column Left",
-                       lambda: self._insert_column(col))
-        menu.addAction("Insert Column Right",
-                       lambda: self._insert_column(col + 1))
-        menu.addAction("Delete Column",
-                       lambda: self._delete_column(col))
-        menu.addSeparator()
-        menu.addAction("Column Width…",
-                       lambda: self._set_column_width(col))
-
-        # Sort
-        menu.addSeparator()
-        menu.addAction("Sort A → Z",
-                       lambda: self._sort_column(col, Qt.AscendingOrder))
-        menu.addAction("Sort Z → A",
-                       lambda: self._sort_column(col, Qt.DescendingOrder))
-
-        menu.addSeparator()
-        menu.addAction("Statistics on Column",
-                       lambda: self._column_stats(col))
-
-        menu.exec_(self.table.horizontalHeader().mapToGlobal(pos))
+        from .header_menus import column_menu
+        column_menu(self, pos)
 
     def _row_header_menu(self, pos):
         """Context menu on the vertical (row) header."""
-        row = self.table.verticalHeader().logicalIndexAt(pos)
-        if row < 0:
-            return
-        # Ensure clicked row is part of the selection.
-        sel_rows = sorted(set(idx.row() for idx in self.table.selectedIndexes()))
-        if row not in sel_rows:
-            self.table.selectRow(row)
-        menu = QMenu(self)
-        menu.addAction("Insert Rows", self._insert_rows_from_selection)
-        menu.addAction("Delete Rows", self._delete_selected_rows)
-        menu.exec_(self.table.verticalHeader().mapToGlobal(pos))
+        from .header_menus import row_menu
+        row_menu(self, pos)
 
     # ── Note / comment hover popup ─────────────────────────────────
     _NOTE_STYLE = (

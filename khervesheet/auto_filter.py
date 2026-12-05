@@ -33,6 +33,11 @@ def _text(s, r, c) -> str:
     return it.text() if it else ""
 
 
+def _manual_rows(s) -> set:
+    """Rows the user hid by hand (Hide on the row header)."""
+    return set((getattr(s, "_hidden", None) or {}).get("rows", []))
+
+
 def apply_rows(s) -> None:
     """Hide / show the data rows from the current criteria."""
     f = s._filter
@@ -40,9 +45,10 @@ def apply_rows(s) -> None:
     if not f:
         return
     hidden = {int(k): set(v) for k, v in f.get("hidden", {}).items()}
+    manual = _manual_rows(s)
     for r in range(f["r1"] + 1, f["r2"] + 1):
-        hide = any((_text(s, r, c) or _BLANK) in vals
-                   for c, vals in hidden.items())
+        hide = r in manual or any((_text(s, r, c) or _BLANK) in vals
+                                  for c, vals in hidden.items())
         t.setRowHidden(r, hide)
     t.viewport().update()
 
@@ -56,8 +62,9 @@ class FilterCmd(QUndoCommand):
         s = self.s
         prev = s._filter
         if prev:
+            manual = _manual_rows(s)
             for r in range(prev["r1"] + 1, prev["r2"] + 1):
-                s.table.setRowHidden(r, False)
+                s.table.setRowHidden(r, r in manual)
         s._filter = copy.deepcopy(state)
         apply_rows(s)
         s.table.viewport().update()
