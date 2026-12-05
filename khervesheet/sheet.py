@@ -475,6 +475,8 @@ def _snapshot_format(cf):
     new.font_size = cf.font_size
     new.font_color = cf.font_color
     new.alignment = cf.alignment
+    new.indent = getattr(cf, "indent", None)
+    new.rotation = getattr(cf, "rotation", None)
     new.number_format = cf.number_format
     new.wrap_text = cf.wrap_text
     return new
@@ -1249,7 +1251,8 @@ class SheetWidget(CellValues, QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
 
-        self.table.setFont(QFont("Segoe UI", 9))
+        from .excel_style import excel_font
+        self.table.setFont(excel_font())
         self.table.verticalHeader().setDefaultSectionSize(20)
         self.table.verticalHeader().setMinimumSectionSize(16)
         self.table.verticalHeader().setSectionResizeMode(QHeaderView.Interactive)

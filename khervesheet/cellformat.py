@@ -61,6 +61,10 @@ class CellFormat:
     alignment: Optional[int] = None
     number_format: Optional[str] = None
     wrap_text: Optional[bool] = None
+    # Indent level (Excel's Increase Indent) and text orientation in
+    # degrees, -90…90, or 255 for stacked vertical text.
+    indent: Optional[int] = None
+    rotation: Optional[int] = None
 
     def is_empty(self) -> bool:
         return (self.bg_color is None
@@ -76,7 +80,9 @@ class CellFormat:
                 and self.font_color is None
                 and self.alignment is None
                 and self.number_format is None
-                and self.wrap_text is None)
+                and self.wrap_text is None
+                and not self.indent
+                and not self.rotation)
 
     def to_dict(self) -> dict:
         d: dict = {}
@@ -104,6 +110,10 @@ class CellFormat:
             d["number_format"] = self.number_format
         if self.wrap_text is not None:
             d["wrap_text"] = self.wrap_text
+        if self.indent:
+            d["indent"] = int(self.indent)
+        if self.rotation:
+            d["rotation"] = int(self.rotation)
         return d
 
     @classmethod
@@ -127,6 +137,8 @@ class CellFormat:
             cf.alignment = int(cf.alignment)
         cf.number_format = d.get("number_format")
         cf.wrap_text = d.get("wrap_text")
+        cf.indent = int(d["indent"]) if d.get("indent") else None
+        cf.rotation = int(d["rotation"]) if d.get("rotation") else None
         return cf
 
 
@@ -211,6 +223,8 @@ class CellFormatDelegate(QStyledItemDelegate):
 
     def initStyleOption(self, option, index):
         super().initStyleOption(option, index)
+        from .excel_style import style_option
+        style_option(self, option, index)
         # A checkbox cell holds "TRUE"/"FALSE" so formulas and =PY cells
         # can read it, but the tick already says which — drawing the
         # word next to the box is noise.  Hide the text, keep the value.
@@ -276,11 +290,19 @@ class CellFormatDelegate(QStyledItemDelegate):
                 self._draw_borders(painter, option.rect, cf_b)
             return
 
+        from .excel_style import paint_over, paint_under
         selected = bool(option.state & QStyle.State_Selected)
+        if not selected:
+            cfill = getattr(self, "cond_engine", None) and \
+                self.cond_engine.look(*key)
+            if cfill and cfill.get("fill"):
+                painter.fillRect(option.rect, QColor(cfill["fill"]))
+        paint_under(self, painter, option, index)
         if selected:
             # 1) Fill the cell rect with the normal (unselected) bg.
             painter.save()
-            item_bg = index.data(Qt.BackgroundRole)
+            from .excel_style import cond_fill
+            item_bg = cond_fill(self, key) or index.data(Qt.BackgroundRole)
             if item_bg and QColor(item_bg).isValid():
                 painter.fillRect(option.rect, QColor(item_bg))
             else:
@@ -304,6 +326,8 @@ class CellFormatDelegate(QStyledItemDelegate):
             super().paint(painter, opt2, index)
         else:
             super().paint(painter, option, index)
+
+        paint_over(self, painter, option, index)
 
         # ── Text overflow into empty right-hand neighbours ────────
         self._paint_overflow(painter, option, index)

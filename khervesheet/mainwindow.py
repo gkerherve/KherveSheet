@@ -26,6 +26,7 @@ from PyQt5.QtWidgets import (
 from . import APP_NAME, __version__
 from .workbook import WorkbookWidget
 from .sheet import SheetWidget, col_index_to_letter
+from .excel_style import excel_font_size
 from . import icons
 from .formulas import build_formulas_menu
 from .python_engine import is_python_source
@@ -599,7 +600,8 @@ class MainWindow(QMainWindow):
         fmt.setMovable(False)
 
         self._font_combo = QFontComboBox()
-        self._font_combo.setCurrentFont(QFont("Segoe UI"))
+        from .excel_style import excel_font
+        self._font_combo.setCurrentFont(excel_font())
         self._font_combo.setMaximumWidth(160)
         self._font_combo.currentFontChanged.connect(self._apply_font_family)
         fmt.addWidget(self._font_combo)
@@ -610,7 +612,8 @@ class MainWindow(QMainWindow):
         for s in ("8", "9", "10", "11", "12", "14", "16", "18",
                   "20", "24", "28", "36", "48", "72"):
             self._font_size.addItem(s)
-        self._font_size.setCurrentText("9")
+        from .excel_style import excel_font_size
+        self._font_size.setCurrentText(str(excel_font_size()))
         self._font_size.currentTextChanged.connect(self._apply_font_size)
         fmt.addWidget(self._font_size)
 
@@ -3264,7 +3267,8 @@ class MainWindow(QMainWindow):
 
         self._font_size.blockSignals(True)
         self._font_size.setCurrentText(str(int(f.pointSize()))
-                                       if f.pointSize() > 0 else "9")
+                                       if f.pointSize() > 0 else
+                                       str(excel_font_size()))
         self._font_size.blockSignals(False)
 
         self._bold_act.setChecked(f.bold())
@@ -3448,7 +3452,8 @@ class MainWindow(QMainWindow):
         vh.setDefaultSectionSize(row_sz)
         hh.setDefaultSectionSize(col_sz)
         font = sheet.table.font()
-        font.setPointSizeF(max(1.0, 9 * factor))
+        from .excel_style import excel_font_size
+        font.setPointSizeF(max(1.0, excel_font_size() * factor))
         sheet.table.setFont(font)
 
         # Scale charts and images proportionally.
