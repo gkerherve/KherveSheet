@@ -227,7 +227,7 @@ def build_ribbon(win) -> Ribbon:
         [b.act("Sort A to Z", _ic("mdi.sort-alphabetical-ascending"),
                w._sort_asc)],
         [b.act("Sort Z to A", _ic("mdi.sort-alphabetical-descending"),
-               w._sort_desc)]])
+               w._sort_desc)]], large=[w._filter_act])
     da.add_group("Data Tools", large=[
         b.menu_act("Set Column\nAs X / Y", _ic("mdi.axis-arrow"),
                    b.menu("Data", "Set Column As"))])

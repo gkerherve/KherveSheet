@@ -255,6 +255,15 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
                         "Sort A to Z", w._sort_asc)
     sort_menu.addAction(ic("mdi.sort-alphabetical-descending"),
                         "Sort Z to A", w._sort_desc)
+    from PyQt5.QtWidgets import QAction
+    from .auto_filter import toggle_filter
+    w._filter_act = QAction(ic("mdi.filter-outline", accent), "Filter", w)
+    w._filter_act.setShortcut("Ctrl+Shift+L")
+    w._filter_act.setToolTip("Filter (Ctrl+Shift+L)")
+    w._filter_act.triggered.connect(lambda: toggle_filter(w))
+    w.addAction(w._filter_act)
+    sort_menu.addSeparator()
+    sort_menu.addAction(w._filter_act)
     find_menu = QMenu(w)
     find_menu.addAction(ic("mdi.magnify"), "Find…", lambda: _find(w))
     find_menu.addAction(ic("mdi.find-replace"), "Replace…",
@@ -474,6 +483,32 @@ def _find(w) -> None:
     s.table.setCurrentCell(*nxt)
 
 
+def cell_source(s, r, c) -> str:
+    """What the user would have typed: the formula, else the exact
+    number behind a formatted display, else the text."""
+    f = s._cell_formulas.get((r, c))
+    if f:
+        return f
+    it = s.table.item(r, c)
+    text = it.text() if it else ""
+    known = getattr(s, "_precise", {}).get((r, c))
+    if known is not None and known[0] == text:
+        v = known[1]
+        return str(int(v)) if v == int(v) and abs(v) < 1e15 else repr(v)
+    return text
+
+
+def edit_cells(w, s, changes, label: str) -> None:
+    """Apply [(row, col, old, new)] as typed sources, one undo step."""
+    changes = [ch for ch in changes if ch[2] != ch[3]]
+    if not changes:
+        return
+    from .sheet import BulkCellEditCmd
+    s._apply_cell_sources([(r, c, new) for r, c, _o, new in changes])
+    if w._undo_stack is not None:
+        w._undo_stack.push(BulkCellEditCmd(s, changes, label))
+
+
 def _replace(w) -> None:
     s = w._active_sheet()
     if s is None:
@@ -484,21 +519,13 @@ def _replace(w) -> None:
     rep, ok = QInputDialog.getText(w, "Replace", "Replace with:")
     if not ok:
         return
-    stack = getattr(w, "_undo_stack", None)
-    from .sheet import CellEditCmd
-    n = 0
-    if stack is not None:
-        stack.beginMacro("Replace")
-    for r, c, it in list(_all_cells(s)):
-        src = s._cell_formulas.get((r, c)) or s._shadow.get((r, c),
-                                                           it.text())
+    changes = []
+    for r, c, _it in list(_all_cells(s)):
+        src = cell_source(s, r, c)
         if what in src:
-            new = src.replace(what, rep)
-            if stack is not None:
-                stack.push(CellEditCmd(s, r, c, src, new))
-            n += 1
-    if stack is not None:
-        stack.endMacro()
+            changes.append((r, c, src, src.replace(what, rep)))
+    edit_cells(w, s, changes, "Replace")
+    n = len(changes)
     QMessageBox.information(w, "Replace",
                             f"All done. KherveSheet made {n} replacement"
                             f"{'' if n == 1 else 's'}.")

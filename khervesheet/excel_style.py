@@ -153,7 +153,9 @@ def paint_under(delegate, painter, option, index) -> None:
 
 
 def paint_over(delegate, painter, option, index) -> None:
-    """After the base paint: rotated / vertical text."""
+    """After the base paint: rotated / vertical text, filter arrows."""
+    from .auto_filter import paint_button
+    paint_button(delegate, painter, option, index)
     key = (index.row(), index.column())
     cf = delegate._formats.get(key)
     rot = getattr(cf, "rotation", None) if cf is not None else None
