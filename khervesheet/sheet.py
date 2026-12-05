@@ -3457,6 +3457,53 @@ class SheetWidget(CellValues, QWidget):
                          self.table.viewport().update()))
             menu.addSeparator()
 
+        # Excel's order: clipboard, insert/delete/clear, sort,
+        # comments, format.  KherveSheet's own items follow.
+        win = self.window()
+        from .ribbon_home import _paste_special
+        menu.addAction("Cu&t", self._cut_selection)
+        menu.addAction("&Copy", self._copy_selection)
+        menu.addAction("&Paste", self._paste_clipboard)
+        menu.addAction("Paste Special\u2026", lambda: _paste_special(win))
+        menu.addSeparator()
+        menu.addAction("Insert\u2026", self._insert_cells)
+        menu.addAction("Delete\u2026", self._delete_cells)
+        menu.addAction("Clear Co&ntents", self._clear_selection)
+        menu.addSeparator()
+        sort = menu.addMenu("Sort")
+        sort.addAction("Sort A to Z", win._sort_asc)
+        sort.addAction("Sort Z to A", win._sort_desc)
+        menu.addSeparator()
+
+        # Comments / notes
+        row = self.table.currentRow()
+        col = self.table.currentColumn()
+        note = self._cell_notes.get((row, col))
+        if note:
+            kind = note.get("kind", "note") if isinstance(note, dict) else "note"
+            label = "Comment" if kind == "comment" else "Note"
+            menu.addAction(f"Edit {label}\u2026",
+                           lambda: self._edit_note(row, col))
+            menu.addAction(f"Delete {label}",
+                           lambda: self._delete_note(row, col))
+        else:
+            menu.addAction("New Comment",
+                           lambda: self._add_note(row, col, "comment"))
+            menu.addAction("New Note",
+                           lambda: self._add_note(row, col, "note"))
+        menu.addSeparator()
+        menu.addAction("&Format Cells\u2026",
+                       lambda: win._open_format_cells_dialog())
+        from .insert_ops import insert_link
+        menu.addAction("&Hyperlink\u2026", lambda: insert_link(self, win))
+
+        menu.addSeparator()
+        # KherveSheet's own: Plot ▸
+        sel = self.selected_columns()
+        if sel:
+            self._add_plot_submenu(menu, sel)
+            menu.addSeparator()
+
         # Python loop (auto-refresh) submenu — only for =PY cells.
         cidx = self.table.indexAt(pos)
         if cidx.isValid() and is_python_source(
@@ -3481,46 +3528,6 @@ class SheetWidget(CellValues, QWidget):
             cact.triggered.connect(
                 lambda _=False, rr=r0, cc=c0: self._py_loop_custom(rr, cc))
             menu.addSeparator()
-
-        # Plot submenu first (like KhervePlot)
-        sel = self.selected_columns()
-        if sel:
-            self._add_plot_submenu(menu, sel)
-            menu.addSeparator()
-
-        menu.addAction("Cu&t", self._cut_selection)
-        menu.addAction("&Copy", self._copy_selection)
-        menu.addAction("&Paste", self._paste_clipboard)
-        menu.addAction("Paste &Values Only", self._paste_values_only)
-        menu.addAction("Cl&ear", self._clear_selection)
-
-        menu.addSeparator()
-
-        menu.addAction("Insert Cells", self._insert_cells)
-        menu.addAction("Delete Cells", self._delete_cells)
-
-        menu.addSeparator()
-        menu.addAction("Format Cells\u2026",
-                       lambda: self.window()._open_format_cells_dialog())
-
-        # Note / Comment edit actions
-        row = self.table.currentRow()
-        col = self.table.currentColumn()
-        note = self._cell_notes.get((row, col))
-        if note:
-            kind = note.get("kind", "note") if isinstance(note, dict) else "note"
-            label = "Comment" if kind == "comment" else "Note"
-            menu.addSeparator()
-            menu.addAction(f"Edit {label}\u2026",
-                           lambda: self._edit_note(row, col))
-            menu.addAction(f"Delete {label}",
-                           lambda: self._delete_note(row, col))
-        else:
-            menu.addSeparator()
-            menu.addAction("Add Comment\u2026",
-                           lambda: self._add_note(row, col, "comment"))
-            menu.addAction("Add Note\u2026",
-                           lambda: self._add_note(row, col, "note"))
 
         menu.exec_(self.table.viewport().mapToGlobal(pos))
 
