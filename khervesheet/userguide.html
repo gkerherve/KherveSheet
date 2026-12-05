@@ -6,14 +6,14 @@
 <title>KherveSheet User Guide</title>
 <style>
   :root {
-    --accent: #3a78b4;
-    --accent-light: #e6efff;
+    --accent: #217346;
+    --accent-light: #e1efe6;
     --bg: #fafbfc;
     --fg: #23272e;
     --border: #d0d7de;
     --code-bg: #f0f2f5;
     --section-bg: #ffffff;
-    --heading-bar: #3a78b4;
+    --heading-bar: #217346;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -26,7 +26,7 @@
 
   /* ── Header ─────────────────────────────────────────── */
   header {
-    background: linear-gradient(135deg, #2c5f8a 0%, #3a78b4 60%, #4a8fd4 100%);
+    background: #217346;
     color: #fff; padding: 36px 40px 28px; text-align: center;
   }
   header h1 { font-size: 2.2rem; font-weight: 700; letter-spacing: .5px; }
@@ -54,7 +54,7 @@
     font-size: 1.45rem; color: var(--accent); margin-bottom: 14px;
     padding-bottom: 6px; border-bottom: 2px solid var(--accent-light);
   }
-  h3 { font-size: 1.12rem; color: #34495e; margin: 18px 0 8px; }
+  h3 { font-size: 1.12rem; color: #185c37; margin: 18px 0 8px; }
   h4 { font-size: 1rem; color: #555; margin: 12px 0 6px; }
   p, li { font-size: .95rem; }
   p { margin-bottom: 8px; }
@@ -90,6 +90,9 @@
   }
   .tip  { border-color: #27ae60; background: #eafaf1; }
   .note { border-color: #e67e22; background: #fef5e7; }
+  .excel { border-left: 4px solid #217346; background: #f3f9f5;
+           border-radius: 4px; padding: 10px 14px; margin: 12px 0; font-size: .93rem; }
+  .steps li { margin: 5px 0; }
 
   /* ── Function grid ──────────────────────────────────── */
   .func-grid {
@@ -109,7 +112,7 @@
 
 <header>
   <h1>KherveSheet User Guide</h1>
-  <p>A powerful spreadsheet workbench with scientific analysis and publication-quality charts</p>
+  <p>Everything Excel users expect &mdash; plus Python, curve fitting, peak fitting and publication-quality charts</p>
 </header>
 
 <div class="wrap">
@@ -120,6 +123,8 @@
 <ol>
   <li><a href="#getting-started">Getting Started</a></li>
   <li><a href="#interface">Interface Overview</a></li>
+  <li><a href="#from-excel">Coming from Excel</a></li>
+  <li><a href="#ribbon">The Ribbon, Tab by Tab</a></li>
   <li><a href="#file-ops">File Operations</a></li>
   <li><a href="#editing">Editing Cells</a></li>
   <li><a href="#formatting">Formatting</a></li>
@@ -132,8 +137,11 @@
   <li><a href="#solver">Solver</a></li>
   <li><a href="#insert">Insert Menu</a></li>
   <li><a href="#data">Data Operations</a></li>
+  <li><a href="#cond-format">Conditional Formatting</a></li>
+  <li><a href="#filter">Filter</a></li>
+  <li><a href="#comments">Comments &amp; Notes</a></li>
   <li><a href="#ai-chat">AI Chat</a></li>
-  <li><a href="#view">View &amp; Themes</a></li>
+  <li><a href="#view">View &amp; Zoom</a></li>
   <li><a href="#version-control">Version Control</a></li>
   <li><a href="#examples">Examples &amp; Templates</a></li>
   <li><a href="#printing">Printing</a></li>
@@ -146,7 +154,7 @@
 <h2>1. Getting Started</h2>
 <p>KherveSheet is an Excel-inspired spreadsheet workbench built on Python, PyQt5 and matplotlib. It combines familiar spreadsheet editing with scientific data analysis tools and publication-quality plotting.</p>
 
-<h3>Requirements</h3>
+<h3 id="requirements">Requirements</h3>
 <ul>
   <li>Python 3.12 or 3.13</li>
   <li>PyQt5, matplotlib, numpy (core)</li>
@@ -158,10 +166,10 @@
   <li>pygit2 (optional &mdash; version control)</li>
 </ul>
 
-<h3>Launching</h3>
+<h3 id="launching">Launching</h3>
 <p>Run <code>python KherveSheet.py</code> or <code>python -m khervesheet</code> from the project directory.</p>
 
-<h3>Native File Format</h3>
+<h3 id="native-file-format">Native File Format</h3>
 <p>KherveSheet saves workbooks as <code>.ksheet</code> files (HDF5-based). This format preserves all cell data, formatting, charts, images, shapes, equations, and version history.</p>
 </section>
 
@@ -170,35 +178,169 @@
 <h2>2. Interface Overview</h2>
 <p>The main window follows a familiar spreadsheet layout:</p>
 
-<h3>Title Bar</h3>
-<p>Shows the application name, current file, and version string (e.g. <code>KherveSheet v0.1.42+abc1234</code>).</p>
+<h3 id="title-bar">Title Bar</h3>
+<p>The green strip at the very top of the window works like Excel's. From left to right:</p>
+<table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>AutoSave</b> switch</td><td>When on, the workbook is saved by itself about two seconds after each change. Switching it on for a workbook that has never been saved first asks for a name and a place. Only <code>.ksheet</code> and <code>.csv</code> files are autosaved (saving to Excel format could lose KherveSheet-only features, so use <b>Save</b> for those). The switch remembers its position between sessions.</td></tr>
+<tr><td><b>Home</b> (house)</td><td>A menu with <b>New</b>, <b>Open&hellip;</b> and <b>Recent</b> (your last ten workbooks).</td></tr>
+<tr><td><b>Save</b> (disk)</td><td>Saves the workbook (<kbd>Ctrl+S</kbd>). The first time it asks for a file name.</td></tr>
+<tr><td><b>Undo</b> and its &#9662; arrow</td><td>Undo reverses the last change (<kbd>Ctrl+Z</kbd>). The small arrow lists the last 15 changes, newest first; pick one to undo it and every change after it in one go.</td></tr>
+<tr><td><b>Redo</b></td><td>Puts back what you just undid (<kbd>Ctrl+Y</kbd>).</td></tr>
+<tr><td>Workbook name</td><td>Centred, as in Excel. The full title with the version number is in the window list and the Dock / taskbar.</td></tr>
+<tr><td><b>Search</b> box</td><td>Type what you want to do; see <a href="#search">Search</a> below. Shortcut <kbd>Alt+Q</kbd> (<kbd>Ctrl+Option+Q</kbd> on a Mac).</td></tr>
+<tr><td><b>Share</b></td><td>Live co-editing: share on KherveDOC, invite people by e-mail, open a shared workbook, share on your local network, or stop sharing. Everyone sees each other's cursor and edits as they happen.</td></tr>
+<tr><td><b>Comments</b></td><td>Opens the <a href="#comments">Comments pane</a> listing every comment and note in the workbook.</td></tr>
+</table>
+<p>Drag the empty part of the strip to move the window; double-click it to maximise or restore. On macOS the strip replaces the system title bar and sits beside the red, yellow and green window buttons.</p>
 
-<h3>Menu Bar</h3>
-<p>Standard menu layout: <b>File</b>, <b>Edit</b>, <b>View</b>, <b>Insert</b>, <b>Format</b>, <b>Formulas</b>, <b>Data</b>, <b>Science</b>, <b>Tools</b>, <b>Examples</b>, <b>Help</b>.</p>
+<h3 id="search">Search</h3>
+<p>The Search box finds commands and help without you having to know which tab they live on &mdash; Excel's &ldquo;Tell me what you want to do&rdquo;.</p>
+<ol class="steps">
+  <li>Click the box or press <kbd>Alt+Q</kbd>.</li>
+  <li>Type a word or two: <i>merge</i>, <i>data bars</i>, <i>percent</i>, <i>vlookup</i>, <i>zoom</i>, <i>python</i>, <i>fit peaks</i>&hellip;</li>
+  <li>The list shows <b>Actions</b> first &mdash; every matching ribbon button, every entry of the menus behind the buttons, and every menu-bar command, each with where it lives (e.g. <i>Home &#9656; Styles &#9656; Conditional Formatting</i>) &mdash; then <b>Help</b>: the user-guide topics that talk about it.</li>
+  <li>Use <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> to move and <kbd>Enter</kbd> (or a click) to choose. An action runs straight away, as if you had clicked its button; a command that only opens a menu (such as <i>Data Bars</i>) opens that menu under the box. A help topic opens this guide at that topic.</li>
+  <li>The last line, <b>Get help on &ldquo;&hellip;&rdquo;</b>, opens the guide and searches its full text for what you typed.</li>
+  <li><kbd>Esc</kbd> clears the box and returns to the sheet.</li>
+</ol>
+<div class="tip">Search matches words anywhere in a command's name, its place in the ribbon and its hover help, so <i>freeze numbers</i> finds <b>Paste Values</b> and <i>funnel</i> finds <b>Filter</b>. Commands that are greyed out cannot run right now (for example Unmerge with no merged cell selected).</div>
 
-<h3>Toolbars</h3>
+<h3 id="ribbon-overview">The Ribbon</h3>
+<p>Below the title bar is the ribbon, laid out like Excel's: <b>File</b>, <b>Home</b>, <b>Insert</b>, <b>Page Layout</b>, <b>Formulas</b>, <b>Data</b>, <b>Review</b>, <b>View</b>, then KherveSheet's own <b>AI</b> and <b>Help</b> tabs. Each tab is divided into labelled groups. Large buttons are the most used commands; buttons with a &#9662; open a menu; a small &#8600; in a group's corner opens that group's full dialog. <a href="#ribbon">The Ribbon, Tab by Tab</a> describes every button.</p>
 <ul>
-  <li><b>Standard toolbar</b> &mdash; New, Open, Save, Print, Undo, Redo, Solver, Curve Fitting, Science tools.</li>
-  <li><b>Font toolbar</b> &mdash; Font family, font size, Bold, Italic, Underline, alignment (Left/Centre/Right), fill colour, font colour, borders, merge cells.</li>
-  <li><b>Plot/Insert toolbar</b> &mdash; Chart type dropdown, table design, image, shapes, equation, symbol, sparkline, and insert controls (checkbox, dropdown, emoji, comment, note).</li>
+  <li><b>Hover over any button</b> for a detailed explanation: what it does, how to use it, its shortcut and one thing worth knowing.</li>
+  <li><b>Double-click a tab name</b> to collapse the ribbon to its tab row; click any tab to bring it back. The &#8963; button at the right of the tab row does the same.</li>
+  <li>The classic menu bar (<b>File, Edit, View, Insert, Format, Formulas, Data, Science, Tools, AI, Examples, Help</b>) is still available: every ribbon command is also there, and the Search box covers both.</li>
 </ul>
 
-<h3>Formula Bar</h3>
-<p>Located below the toolbars: shows the active cell reference on the left and the cell contents/formula on the right. Click the cell reference to navigate to a specific cell. The formula bar is resizable &mdash; drag its bottom edge to expand for editing long formulas. Python cells (<code>=PY</code>) display a green background with a <b>PY</b> badge.</p>
+<h3 id="formula-bar">Formula Bar</h3>
+<p>Under the ribbon: the <b>Name Box</b> on the left shows the active cell (type a reference such as <code>D20</code> or <code>A1:C10</code> and press <kbd>Enter</kbd> to go there), then the formula itself. Click in the bar to edit long formulas comfortably; drag its bottom edge to make it taller. Python cells (<code>=PY</code>) show a green background with a <b>PY</b> badge.</p>
 
-<h3>Grid</h3>
-<p>Columns labelled A, B, C, &hellip; Z, AA, AB, &hellip; and rows numbered from 1. Click a cell to select it; drag to select a range. Column and row headers can be resized by dragging their borders. The selection is shown with an Excel-style blue border rather than an opaque fill, keeping cell formatting visible.</p>
+<h3 id="grid">Grid</h3>
+<p>Columns are lettered A, B, C &hellip; Z, AA, AB &hellip; and rows numbered from 1. The active cell has a thick green border with a small square, the <b>fill handle</b>, at its bottom-right corner. The headers of the active row and column are highlighted, as in Excel. Text uses Excel's default font (Aptos Narrow 12 when Excel is installed, otherwise Calibri 11 or Arial 10). Without a chosen alignment, numbers and dates sit on the right, text on the left and errors and TRUE/FALSE in the centre, all at the bottom of the cell &mdash; Excel's &ldquo;General&rdquo; alignment.</p>
 
-<h3>Sheet Tabs</h3>
-<p>At the bottom: Sheet1, Sheet2, Sheet3, etc. Double-click a tab to rename it. Right-click for options. Use the <b>+</b> button or <b>Insert &gt; Sheet</b> to add new sheets.</p>
+<h3 id="sheet-tabs">Sheet Tabs</h3>
+<p>At the bottom: Sheet1, Sheet2&hellip; Click a tab to show that sheet; double-click to rename it; right-click for New Sheet, Rename Sheet, Delete Sheet, Duplicate Sheet, Move Left and Move Right. The <b>+</b> button (or <kbd>Shift+F11</kbd>) adds a sheet. The arrows on the left step through the sheets; the list button shows them all.</p>
 
-<h3>Status Bar</h3>
-<p>Shows a status message, a progress bar (when active), and a selection summary displaying <b>Average</b>, <b>Count</b>, and <b>Sum</b> of the selected numeric cells.</p>
+<h3 id="status-bar">Status Bar</h3>
+<p>At the very bottom: the current mode (<b>Ready</b>, <b>Enter</b>, <b>Edit</b> or <b>Point</b> &mdash; see <a href="#cell-modes">Enter, Edit and Point modes</a>), the <b>Average</b>, <b>Count</b> and <b>Sum</b> of the selected numbers, the view buttons and the zoom slider (10&ndash;200&nbsp;%).</p>
+</section>
+
+<!-- ════════════════════════════════════════════════════════════════════ -->
+<section id="from-excel">
+<h2>3. Coming from Excel</h2>
+<p>KherveSheet is designed so that Excel habits work. This chapter lists what behaves the same, what KherveSheet adds, and the few places where it still differs.</p>
+
+<h3 id="same-as-excel">What works as in Excel</h3>
+<ul>
+  <li><b>Keyboard</b>: arrow keys move between cells and also finish typing; <kbd>Enter</kbd> / <kbd>Tab</kbd> move down / right; <kbd>F2</kbd> edits in the cell; <kbd>F4</kbd> cycles <code>$</code> in references; <kbd>Ctrl+Arrow</kbd> jumps to the edge of the data; all the usual <kbd>Ctrl</kbd> shortcuts (see <a href="#shortcuts">Keyboard Shortcuts</a>).</li>
+  <li><b>Formulas</b>: about 290 Excel functions with the same names and arguments, the same error values (<code>#DIV/0!</code>, <code>#VALUE!</code>, <code>#REF!</code>, <code>#NAME?</code>, <code>#N/A</code>, <code>#NUM!</code>), references to other sheets (<code>Sheet2!B3</code>), relative and absolute references that adjust when copied or filled.</li>
+  <li><b>Home tab</b>: Paste options, Format Painter, fonts, borders, fill and font colours, alignment, orientation, indent, wrap, merge, the Number Format list, Conditional Formatting, Format as Table, Insert / Delete / Format cells, AutoSum, Fill, Clear, Sort &amp; Filter, Find &amp; Select.</li>
+  <li><b>Right-click menu</b> on cells: Cut, Copy, Paste, Paste Special, Insert, Delete, Clear Contents, Sort, New Comment, New Note, Format Cells, Link.</li>
+  <li><b>Files</b>: open and save <code>.xlsx</code> (with formatting, merged cells, charts and images) and <code>.csv</code>.</li>
+</ul>
+
+<h3 id="kherve-extras">What KherveSheet adds</h3>
+<ul>
+  <li><b>Python in cells</b> (<code>=PY</code>) with NumPy, SciPy, pandas and matplotlib &mdash; see <a href="#python-cells">Python-in-Cell</a>.</li>
+  <li><b>Scientific charts</b> with full axis control, error bars, annotations and publication templates.</li>
+  <li><b>Curve fitting</b> with 23+ models and goodness-of-fit statistics, and <b>peak fitting</b> with 40+ peak shapes and spectroscopy backgrounds.</li>
+  <li><b>Science tools</b>: smoothing, derivatives, integration, FFT, baseline subtraction, peak finding&hellip;</li>
+  <li><b>Version history</b> of every save, with compare and restore.</li>
+  <li><b>AI</b>: let Claude or another assistant read and edit the workbook.</li>
+</ul>
+
+<h3 id="excel-differences">Differences that remain</h3>
+<table>
+<tr><th>Area</th><th>In KherveSheet</th></tr>
+<tr><td>Number formats</td><td>A number format applies to whole columns of the selection, not to single cells.</td></tr>
+<tr><td>TRUE / FALSE</td><td>A TRUE/FALSE cell reads as 1/0 in formulas (Excel keeps a boolean).</td></tr>
+<tr><td>Default display</td><td>Numbers show two decimals by default (rounded once from the exact value, halves away from zero); very large ones as <code>1.00E+20</code>. Formulas always use the full-precision value.</td></tr>
+<tr><td>Not yet available</td><td>PivotTables, Slicers, Text Boxes, Headers &amp; Footers, Data Validation rules beyond drop-down lists, macros (VBA) &mdash; use Python cells instead of VBA.</td></tr>
+<tr><td>Inserting rows / columns</td><td>Conditional-formatting rules and filters keep their cell ranges; they do not move with inserted rows or columns yet.</td></tr>
+</table>
+</section>
+
+<!-- ════════════════════════════════════════════════════════════════════ -->
+<section id="ribbon">
+<h2>4. The Ribbon, Tab by Tab</h2>
+<p>Every button below also has a detailed hover tip in the application. Buttons with &#9662; open a menu.</p>
+
+<h3 id="tab-file">File</h3>
+<p>New, Open, Recent, Save, Save As, Import and Export (Excel, CSV), Print and Print Preview, Version Control, Live Sharing, Preferences and Exit &mdash; the same as Excel's File tab (Backstage).</p>
+
+<h3 id="tab-home">Home</h3>
+<table>
+<tr><th>Group</th><th>Buttons</th><th>What they do</th></tr>
+<tr><td>Clipboard</td><td>Paste &#9662;, Cut, Copy, Format Painter</td><td><b>Paste</b> (<kbd>Ctrl+V</kbd>) pastes values, formulas and formats; its menu offers <b>Paste Values</b> (results only), <b>Transpose</b> (rows&harr;columns) and <b>Paste Special&hellip;</b> (choose values, formulas or formats). <b>Format Painter</b> copies the look of the active cell; then select the cells that should receive it.</td></tr>
+<tr><td>Font</td><td>Font, Size, Increase / Decrease Font Size, Bold, Italic, Underline, Borders &#9662;, Fill Colour &#9662;, Font Colour &#9662;</td><td>Text appearance. Borders offers Excel's presets (bottom, top, all, outside, thick box&hellip;). The colour buttons apply the last colour used; their arrows open the palette.</td></tr>
+<tr><td>Alignment</td><td>Top / Middle / Bottom Align, Orientation &#9662;, Align Left / Center / Right, Wrap Text, Decrease / Increase Indent, Merge &amp; Center &#9662;</td><td>Where the text sits in the cell. <b>Orientation</b>: Angle Counterclockwise, Angle Clockwise, Vertical Text, Rotate Text Up, Rotate Text Down. <b>Indent</b> moves text about three characters per level. <b>Merge &amp; Center</b> joins the selected cells into one; the arrow also unmerges.</td></tr>
+<tr><td>Number</td><td>Number Format list, Accounting &#9662;, Percent Style, Comma Style, Increase / Decrease Decimal</td><td>How numbers are shown &mdash; see <a href="#number-formats">Number Formats</a>.</td></tr>
+<tr><td>Styles</td><td>Conditional Formatting &#9662;, Format as Table &#9662;, Cell Styles</td><td>See <a href="#cond-format">Conditional Formatting</a>. Format as Table applies one of 99 banded table styles; Cell Styles opens Format Cells.</td></tr>
+<tr><td>Cells</td><td>Insert &#9662;, Delete &#9662;, Format &#9662;</td><td>Insert or delete cells, whole rows, whole columns or a sheet. Format sets row height, column width or opens Format Cells (<kbd>Ctrl+1</kbd>).</td></tr>
+<tr><td>Editing</td><td>AutoSum &#9662;, Fill &#9662;, Clear &#9662;, Sort &amp; Filter &#9662;, Find &amp; Select &#9662;</td><td>AutoSum inserts SUM (or Average, Count, Max, Min). Fill Down / Right copies the first cell into the selection. Clear removes All, Formats or Contents. Sort &amp; Filter sorts A&rarr;Z / Z&rarr;A or turns on <a href="#filter">Filter</a>. Find &amp; Select: Find, Replace, Go To.</td></tr>
+<tr><td>Analysis</td><td>Solver, Curve Fitting</td><td>KherveSheet's optimisation and fitting tools &mdash; see <a href="#solver">Solver</a> and <a href="#trendlines">Trendlines</a>.</td></tr>
+</table>
+
+<h3 id="tab-insert">Insert</h3>
+<table>
+<tr><th>Group</th><th>Buttons</th></tr>
+<tr><td>Tables</td><td><b>Table</b> (banded table style over the selection), <b>Pivot / Transpose</b>.</td></tr>
+<tr><td>Illustrations</td><td><b>Pictures</b> (PNG, JPG, SVG&hellip; floating over the grid), <b>Shapes</b> (rectangles, ellipses, arrows, lines, callouts).</td></tr>
+<tr><td>Charts</td><td><b>Recommended Charts</b> and one button per type: Line, Bar, Pie, Scatter, Line+Symbol, Histogram, Box, and under <b>More</b>: Step, Stem, Heatmap, 3D Surface, Doughnut, 3D Pie and your saved templates. See <a href="#charts">Charts</a>.</td></tr>
+<tr><td>Sparklines</td><td>Tiny in-cell line charts of a row of numbers.</td></tr>
+<tr><td>Controls</td><td><b>Checkbox</b>, <b>Button</b> (a cell that sets a value or re-runs a Python cell when clicked), <b>Dropdown</b> (a list to pick from).</td></tr>
+<tr><td>Links</td><td><b>Link</b> (<kbd>Ctrl+K</kbd>) to a web page, file or cell.</td></tr>
+<tr><td>Comments</td><td><b>Comment</b> and <b>Note</b> &mdash; see <a href="#comments">Comments &amp; Notes</a>.</td></tr>
+<tr><td>Symbols</td><td><b>Equation</b> (LaTeX, rendered over the grid), <b>Symbol</b> (Greek letters, maths and units), <b>Emoji</b>.</td></tr>
+</table>
+
+<h3 id="tab-page-layout">Page Layout</h3>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Margins &#9662;</td><td>Normal, Wide, Narrow or Custom Margins&hellip; for printed pages.</td></tr>
+<tr><td>Orientation &#9662;</td><td>Portrait or Landscape pages.</td></tr>
+<tr><td>Size &#9662;</td><td>Paper size: A4, A3, Letter, Legal, B5 or more.</td></tr>
+<tr><td>Print Area &#9662;</td><td>Set Print Area (print only the selection) or Clear Print Area. Saved with the workbook.</td></tr>
+<tr><td>Page Setup</td><td>The full print settings dialog.</td></tr>
+<tr><td>Sheet Options: Gridlines &#9745; View, Headings &#9745; View</td><td>Show or hide the cell grid lines and the row / column headings.</td></tr>
+<tr><td>Bring Forward / Send Backward</td><td>Change which floating object (chart, picture, shape) is on top.</td></tr>
+</table>
+
+<h3 id="tab-formulas">Formulas</h3>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Insert Function</td><td>Search all ~290 functions by name or purpose, read their help and fill in their arguments (<kbd>Shift+F3</kbd>).</td></tr>
+<tr><td>AutoSum &#9662;</td><td>Sum, Average, Count Numbers, Max, Min of the cells above or to the left.</td></tr>
+<tr><td>Recently Used, Financial, Logical, Text, Date &amp; Time, Lookup &amp; Reference, Math &amp; Trig, More Functions</td><td>Each lists the functions of that category; picking one starts it in the active cell. Hover a function in the list for its description.</td></tr>
+<tr><td>Show Formulas</td><td>Shows formulas instead of results in every cell (<kbd>Ctrl+`</kbd>).</td></tr>
+<tr><td>Calculate Now</td><td>Recalculates every formula (<kbd>F9</kbd>).</td></tr>
+<tr><td>Python Cell</td><td>Starts a <code>=PY</code> cell &mdash; see <a href="#python-cells">Python-in-Cell</a>.</td></tr>
+</table>
+
+<h3 id="tab-data">Data</h3>
+<table>
+<tr><th>Group</th><th>Buttons</th></tr>
+<tr><td>Get &amp; Transform Data</td><td>Get Data, From Text/CSV, From Excel.</td></tr>
+<tr><td>Sort &amp; Filter</td><td><b>Filter</b> (<kbd>Ctrl+Shift+L</kbd>), <b>Sort A to Z</b>, <b>Sort Z to A</b>, <b>Clear</b> (show every filtered row), <b>Reapply</b> (filter again after the data changed). See <a href="#filter">Filter</a>.</td></tr>
+<tr><td>Data Tools</td><td>Set Column As X / Y for charts.</td></tr>
+<tr><td>Analyze</td><td>Solver, Curve Fitting, Statistics, Science Tools (normalisation, integration, derivative, smoothing, FFT, interpolation, find peaks, baseline subtraction, crop, band-pass filter, calibration, resampling, cross-correlation, signal-to-noise, envelope, Kramers&ndash;Kronig, deconvolution).</td></tr>
+</table>
+
+<h3 id="tab-review">Review</h3>
+<p><b>Spelling</b> (<kbd>F7</kbd>) and <b>Check Spelling as You Type</b>; <b>New Comment</b> and <b>New Note</b>; <b>History</b>, <b>Push</b> and <b>Pull</b> for the workbook's version history; <b>Share</b> for live co-editing.</p>
+
+<h3 id="tab-view">View</h3>
+<p><b>Normal</b> and <b>Page Layout</b> views; <b>Gridlines</b> and <b>Headings</b> checkboxes; <b>Zoom</b> (choose 200, 100, 75, 50, 25&nbsp;% or your own), <b>Zoom to 100%</b>, <b>Zoom to Selection</b> (the selected cells fill the window); <b>New Window</b> on the same workbook.</p>
+
+<h3 id="tab-ai-help">AI and Help</h3>
+<p><b>Connect to Claude</b> lets the Claude app (or another assistant) work in this workbook; <b>ChatBox</b> opens a chat panel that uses your own API key. <b>Help</b> has this User Guide, Python Help, Examples, Check for Updates and About.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="file-ops">
-<h2>3. File Operations</h2>
+<h2>5. File Operations</h2>
 
 <table>
 <tr><th>Action</th><th>Shortcut</th><th>Description</th></tr>
@@ -221,129 +363,160 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="editing">
-<h2>4. Editing Cells</h2>
+<h2>6. Editing Cells</h2>
 
-<h3>Basic Editing</h3>
+<h3 id="basic-editing">Typing in cells</h3>
 <ul>
-  <li>Click a cell and start typing to replace its contents.</li>
-  <li>Double-click or press <kbd>F2</kbd> to enter edit mode (cursor within existing text).</li>
-  <li>Press <kbd>Enter</kbd> to confirm and move down, <kbd>Tab</kbd> to confirm and move right.</li>
-  <li>Press <kbd>Escape</kbd> to cancel the edit.</li>
+  <li>Select a cell and start typing: what you type replaces the contents. Press <kbd>Enter</kbd> to confirm and move down, <kbd>Tab</kbd> to confirm and move right, <kbd>Shift+Enter</kbd> / <kbd>Shift+Tab</kbd> to go up / left, <kbd>Esc</kbd> to cancel.</li>
+  <li>Double-click a cell or press <kbd>F2</kbd> to change its existing contents with the caret inside the text.</li>
+  <li><kbd>Delete</kbd> empties the selected cells; <kbd>Backspace</kbd> empties the cell and starts typing in it.</li>
+  <li>Numbers, percentages (<code>12%</code>), dates (<code>15/03/2026</code>), times (<code>14:30</code>) and money (<code>$1,200</code>) are recognised as you type them.</li>
 </ul>
 
-<h3>Selection</h3>
+<h3 id="cell-modes">Enter, Edit and Point modes</h3>
+<p>As in Excel, the arrow keys do different things depending on how you started typing; the status bar shows which mode you are in.</p>
+<table>
+<tr><th>Mode</th><th>How you get there</th><th>Arrow keys</th></tr>
+<tr><td><b>Ready</b></td><td>Nothing being typed.</td><td>Move the active cell.</td></tr>
+<tr><td><b>Enter</b></td><td>You started typing in a selected cell.</td><td>Confirm what you typed and move to the next cell &mdash; fast data entry down a column.</td></tr>
+<tr><td><b>Edit</b></td><td><kbd>F2</kbd> or double-click.</td><td>Move the caret inside the text. Press <kbd>F2</kbd> again to switch between Edit and Enter.</td></tr>
+<tr><td><b>Point</b></td><td>While typing a formula, right after <code>=</code>, an operator (<code>+ - * / ^ &amp;</code>), a comma or an opening bracket.</td><td>Pick the cell to insert in the formula; hold <kbd>Shift</kbd> to make it a range. Clicking a cell with the mouse does the same.</td></tr>
+</table>
+<p>While editing a formula, press <kbd>F4</kbd> to cycle the reference under the caret through <code>A1</code> &rarr; <code>$A$1</code> &rarr; <code>A$1</code> &rarr; <code>$A1</code>.</p>
+
+<h3 id="selection">Selecting cells</h3>
 <ul>
-  <li>Click and drag to select a range of cells.</li>
-  <li>Hold <kbd>Shift</kbd> and click to extend the selection.</li>
-  <li>Hold <kbd>Ctrl</kbd> and click to select non-contiguous cells.</li>
-  <li>Click a column header to select the entire column; click a row header to select the entire row.</li>
+  <li>Click and drag to select a range; <kbd>Shift</kbd>+click extends it; <kbd>Ctrl</kbd>+click (<kbd>&#8984;</kbd>+click on a Mac) adds separate cells.</li>
+  <li>Click a column letter or row number to select the whole column or row; <kbd>Ctrl+Space</kbd> selects the column of the active cell, <kbd>Shift+Space</kbd> its row; <kbd>Ctrl+A</kbd> selects everything.</li>
+  <li><kbd>Shift+Arrow</kbd> grows or shrinks the selection one cell at a time; <kbd>Ctrl+Shift+Arrow</kbd> to the edge of the data.</li>
 </ul>
 
-<h3>Navigation</h3>
+<h3 id="navigation">Moving around</h3>
 <ul>
-  <li><kbd>Ctrl+Arrow</kbd> &mdash; Jump to the next data boundary (edge of a filled region or first non-empty cell).</li>
-  <li><kbd>Shift+Arrow</kbd> &mdash; Extend or contract the selection by one cell.</li>
-  <li><kbd>Ctrl+Shift+Arrow</kbd> &mdash; Extend the selection to the next data boundary.</li>
+  <li><kbd>Ctrl+Arrow</kbd> &mdash; jump to the edge of the current block of data, or to the next filled cell.</li>
+  <li><kbd>Ctrl+Home</kbd> &mdash; go to A1; <kbd>Ctrl+End</kbd> &mdash; go to the last used cell (bottom row, rightmost column with data).</li>
+  <li><kbd>Page Up</kbd> / <kbd>Page Down</kbd> &mdash; one screen up or down.</li>
+  <li>Type a reference in the <b>Name Box</b> (left of the formula bar), e.g. <code>K250</code> or <code>A1:D20</code>, and press <kbd>Enter</kbd>; or use <b>Go To</b> (<kbd>Ctrl+G</kbd> / <kbd>F5</kbd>).</li>
 </ul>
 
-<h3>Clipboard</h3>
+<h3 id="right-click">The right-click menu</h3>
+<p>Right-click a cell or a selection for Excel's menu: <b>Cut</b>, <b>Copy</b>, <b>Paste</b>, <b>Paste Special&hellip;</b> &mdash; <b>Insert&hellip;</b> (shift cells right or down, or a whole row / column), <b>Delete&hellip;</b>, <b>Clear Contents</b> &mdash; <b>Sort</b> &#9656; (A to Z, Z to A) &mdash; <b>New Comment</b>, <b>New Note</b> (or Edit / Delete when the cell has one) &mdash; <b>Format Cells&hellip;</b>, <b>Link&hellip;</b> &mdash; <b>Plot</b> &#9656; for a quick chart of the selection. Right-click a row number or column letter for Insert, Delete, Hide, Unhide, Row Height and Column Width.</p>
+
+<h3 id="clipboard">Cut, Copy and Paste</h3>
 <table>
 <tr><th>Action</th><th>Shortcut</th><th>Description</th></tr>
-<tr><td>Cut</td><td><kbd>Ctrl+X</kbd></td><td>Cut selection to clipboard</td></tr>
-<tr><td>Copy</td><td><kbd>Ctrl+C</kbd></td><td>Copy selection to clipboard</td></tr>
-<tr><td>Paste</td><td><kbd>Ctrl+V</kbd></td><td>Paste from clipboard (with formatting)</td></tr>
-<tr><td>Paste Values Only</td><td><kbd>Ctrl+Shift+V</kbd></td><td>Paste values without formatting</td></tr>
-<tr><td>Clear</td><td><kbd>Del</kbd></td><td>Clear selected cell contents</td></tr>
+<tr><td>Cut</td><td><kbd>Ctrl+X</kbd></td><td>Move the selection: paste it elsewhere and it leaves its old place.</td></tr>
+<tr><td>Copy</td><td><kbd>Ctrl+C</kbd></td><td>Copy the selection. It also pastes into Excel, Word or an e-mail as a table.</td></tr>
+<tr><td>Paste</td><td><kbd>Ctrl+V</kbd></td><td>Paste values, formulas (references adjusted to the new place) and formats. Tables copied from Excel or a web page are split into cells.</td></tr>
+<tr><td>Paste Values</td><td><kbd>Ctrl+Shift+V</kbd></td><td>Paste the results only, not the formulas.</td></tr>
+<tr><td>Paste Special&hellip;</td><td>Home &#9656; Paste &#9662;</td><td>Choose what to paste: values, formulas or formats; optionally transpose.</td></tr>
 </table>
 
-<h3>Fill Handle</h3>
-<p>Select one or more cells, then drag the small cross at the bottom-right corner of the selection to auto-fill adjacent cells. The fill handle works in all four directions (up, down, left, right) and supports number sequences, dates, and pattern continuation. Numbers are propagated with 2 decimal places.</p>
+<h3 id="fill-handle">Fill handle, Fill Down and Fill Right</h3>
+<p>Drag the small square at the bottom-right corner of the selection to fill the neighbouring cells, in any direction. A single number is copied; two or more numbers continue their series (1, 2 &rarr; 3, 4, 5&hellip;); dates step by day; formulas are copied with their references adjusted (relative references move, <code>$</code>-fixed ones do not). <b>Home &#9656; Fill &#9656; Down</b> (<kbd>Ctrl+D</kbd>) copies the top cell into the rest of the selection, <b>Right</b> (<kbd>Ctrl+R</kbd>) the left cell; with a single cell selected they copy from the cell above / to the left.</p>
 
-<h3>Undo / Redo</h3>
-<p>Every editing action is undoable. Press <kbd>Ctrl+Z</kbd> to undo and <kbd>Ctrl+Y</kbd> to redo. The undo history covers cell edits, formatting changes, row/column insertion and deletion, sorting, merging, dropdown/hyperlink/spell-check edits, and more. The undo stack is capped at 60 steps to manage memory.</p>
-
-<h3>Rows &amp; Columns</h3>
+<h3 id="find-replace">Find, Replace and Go To</h3>
 <ul>
-  <li><b>Insert &gt; Row Above / Row Below</b> &mdash; Insert a new row.</li>
-  <li><b>Insert &gt; Column</b> &mdash; Insert a new column.</li>
-  <li><b>Insert / Delete Cells</b> &mdash; Shift only the selected columns, not entire rows.</li>
-  <li>Right-click a row header for <b>Insert N Rows</b> and <b>Delete Row</b> options.</li>
-  <li>Resize columns and rows by dragging the header borders, or use <b>Format &gt; Column Width / Row Height</b>.</li>
+  <li><b>Find</b> (<kbd>Ctrl+F</kbd>) &mdash; type text or a number; KherveSheet selects the next cell that contains it (searching values and formulas, not case-sensitive), wrapping round at the end of the sheet.</li>
+  <li><b>Replace</b> (<kbd>Ctrl+H</kbd>) &mdash; replaces every occurrence in the sheet (or in the selection, when several cells are selected) in one step that <kbd>Ctrl+Z</kbd> undoes.</li>
+  <li><b>Go To</b> (<kbd>Ctrl+G</kbd> or <kbd>F5</kbd>) &mdash; jump to a cell or select a range.</li>
 </ul>
 
-<h3>Merge Cells</h3>
-<p>Select a range and use <b>Format &gt; Merge Cells</b> (or the toolbar button) to merge. Use <b>Format &gt; Unmerge Cells</b> to reverse.</p>
+<h3 id="undo">Undo and Redo</h3>
+<p>Every change can be undone: typing, formatting, paste, clear, fill, sort, filter, conditional formatting, insert and delete, merges, comments, notes and changes made by a connected AI assistant. Press <kbd>Ctrl+Z</kbd> to undo and <kbd>Ctrl+Y</kbd> to redo, or use the buttons in the title bar; the arrow next to Undo lists the recent changes so you can undo several at once.</p>
+
+<h3 id="rows-columns">Rows and Columns</h3>
+<ul>
+  <li><b>Home &#9656; Insert</b>: Insert Cells, Insert Sheet Rows, Insert Sheet Columns, Insert Sheet. <b>Home &#9656; Delete</b>: Delete Cells, Delete Sheet Rows, Delete Sheet Columns. Formulas that refer to moved cells are updated.</li>
+  <li>Drag the border between two column letters (or row numbers) to resize; double-click it to fit the contents. <b>Home &#9656; Format &#9656; Row Height / Column Width</b> types an exact size.</li>
+</ul>
+
+<h3 id="merge">Merge Cells</h3>
+<p>Select a range and click <b>Home &#9656; Merge &amp; Center</b> to join it into one cell with the text centred; the arrow next to it has <b>Unmerge Cells</b>. Only the top-left cell's contents are kept, as in Excel.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="formatting">
-<h2>5. Formatting</h2>
+<h2>7. Formatting</h2>
 
-<h3>Quick Formatting (Toolbar)</h3>
+<h3 id="font-formatting">Font, colours and borders</h3>
 <ul>
-  <li><b>Font family</b> &mdash; dropdown selector.</li>
-  <li><b>Font size</b> &mdash; dropdown with presets (8&ndash;72 pt).</li>
+  <li><b>Font</b> and <b>Size</b> boxes; <b>Increase / Decrease Font Size</b> (<kbd>Ctrl+Shift+&gt;</kbd> / <kbd>Ctrl+Shift+&lt;</kbd>) step through 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72.</li>
   <li><b>Bold</b> (<kbd>Ctrl+B</kbd>), <b>Italic</b> (<kbd>Ctrl+I</kbd>), <b>Underline</b> (<kbd>Ctrl+U</kbd>).</li>
-  <li><b>Alignment</b> &mdash; Left, Centre, Right.</li>
-  <li><b>Fill Colour</b> &mdash; click for last colour, dropdown for palette.</li>
-  <li><b>Font Colour</b> &mdash; click for last colour, dropdown for palette.</li>
-  <li><b>Borders</b> &mdash; dropdown with 15 preset styles.</li>
+  <li><b>Borders</b> &#9662; &mdash; Excel's border presets: bottom, top, left, right, no border, all borders, outside borders, thick box, double bottom&hellip;</li>
+  <li><b>Fill Colour</b> and <b>Font Colour</b> &mdash; click to apply the last colour, the arrow for the palette (theme colours, standard colours, More Colours&hellip;).</li>
+</ul>
+<p>New workbooks use Excel's default font: Aptos Narrow 12 when Microsoft Excel is installed on the computer, otherwise Calibri 11, otherwise Arial 10.</p>
+
+<h3 id="alignment">Alignment, indent and orientation</h3>
+<ul>
+  <li><b>Top / Middle / Bottom Align</b> place the text vertically; <b>Align Left / Center / Right</b> horizontally. Cells with no alignment use Excel's General alignment: numbers and dates right, text left, TRUE/FALSE and errors centred, all at the bottom.</li>
+  <li><b>Wrap Text</b> breaks long text over several lines inside the cell.</li>
+  <li><b>Increase / Decrease Indent</b> moves the text away from (or back towards) the cell edge, one level &asymp; three characters &mdash; handy for sub-items in a list.</li>
+  <li><b>Orientation</b> turns the text: Angle Counterclockwise (45&deg;), Angle Clockwise (&minus;45&deg;), Vertical Text (letters stacked), Rotate Text Up (90&deg;), Rotate Text Down (&minus;90&deg;). Choose the same entry again to return to horizontal. Useful for narrow column headings.</li>
 </ul>
 
-<h3>Format Cells Dialog (<kbd>Ctrl+1</kbd>)</h3>
-<p>The comprehensive formatting dialog has five tabs:</p>
+<h3 id="format-painter">Format Painter</h3>
+<p>Copies the look of one cell to others: click the formatted cell, click <b>Home &#9656; Format Painter</b> (the brush), then select the cells that should look the same. Font, colours, borders, alignment, indent, orientation and number format are copied; values are not touched. One <kbd>Ctrl+Z</kbd> undoes it.</p>
 
+<h3 id="format-cells">Format Cells dialog (<kbd>Ctrl+1</kbd>)</h3>
+<p>The full formatting dialog, with five tabs:</p>
 <h4>Number</h4>
-<p>Choose from: General, Number (configurable decimal places), Currency, Percentage, Scientific, Date, Time, Text. A live preview shows how the value will appear.</p>
-
+<p>Every number format, with decimal places, currency symbol, date and time patterns, and a live preview.</p>
 <h4>Alignment</h4>
-<p>Horizontal (General, Left, Centre, Right) and vertical (Bottom, Centre, Top) alignment. Wrap text option.</p>
-
+<p>Horizontal (General, Left, Centre, Right) and vertical (Top, Centre, Bottom) alignment, wrap text.</p>
 <h4>Font</h4>
-<p>Font family, style (Regular/Bold/Italic/Bold Italic), size, underline, and colour. A live preview displays the selected formatting.</p>
-
+<p>Font family, style (Regular / Bold / Italic / Bold Italic), size, underline and colour, with a preview.</p>
 <h4>Border</h4>
-<p>Presets (None, Outline, Inside) plus per-edge control. Fourteen line styles from Hair to Double, with colour selection. Click the interactive preview to toggle individual edges.</p>
-
+<p>Presets (None, Outline, Inside) plus each edge separately; fourteen line styles from Hair to Double, in any colour. Click the preview to toggle edges.</p>
 <h4>Fill</h4>
-<p>Colour palette grid, "No Fill" option, and custom colour picker.</p>
+<p>Colour palette, No Fill and a custom colour picker.</p>
 
-<h3>Number Formats (Format Menu)</h3>
-<p>The default numeric display uses 2 decimal places. Change via Format &gt; Number Format or the Format Cells dialog.</p>
+<h3 id="number-formats">Number Formats</h3>
+<p>The <b>Number Format</b> list on the Home tab has Excel's choices. The format changes how a number is shown, never the number itself: formulas always use the exact value.</p>
 <table>
-<tr><th>Format</th><th>Example</th></tr>
-<tr><td>General</td><td>123.46</td></tr>
-<tr><td>0</td><td>123</td></tr>
-<tr><td>0.0</td><td>123.5</td></tr>
-<tr><td>0.00</td><td>123.46</td></tr>
-<tr><td>0.000</td><td>123.456</td></tr>
-<tr><td>0.0000</td><td>123.4560</td></tr>
-<tr><td>Scientific</td><td>1.2346e+02 (configurable precision)</td></tr>
-<tr><td>Percentage</td><td>12345.6%</td></tr>
-<tr><td>Currency</td><td>$123.46 (multiple currency symbols)</td></tr>
-<tr><td>Date</td><td>2026-01-15 (multiple formats)</td></tr>
-<tr><td>Time</td><td>14:30:00 (multiple formats)</td></tr>
-<tr><td>Text</td><td>123.456 (as text)</td></tr>
+<tr><th>Format</th><th>1234.5 shows as</th><th>Notes</th></tr>
+<tr><td>General</td><td>1234.50</td><td>KherveSheet's default: two decimals; very large or small numbers in scientific notation.</td></tr>
+<tr><td>Number</td><td>1234.50</td><td>Fixed decimals; use Increase / Decrease Decimal.</td></tr>
+<tr><td>Currency</td><td>$1,234.50</td><td>Symbol next to the number; negatives with a minus.</td></tr>
+<tr><td>Accounting</td><td>$ 1,234.50</td><td>Negatives in brackets, zero as &ldquo;-&rdquo;. The &#9662; next to the $ button picks $, &pound;, &euro;, &yen; or CHF.</td></tr>
+<tr><td>Short Date</td><td>18/05/1903</td><td>Day / month / year.</td></tr>
+<tr><td>Long Date</td><td>Monday, 18 May 1903</td><td></td></tr>
+<tr><td>Time</td><td>12:00:00</td><td>The fraction of a day as hours, minutes and seconds.</td></tr>
+<tr><td>Percentage</td><td>123450.00%</td><td>The value &times; 100. <b>Percent Style</b> (<kbd>Ctrl+Shift+%</kbd>) uses no decimals.</td></tr>
+<tr><td>Fraction</td><td>1234 1/2</td><td>Nearest simple fraction.</td></tr>
+<tr><td>Scientific</td><td>1.23E+03</td><td>Mantissa and exponent.</td></tr>
+<tr><td>Text</td><td>1234.5</td><td>Shown exactly as typed and left-aligned.</td></tr>
 </table>
+<p><b>Comma Style</b> shows thousands separators with two decimals (1,234.50). <b>Increase / Decrease Decimal</b> add or remove one decimal place. <b>More Number Formats&hellip;</b> opens Format Cells. Keyboard: <kbd>Ctrl+Shift+~</kbd> General, <kbd>Ctrl+Shift+!</kbd> Number, <kbd>Ctrl+Shift+$</kbd> Currency, <kbd>Ctrl+Shift+%</kbd> Percentage, <kbd>Ctrl+Shift+^</kbd> Scientific, <kbd>Ctrl+Shift+#</kbd> Date, <kbd>Ctrl+Shift+@</kbd> Time.</p>
+<div class="note">A number format applies to the whole columns of the selection.</div>
 
-<h3>Table Design</h3>
-<p>Use <b>Format &gt; Table Design</b> or the toolbar dropdown to apply pre-built table styles. Choose from <b>99 styles</b> with alternating row colours, header formatting, and themed colour palettes.</p>
+<h3 id="table-design">Format as Table</h3>
+<p><b>Home &#9656; Format as Table</b> applies one of 99 table styles to the selection: a coloured heading row and banded rows in light, medium or dark palettes.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="formulas">
-<h2>6. Formulas &amp; Functions</h2>
+<h2>8. Formulas &amp; Functions</h2>
 
-<h3>Entering Formulas</h3>
+<h3 id="entering-formulas">Entering Formulas</h3>
 <p>Type <code>=</code> followed by an expression. Cell references use the standard A1 notation (e.g. <code>=A1+B2</code>). Ranges use a colon (e.g. <code>=SUM(A1:A10)</code>).</p>
 
-<h3>AutoSum</h3>
+<h3 id="autosum">AutoSum</h3>
 <p>Press <kbd>Alt+Shift+=</kbd> or use <b>Formulas &gt; AutoSum</b> to quickly insert a SUM formula for the cells above or to the left of the active cell.</p>
 
-<h3>Insert Function Dialog (<kbd>Shift+F3</kbd>)</h3>
+<h3 id="formula-tools">Show Formulas, Calculate Now and Recently Used</h3>
+<ul>
+  <li><b>Formulas &#9656; Show Formulas</b> (<kbd>Ctrl+`</kbd>) shows every formula instead of its result &mdash; the quickest way to check how a sheet works. Press again to show results.</li>
+  <li><b>Formulas &#9656; Calculate Now</b> (<kbd>F9</kbd>) recalculates every formula; useful for <code>RAND()</code>, <code>NOW()</code> and <code>TODAY()</code>.</li>
+  <li><b>Recently Used</b> lists the most common functions; each category button (Financial, Logical, Text, Date &amp; Time, Lookup &amp; Reference, Math &amp; Trig, More Functions) lists its functions with a description on hover.</li>
+  <li>While typing a formula, press <kbd>F4</kbd> to make the reference at the caret absolute (<code>$A$1</code>), mixed or relative.</li>
+</ul>
+
+<h3 id="insert-function-dialog-shift-f3">Insert Function Dialog (<kbd>Shift+F3</kbd>)</h3>
 <p>Browse or search all available functions by category. Select a function to see its syntax and description, then click OK to insert it.</p>
 
-<h3>Function Reference</h3>
+<h3 id="function-reference">Function Reference</h3>
 <p>KherveSheet supports 200+ functions across 10 categories:</p>
 
 <h4>Math &amp; Trig (63 functions)</h4>
@@ -455,17 +628,17 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="python-cells">
-<h2>7. Python-in-Cell (=PY)</h2>
+<h2>9. Python-in-Cell (=PY)</h2>
 <p>Type <code>=PY(</code> in any cell to write Python code that runs inside the spreadsheet. Python cells are highlighted with a green tint and a <b>PY</b> badge.</p>
 
-<h3>Getting Started</h3>
+<h3 id="getting-started-2">Getting Started</h3>
 <ul>
   <li>Type <code>=PY(</code> followed by your Python code and a closing <code>)</code>.</li>
   <li>The last expression in the code block becomes the cell's value.</li>
   <li>Multi-line code is supported &mdash; use the <b>pop-out editor</b> for longer scripts (click the expand button on the formula bar).</li>
 </ul>
 
-<h3>Pop-Out Python Editor</h3>
+<h3 id="pop-out-python-editor">Pop-Out Python Editor</h3>
 <p>Click the pop-out button on the formula bar to open a full-size Python editor with:</p>
 <ul>
   <li>Line numbers and syntax highlighting.</li>
@@ -475,7 +648,7 @@
   <li>The editor stays open on Run so you can iterate quickly.</li>
 </ul>
 
-<h3>Accessing Spreadsheet Data</h3>
+<h3 id="accessing-spreadsheet-data">Accessing Spreadsheet Data</h3>
 <p>Use the <code>ks()</code> accessor to read data from the grid:</p>
 <ul>
   <li><code>ks("A1")</code> &mdash; read a single cell value.</li>
@@ -484,37 +657,37 @@
   <li><code>ks_image(fig)</code> &mdash; embed a matplotlib figure as an image in the sheet.</li>
 </ul>
 
-<h3>Shared Namespace</h3>
+<h3 id="shared-namespace">Shared Namespace</h3>
 <p>All <code>=PY</code> cells share a single Python namespace. Functions and variables defined in one cell are available to others. You can also call Python functions defined in <code>=PY</code> cells from regular formulas.</p>
 
-<h3>Embedded Plots</h3>
+<h3 id="embedded-plots">Embedded Plots</h3>
 <p>Create a matplotlib figure in a <code>=PY</code> cell and it is automatically embedded in the sheet as a high-resolution image. Plots are rendered larger and sharper by default.</p>
 
-<h3>Auto-Refresh (Loop)</h3>
+<h3 id="auto-refresh-loop">Auto-Refresh (Loop)</h3>
 <p>Enable per-cell auto-refresh to re-execute a Python cell at a set interval. This is useful for live-data dashboards &mdash; weather, stock tickers, news feeds, etc.</p>
 
-<h3>Network Access</h3>
+<h3 id="network-access">Network Access</h3>
 <p>Python cells can make HTTP requests (e.g. <code>requests.get()</code>, <code>urllib</code>) to fetch live data from APIs and web services.</p>
 
-<h3>Safety</h3>
+<h3 id="safety">Safety</h3>
 <p>An execution timeout prevents runaway cells from freezing the application. A watchdog detects and breaks infinite recursion before a native crash can occur.</p>
 
-<h3>Python Help</h3>
+<h3 id="python-help">Python Help</h3>
 <p>Open <b>Help &gt; Python Help</b> for a built-in reference with 100+ examples covering data processing, scientific computing, plotting, simulations, and live data.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="charts">
-<h2>8. Charts &amp; Plotting</h2>
+<h2>10. Charts &amp; Plotting</h2>
 
-<h3>Creating a Chart</h3>
+<h3 id="creating-a-chart">Creating a Chart</h3>
 <ol>
   <li>Select the data range you want to plot (one or more columns).</li>
   <li>Go to <b>Insert &gt; Chart</b> and choose a chart type, or use the Chart dropdown on the toolbar.</li>
   <li>The chart appears as a floating overlay on the sheet.</li>
 </ol>
 
-<h3>Chart Types</h3>
+<h3 id="chart-types">Chart Types</h3>
 <table>
 <tr><th>Type</th><th>Description</th></tr>
 <tr><td>Line</td><td>Connected data points with lines</td></tr>
@@ -532,17 +705,17 @@
 <tr><td>3D Surface</td><td>3D surface plot with automatic mesh generation</td></tr>
 </table>
 
-<h3>Moving &amp; Resizing</h3>
+<h3 id="moving-resizing">Moving &amp; Resizing</h3>
 <ul>
   <li><b>Move</b>: drag from the chart border or margin area.</li>
   <li><b>Resize</b>: drag any of the 8 circular handles on the chart border.</li>
   <li><b>Preset sizes</b>: right-click &gt; Size. Includes screen presets (Small, Medium, Large, HD) and journal publication sizes (Single Column, 1.5 Column, Full Width, Nature, ACS, Square).</li>
 </ul>
 
-<h3>Interactive Data-Range Overlays</h3>
+<h3 id="interactive-data-range-overlays">Interactive Data-Range Overlays</h3>
 <p>When a chart is selected, coloured overlays with solid borders and handles appear on the source data columns. Drag the interior to move the entire range, or drag the corner handles (top-right, bottom-right) to resize. Changes re-plot the chart automatically. The X range tracks the Y row range when no explicit X column is set.</p>
 
-<h3>Chart Context Menu (Right-Click)</h3>
+<h3 id="chart-context-menu-right-click">Chart Context Menu (Right-Click)</h3>
 <table>
 <tr><th>Option</th><th>Description</th></tr>
 <tr><td>Update Plot</td><td>Refresh chart from current sheet data</td></tr>
@@ -559,7 +732,7 @@
 <tr><td>Edit Legend</td><td>Legend text, position, and appearance</td></tr>
 </table>
 
-<h3>Series Properties</h3>
+<h3 id="series-properties">Series Properties</h3>
 <p>The Series Properties dialog lets you customise each data series independently:</p>
 <ul>
   <li><b>Data tab</b> &mdash; X/Y range, first row as header, per-series source mapping.</li>
@@ -571,10 +744,10 @@
   <li>Toggle series visibility with checkboxes. Add or remove series.</li>
 </ul>
 
-<h3>Categorical X-Axis</h3>
+<h3 id="categorical-x-axis">Categorical X-Axis</h3>
 <p>When the X column contains text or date strings, the chart automatically switches to a categorical X-axis with rotated labels for long text. Time strings (e.g. <code>8:00</code>, <code>8pm</code>) are parsed as numeric values with proportional spacing. Categorical axis settings persist across sessions.</p>
 
-<h3>Axis Properties</h3>
+<h3 id="axis-properties">Axis Properties</h3>
 <p>Double-click a chart or use the context menu to open the Axis Properties dialog with six configuration tabs:</p>
 <ul>
   <li><b>Scale</b> &mdash; Linear, Log, Symlog, or Logit. Auto or manual min/max limits. Inversion toggle.</li>
@@ -586,7 +759,7 @@
   <li><b>Z Axis</b> &mdash; colour-limit controls for Heatmap charts (shown when applicable).</li>
 </ul>
 
-<h3>Annotations</h3>
+<h3 id="annotations">Annotations</h3>
 <p>Add draggable annotations via the context menu (<b>Annotations &gt; Add Text / Arrow / Line</b>):</p>
 <ul>
   <li><b>Text</b> &mdash; draggable text label with a rounded box. Shows a dashed blue selection rectangle when clicked.</li>
@@ -603,7 +776,7 @@
 
 <p>Annotations are saved with the chart in <code>.ksheet</code> files and rendered correctly in print layouts.</p>
 
-<h3>Exporting Charts and Images</h3>
+<h3 id="exporting-charts-and-images">Exporting Charts and Images</h3>
 <p>Right-click a chart and choose <b>Export Image</b>:</p>
 <ul>
   <li><b>PNG</b> at 300 dpi (suitable for presentations and reports).</li>
@@ -612,16 +785,16 @@
 </ul>
 <p>Embedded images can also be exported as SVG or PDF via their right-click menu.</p>
 
-<h3>Plot Templates</h3>
+<h3 id="plot-templates">Plot Templates</h3>
 <p>Save a chart's visual styling (colours, fonts, axis settings) as a template via <b>Plot Templates &gt; Save as Plot Template</b>. Apply a saved template to any chart to reuse the styling with different data.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="trendlines">
-<h2>9. Trendlines &amp; Curve Fitting</h2>
+<h2>11. Trendlines &amp; Curve Fitting</h2>
 <p>Right-click a chart and select <b>Add Trendline</b> to open the Trendline dialog. Choose from 25+ models:</p>
 
-<h3>Available Models</h3>
+<h3 id="available-models">Available Models</h3>
 <table>
 <tr><th>Category</th><th>Models</th></tr>
 <tr><td>Polynomial</td><td>Linear, Quadratic, Cubic, Polynomial (order 2&ndash;20)</td></tr>
@@ -633,7 +806,7 @@
 <tr><td>Non-parametric</td><td>Moving Average (configurable period 2&ndash;100)</td></tr>
 </table>
 
-<h3>Fit Configuration</h3>
+<h3 id="fit-configuration">Fit Configuration</h3>
 <ul>
   <li>Select which data series to fit.</li>
   <li>Smart initial parameter guesses for each model.</li>
@@ -641,7 +814,7 @@
   <li>Option to display the equation and R&sup2; value on the chart.</li>
 </ul>
 
-<h3>Goodness-of-Fit Statistics</h3>
+<h3 id="goodness-of-fit-statistics">Goodness-of-Fit Statistics</h3>
 <p>Every fit reports: R&sup2;, Adjusted R&sup2;, RMSE, Reduced &chi;&sup2;, AIC (Akaike), BIC (Bayesian), SS<sub>res</sub>, and SS<sub>tot</sub>.</p>
 
 <p class="tip"><b>Tip:</b> Trendlines are saved with the chart and persist across sessions. Remove a trendline via the Series Properties dialog.</p>
@@ -649,10 +822,10 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="peak-fitting">
-<h2>10. Peak Fitting</h2>
+<h2>12. Peak Fitting</h2>
 <p>Open via <b>Tools &gt; Curve Fitting</b> or the toolbar button. The advanced fitting dialog supports multi-peak decomposition using lmfit models &mdash; ideal for spectroscopy, XRD, and XPS data.</p>
 
-<h3>Peak Functions (40+)</h3>
+<h3 id="peak-functions-40">Peak Functions (40+)</h3>
 <p>Built-in lmfit models include:</p>
 <ul>
   <li>Gaussian, Lorentzian, Voigt, Pseudo-Voigt, Pearson VII/IV</li>
@@ -665,24 +838,24 @@
   <li>Exponential decay, Power law, Sine, Linear, Quadratic, Constant</li>
 </ul>
 
-<h3>Custom Functions</h3>
+<h3 id="custom-functions">Custom Functions</h3>
 <p>Define your own peak shape with a mathematical expression in <code>x</code> and free parameters. Available operations: <code>exp</code>, <code>log</code>, <code>ln</code>, <code>sqrt</code>, <code>sin</code>, <code>cos</code>, <code>erf</code>, <code>erfc</code>, <code>gamma</code>, and more. Parameters are automatically extracted from the expression.</p>
 
-<h3>Background Models</h3>
+<h3 id="background-models">Background Models</h3>
 <table>
 <tr><th>Type</th><th>Models</th></tr>
 <tr><td>Analytic</td><td>Constant, Linear, Polynomial (degree 2&ndash;3)</td></tr>
 <tr><td>Data-derived</td><td>Shirley, Reversed Shirley, Active Shirley, Asymmetric Least Squares (ALS)</td></tr>
 </table>
 
-<h3>Parameter Control</h3>
+<h3 id="parameter-control">Parameter Control</h3>
 <ul>
   <li>Per-parameter value, min/max bounds.</li>
   <li>Fix parameters (toggle vary on/off).</li>
   <li>Tie parameters across peaks with expressions (e.g. <code>p0+1.5</code> or <code>0.5*p1</code>).</li>
 </ul>
 
-<h3>Fitting Workflow</h3>
+<h3 id="fitting-workflow">Fitting Workflow</h3>
 <ol>
   <li>Select the data range using draggable delimiters on the plot.</li>
   <li>Add peak functions and set initial parameters.</li>
@@ -692,16 +865,16 @@
   <li>Write fitted curves back to the sheet (background, components, total, residual).</li>
 </ol>
 
-<h3>Plot Controls</h3>
+<h3 id="plot-controls">Plot Controls</h3>
 <p>Zoom in/out, axis nudge buttons, zoom reset, zoom-to-selection, and grid toggle are available within the fitting dialog.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="science">
-<h2>11. Science Tools</h2>
+<h2>13. Science Tools</h2>
 <p>Access via the <b>Science</b> menu or the Science toolbar button. Each tool opens a dedicated dialog:</p>
 
-<h3>Primary Tools</h3>
+<h3 id="primary-tools">Primary Tools</h3>
 <table>
 <tr><th>Tool</th><th>Description</th></tr>
 <tr><td>Normalisation</td><td>Normalise data using various methods (max, area, min-max, z-score, peak, range)</td></tr>
@@ -713,7 +886,7 @@
 <tr><td>Find Peaks</td><td>Detect and locate peaks in data</td></tr>
 </table>
 
-<h3>Advanced Tools</h3>
+<h3 id="advanced-tools">Advanced Tools</h3>
 <table>
 <tr><th>Tool</th><th>Description</th></tr>
 <tr><td>Baseline Subtraction</td><td>Remove baseline using 10 methods: Polynomial, ALS, SNIP, Rolling Ball, Median filter, LOWESS, Smoothing spline, Rubberband, Shirley, Tougaard</td></tr>
@@ -731,10 +904,10 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="solver">
-<h2>12. Solver</h2>
+<h2>14. Solver</h2>
 <p>Open via <b>Tools &gt; Solver</b> or the Solver toolbar button. The Solver finds optimal values for variable cells to minimise, maximise, or reach a target value in an objective cell, subject to constraints.</p>
 
-<h3>Setting Up</h3>
+<h3 id="setting-up">Setting Up</h3>
 <ol>
   <li><b>Set Objective</b> &mdash; click a cell in the sheet (e.g. <code>$D$5</code>) to set the objective.</li>
   <li><b>To</b> &mdash; choose Max, Min, or Value Of (enter a target value).</li>
@@ -743,7 +916,7 @@
   <li><b>Non-negative</b> &mdash; optionally restrict all variable cells to non-negative values.</li>
 </ol>
 
-<h3>Solving Methods</h3>
+<h3 id="solving-methods">Solving Methods</h3>
 <table>
 <tr><th>Method</th><th>Best For</th><th>Engine</th></tr>
 <tr><td>GRG Nonlinear</td><td>Smooth nonlinear problems</td><td>scipy SLSQP / Powell</td></tr>
@@ -756,27 +929,27 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="insert">
-<h2>13. Insert Menu</h2>
+<h2>15. Insert Menu</h2>
 
-<h3>Charts</h3>
+<h3 id="charts-2">Charts</h3>
 <p>See <a href="#charts">Charts &amp; Plotting</a> for details on all 10 chart types.</p>
 
-<h3>Images</h3>
+<h3 id="images">Images</h3>
 <p><b>Insert &gt; Image</b> lets you embed an image from file. Once inserted, images can be moved, resized, cropped, colour-adjusted (hue/saturation/brightness), and replaced. All image operations are undoable.</p>
 
-<h3>Shapes</h3>
+<h3 id="shapes">Shapes</h3>
 <p><b>Insert &gt; Shapes</b> opens a gallery of shapes organised by category. Shapes can be moved, resized, and styled (fill, border, colour). Shape changes are undoable.</p>
 
-<h3>Equations</h3>
+<h3 id="equations">Equations</h3>
 <p><b>Insert &gt; Equation</b> embeds a LaTeX-rendered equation. Choose from presets or type custom LaTeX. Configure font size, text colour, background colour, and border. Equations can be moved and resized. All edits are undoable.</p>
 
-<h3>Sparklines</h3>
+<h3 id="sparklines">Sparklines</h3>
 <p><b>Insert &gt; Sparkline</b> embeds a miniature chart (line, bar, or win/loss) inside a cell to visualise trends inline with your data. Use the <b>Sparkline</b> toolbar button for bulk insertion across multiple cells at once. Sparkline colours are configurable via a palette picker.</p>
 
-<h3>Symbols</h3>
+<h3 id="symbols">Symbols</h3>
 <p>The <b>Symbol</b> toolbar button opens a visual grid of mathematical and special symbols for insertion.</p>
 
-<h3>Other Inserts</h3>
+<h3 id="other-inserts">Other Inserts</h3>
 <table>
 <tr><th>Item</th><th>Shortcut</th><th>Description</th></tr>
 <tr><td>Link</td><td><kbd>Ctrl+K</kbd></td><td>Insert a clickable hyperlink</td></tr>
@@ -795,34 +968,122 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="data">
-<h2>14. Data Operations</h2>
+<h2>16. Data Operations</h2>
 
-<h3>Column Designations</h3>
+<h3 id="column-designations">Column Designations</h3>
 <p>Use <b>Data &gt; Set Column As</b> to designate columns as X or Y data for plotting. Designated columns are used as the default data source when creating charts.</p>
 
-<h3>Sorting</h3>
+<h3 id="sorting">Sorting</h3>
 <ul>
   <li><b>Data &gt; Sort A &rarr; Z</b> &mdash; Sort selected data in ascending order.</li>
   <li><b>Data &gt; Sort Z &rarr; A</b> &mdash; Sort selected data in descending order.</li>
 </ul>
-<p>Sorting is undoable &mdash; press <kbd>Ctrl+Z</kbd> to restore the original order.</p>
+<p>Sorting is undoable &mdash; press <kbd>Ctrl+Z</kbd> to restore the original order. To sort or hide rows of a table by any column, use <a href="#filter">Filter</a>.</p>
 
-<h3>Spell Checking</h3>
+<h3 id="spell-checking">Spell Checking</h3>
 <ul>
-  <li><b>Tools &gt; Spelling</b> (<kbd>F7</kbd>) &mdash; Open the spell checker dialog.</li>
+  <li><b>Review &gt; Spelling</b> (<kbd>F7</kbd>) &mdash; Open the spell checker dialog.</li>
   <li><b>Tools &gt; Check Spelling as You Type</b> &mdash; Toggle live spell-check underlines.</li>
 </ul>
 
-<h3>Statistics on Selection</h3>
+<h3 id="statistics-on-selection">Statistics on Selection</h3>
 <p>Use <b>Tools &gt; Statistics on Selection</b> to view Average, Count, and Sum of selected cells. These values also appear in the status bar at the bottom of the window.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
+<section id="cond-format">
+<h2>17. Conditional Formatting</h2>
+<p>Conditional formatting colours cells according to their values, so patterns, outliers and thresholds stand out. The colours follow the data: change a number and its cell is recoloured immediately. Rules are saved with the workbook and every change to them can be undone.</p>
+
+<h3 id="cf-apply">Applying a rule</h3>
+<ol class="steps">
+  <li>Select the cells to format (for example <code>B2:B50</code>).</li>
+  <li>Click <b>Home &#9656; Conditional Formatting</b> and choose a rule type.</li>
+  <li>For rules that need a value, a dialog asks for it and for the look: <i>Light Red Fill with Dark Red Text</i>, <i>Yellow Fill with Dark Yellow Text</i>, <i>Green Fill with Dark Green Text</i>, <i>Light Red Fill</i> or <i>Red Text</i>.</li>
+</ol>
+
+<h3 id="cf-highlight">Highlight Cells Rules</h3>
+<ul>
+  <li><b>Greater Than&hellip;</b>, <b>Less Than&hellip;</b>, <b>Between&hellip;</b>, <b>Equal To&hellip;</b> &mdash; compare each number with the value(s) you type.</li>
+  <li><b>Text that Contains&hellip;</b> &mdash; any cell whose text includes what you type (not case-sensitive).</li>
+  <li><b>Duplicate Values&hellip;</b> &mdash; values that appear more than once in the selection (or, if you choose, those that appear only once).</li>
+</ul>
+
+<h3 id="cf-topbottom">Top/Bottom Rules</h3>
+<ul>
+  <li><b>Top 10 Items&hellip;</b> / <b>Bottom 10 Items&hellip;</b> &mdash; the N largest or smallest values (you choose N).</li>
+  <li><b>Top 10%</b> / <b>Bottom 10%</b> &mdash; the largest or smallest tenth of the values.</li>
+  <li><b>Above Average</b> / <b>Below Average</b> &mdash; compared with the mean of the selection.</li>
+</ul>
+
+<h3 id="cf-databars">Data Bars</h3>
+<p>A bar drawn inside each cell, its length proportional to the value (the smallest value gives the shortest bar, the largest fills the cell). Colours: Blue, Green, Red, Orange, Light Blue, Purple, with a gradient fill as in Excel.</p>
+
+<h3 id="cf-scales">Color Scales</h3>
+<p>Each cell is shaded along a two- or three-colour scale from the lowest to the highest value: Green&ndash;Yellow&ndash;Red, Red&ndash;Yellow&ndash;Green, Green&ndash;White&ndash;Red, Red&ndash;White&ndash;Green, Blue&ndash;White&ndash;Red, Green&ndash;White, White&ndash;Red, Yellow&ndash;Green. Ideal for heat maps of measurements.</p>
+
+<h3 id="cf-manage">Clear Rules and Manage Rules</h3>
+<ul>
+  <li><b>Clear Rules &#9656; Clear Rules from Selected Cells</b> removes the rules that cover the selection; <b>from Entire Sheet</b> removes them all.</li>
+  <li><b>Manage Rules&hellip;</b> opens the Rules Manager listing every rule of the sheet with its range. The top rule wins when two rules colour the same cell: use <b>Move Up</b> / <b>Move Down</b> to reorder, <b>Delete Rule</b> to remove one.</li>
+</ul>
+<div class="note">Rules keep their cell range when you insert or delete rows and columns; adjust them in Manage Rules if your table moves.</div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════════════════ -->
+<section id="filter">
+<h2>18. Filter</h2>
+<p>Filter adds a drop-down arrow to every heading of a table so you can sort it or show only the rows you want &mdash; Excel's AutoFilter.</p>
+
+<h3 id="filter-on">Turning the filter on and off</h3>
+<ol class="steps">
+  <li>Click any cell inside your table (the first row must hold the headings). To filter an exact block, select it instead.</li>
+  <li>Click <b>Data &#9656; Filter</b>, <b>Home &#9656; Sort &amp; Filter &#9656; Filter</b>, or press <kbd>Ctrl+Shift+L</kbd>. KherveSheet finds the table around the cell (the block bounded by empty rows and columns) and puts an arrow in each heading.</li>
+  <li>Click <b>Filter</b> again to remove the arrows and show every row.</li>
+</ol>
+
+<h3 id="filter-menu">The column menu</h3>
+<p>Click a heading's arrow:</p>
+<ul>
+  <li><b>Sort A to Z</b> / <b>Sort Z to A</b> &mdash; sorts the table's rows by this column; the heading row stays in place. Numbers sort by value, text alphabetically, and empty cells always go last.</li>
+  <li><b>Clear Filter From &ldquo;Heading&rdquo;</b> &mdash; shows the rows this column was hiding.</li>
+  <li><b>Search</b> box &mdash; narrows the list of values below as you type.</li>
+  <li>The <b>value list</b> with checkboxes &mdash; untick the values whose rows you want to hide; <b>(Select All)</b> ticks or unticks every visible value; <b>(Blanks)</b> stands for empty cells. Click <b>OK</b>.</li>
+</ul>
+<p>A column that is filtering shows a funnel on its arrow. Filters on several columns combine: a row is shown only if it passes all of them.</p>
+
+<h3 id="filter-clear">Clear and Reapply</h3>
+<p><b>Data &#9656; Clear</b> removes every column's criteria but keeps the arrows. After you edit the data, <b>Data &#9656; Reapply</b> filters again so newly matching rows appear and others hide.</p>
+<div class="tip">Filtering only hides rows &mdash; nothing is deleted &mdash; and every filter change is undoable with <kbd>Ctrl+Z</kbd>. The filter is saved with the workbook.</div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════════════════ -->
+<section id="comments">
+<h2>19. Comments &amp; Notes</h2>
+<p>As in Excel, there are two kinds of annotation:</p>
+<ul>
+  <li><b>Comments</b> &mdash; white call-outs for discussion (&ldquo;Is this value right?&rdquo;). Add one with right-click &#9656; <b>New Comment</b>, <b>Insert &#9656; Comment</b>, <b>Review &#9656; New Comment</b> or <kbd>Ctrl+Alt+M</kbd>.</li>
+  <li><b>Notes</b> &mdash; yellow sticky notes for lasting explanations (&ldquo;measured at 25&nbsp;&deg;C&rdquo;). Add one with right-click &#9656; <b>New Note</b>, <b>Insert &#9656; Note</b> or <kbd>Shift+F2</kbd>.</li>
+</ul>
+<p>A cell with a comment or note shows a small coloured triangle in its corner; hover the cell to read it. Right-click the cell to <b>Edit</b> or <b>Delete</b> it.</p>
+
+<h3 id="comments-pane">The Comments pane</h3>
+<p>Click <b>Comments</b> at the right of the title bar to open the pane on the right of the window. It lists every comment and note in the workbook, sheet by sheet, with its cell (e.g. <code>Sheet1!B2</code>):</p>
+<ul>
+  <li><b>Click</b> a card to go to its cell (switching sheet if needed).</li>
+  <li><b>Double-click</b> a card to edit its text.</li>
+  <li><b>Right-click</b> a card for Go to Cell, Edit and Delete.</li>
+  <li><b>New</b> adds a comment to the selected cell.</li>
+</ul>
+<p>The pane updates as comments are added, edited, deleted or undone. Click <b>Comments</b> again (or the pane's &times;) to close it; drag its title to dock it on the left or float it.</p>
+</section>
+
+<!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="ai-chat">
-<h2>15. AI Chat</h2>
+<h2>20. AI Chat</h2>
 <p>Toggle the AI Chat sidebar from <b>View &gt; AI Chat Sidebar</b> or <b>Tools &gt; AI Chat</b>. The sidebar lets you ask an AI assistant to help with your spreadsheet.</p>
 
-<h3>Providers</h3>
+<h3 id="providers">Providers</h3>
 <p>Configure your AI provider via the settings button in the chat sidebar:</p>
 <table>
 <tr><th>Provider</th><th>Description</th></tr>
@@ -834,7 +1095,7 @@
 </table>
 <p>Each provider shows specific API key help text. Use the <b>Refresh Models</b> button to update the available model list for Ollama, Mistral, and Local AI.</p>
 
-<h3>What the AI Can Do</h3>
+<h3 id="what-the-ai-can-do">What the AI Can Do</h3>
 <p>The AI has access to tools that let it interact directly with your spreadsheet:</p>
 <ul>
   <li><b>Read and write cells</b> &mdash; inspect data, fill in values, build formulas.</li>
@@ -846,64 +1107,52 @@
   <li><b>Delete charts</b> &mdash; remove charts from the sheet.</li>
 </ul>
 
-<h3>Markdown Rendering</h3>
+<h3 id="markdown-rendering">Markdown Rendering</h3>
 <p>AI replies are rendered with Markdown formatting (headings, bold, code blocks, lists, etc.) for readability.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="view">
-<h2>16. View &amp; Themes</h2>
+<h2>21. View &amp; Zoom</h2>
 
-<h3>View Modes</h3>
+<h3 id="view-modes">Workbook Views</h3>
 <ul>
-  <li><b>Normal</b> &mdash; Standard grid view.</li>
-  <li><b>Page Layout</b> &mdash; Shows page boundaries for printing.</li>
+  <li><b>Normal</b> &mdash; the usual grid.</li>
+  <li><b>Page Layout</b> &mdash; shows where the printed pages break.</li>
 </ul>
 
-<h3>Display Options</h3>
+<h3 id="display-options">Show</h3>
 <ul>
-  <li><b>Gridlines</b> &mdash; Toggle cell gridline visibility.</li>
-  <li><b>Headings</b> &mdash; Toggle row and column header visibility.</li>
-  <li><b>Zoom In/Out</b> (<kbd>Ctrl+=</kbd> / <kbd>Ctrl+-</kbd>) &mdash; Adjust zoom level.</li>
-  <li><b>Reset Zoom</b> (<kbd>Ctrl+0</kbd>) &mdash; Return to default zoom.</li>
+  <li><b>Gridlines</b> &mdash; show or hide the light grey cell lines.</li>
+  <li><b>Headings</b> &mdash; show or hide the column letters and row numbers.</li>
 </ul>
 
-<h3>Object Layering</h3>
+<h3 id="zoom">Zoom</h3>
 <ul>
-  <li><b>Bring Forward</b> / <b>Send Backward</b> &mdash; Change the z-order of overlaid objects (charts, images, shapes).</li>
+  <li>The <b>zoom slider</b> at the bottom right goes from 10&nbsp;% to 200&nbsp;%; click the &minus; / + buttons for steps of 10&nbsp;%.</li>
+  <li><b>View &#9656; Zoom</b> picks 200, 100, 75, 50, 25&nbsp;% or a value you type. <b>Zoom to 100%</b> returns to normal size. <b>Zoom to Selection</b> zooms so the selected cells fill the window.</li>
+  <li><kbd>Ctrl+=</kbd> / <kbd>Ctrl+-</kbd> zoom in and out, <kbd>Ctrl+0</kbd> resets; <kbd>Ctrl</kbd> + mouse wheel zooms too.</li>
 </ul>
 
-<h3>Themes</h3>
-<p>KherveSheet includes 25 built-in themes accessible via <b>View &gt; Theme</b>. Your choice persists across sessions.</p>
+<h3 id="object-layering">Object Layering</h3>
+<p><b>Bring Forward</b> / <b>Send Backward</b> (Page Layout tab) change which floating object &mdash; chart, picture, shape, equation &mdash; is drawn on top.</p>
 
-<h4>Primary Themes</h4>
-<ul>
-  <li><b>Emerald</b> &mdash; Green-tinted light theme (default).</li>
-  <li><b>Light</b> &mdash; Clean white/blue theme.</li>
-  <li><b>Dark</b> &mdash; Dark grey with blue accents.</li>
-  <li><b>Blue Dark</b> &mdash; Navy-tinted dark theme.</li>
-  <li><b>Warm Light</b> &mdash; Beige/tan warm tones.</li>
-</ul>
+<h3 id="look">Look</h3>
+<p>KherveSheet uses Excel's look: the green title bar and accents (Excel green, <code>#217346</code>), a white ribbon with grey line icons, a green border around the active cell and the default Excel font. The AutoSave setting, ribbon collapse and window size are remembered between sessions.</p>
 
-<h4>Additional Light Themes</h4>
-<p>Arctic, Mint, Rose, Lavender, Peach, Sage, Sky, Sand, Coral, and green-tinted variants (Emerald, Fern, Pistachio, Seafoam, Olive, Teal, Jade).</p>
-
-<h4>Additional Dark Themes</h4>
-<p>Pine, Charcoal, Midnight, Dracula, Monokai, Nord, Solarized Dark, Gruvbox Dark, Forest, Ocean, Plum, Copper.</p>
-
-<h3>AI Chat Sidebar</h3>
+<h3 id="ai-sidebar">AI Chat Sidebar</h3>
 <p>See <a href="#ai-chat">AI Chat</a> for full details on the AI Chat sidebar.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="version-control">
-<h2>17. Version Control</h2>
+<h2>22. Version Control</h2>
 <p>KherveSheet includes built-in Git-based version control for tracking changes to your workbooks. Access via <b>File &gt; Version Control</b>.</p>
 
-<h3>Automatic Versioning</h3>
+<h3 id="automatic-versioning">Automatic Versioning</h3>
 <p>Each save automatically creates a commit in a per-document Git repository, providing a complete history of changes.</p>
 
-<h3>Version History</h3>
+<h3 id="version-history">Version History</h3>
 <p>Open <b>File &gt; Version Control &gt; Version History</b> to browse the commit history with a three-pane interface:</p>
 <ul>
   <li><b>Commit list</b> with a DAG graph showing branching and merges, timestamps, messages, and authors.</li>
@@ -911,21 +1160,21 @@
   <li><b>Diff viewer</b> with syntax-highlighted added/removed lines.</li>
 </ul>
 
-<h3>Branches</h3>
+<h3 id="branches">Branches</h3>
 <ul>
   <li>View the current branch and switch between branches.</li>
   <li>Create new branches from any commit.</li>
   <li>Delete local branches (the current branch cannot be deleted).</li>
 </ul>
 
-<h3>Remote Sync</h3>
+<h3 id="remote-sync">Remote Sync</h3>
 <ul>
   <li><b>Push</b> &mdash; push commits to a remote repository.</li>
   <li><b>Pull</b> &mdash; fetch and fast-forward from a remote.</li>
   <li><b>Configure Remote</b> &mdash; add or update the remote URL.</li>
 </ul>
 
-<h3>Restore</h3>
+<h3 id="restore">Restore</h3>
 <p>Click <b>Restore this version</b> in the history dialog to roll back the working tree to a previous commit. Save afterwards to record the rollback as a new commit.</p>
 
 <p class="note"><b>Note:</b> Version control requires the <code>pygit2</code> library. If unavailable, the application remains fully functional without versioning features.</p>
@@ -933,13 +1182,13 @@
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="examples">
-<h2>18. Examples &amp; Templates</h2>
+<h2>23. Examples &amp; Templates</h2>
 <p>The <b>Examples</b> menu provides ready-to-use content:</p>
 
-<h3>Worked Examples</h3>
+<h3 id="worked-examples">Worked Examples</h3>
 <p>Pre-built <code>.ksheet</code> files demonstrating KherveSheet features with real data and charts, including Springs, Screw Torque, and Pendulum examples.</p>
 
-<h3>Python Examples</h3>
+<h3 id="python-examples">Python Examples</h3>
 <p>40+ <code>=PY</code> science example workbooks covering:</p>
 <ul>
   <li><b>Numerical Methods</b> &mdash; Root finding, ODE solvers, integration, interpolation.</li>
@@ -952,109 +1201,129 @@
   <li><b>Solver Examples</b> &mdash; Optimisation and linear programming.</li>
 </ul>
 
-<h3>Exercises</h3>
+<h3 id="exercises">Exercises</h3>
 <p>Undergraduate exercises grouped by UK year of study, suitable for teaching and self-study.</p>
 
-<h3>Analysis Templates</h3>
+<h3 id="analysis-templates">Analysis Templates</h3>
 <p>10 scientific data-analysis workbooks plus data-manipulation templates for XPS, Raman, FTIR, and TGA workflows.</p>
 
-<h3>Templates</h3>
+<h3 id="templates">Templates</h3>
 <p>Both rich <code>.ksheet</code> templates (organised by category) and programmatically-generated template builders for common data layouts.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="printing">
-<h2>19. Printing</h2>
-<p>Press <kbd>Ctrl+P</kbd> or use <b>File &gt; Print</b> to open the print dialog. Printing is WYSIWYG &mdash; what you see on screen (including charts, images, shapes, equations, and annotations) is what gets printed. Features include:</p>
-<ul>
-  <li>Print preview</li>
-  <li>Page setup (orientation, paper size, margins)</li>
-  <li>Scaling options</li>
-  <li>Print area selection</li>
-  <li>Embedded charts and annotations render in the print output</li>
-</ul>
+<h2>24. Printing</h2>
+<p>Press <kbd>Ctrl+P</kbd> or use <b>File &#9656; Print</b>. Printing is WYSIWYG: charts, pictures, shapes, equations, conditional colours and annotations print as they appear on screen.</p>
+<h3 id="print-setup">Setting up the page</h3>
+<ol class="steps">
+  <li><b>Page Layout &#9656; Margins</b>: Normal, Wide, Narrow or Custom.</li>
+  <li><b>Page Layout &#9656; Orientation</b>: Portrait or Landscape (landscape fits more columns).</li>
+  <li><b>Page Layout &#9656; Size</b>: A4, A3, Letter, Legal, B5&hellip;</li>
+  <li><b>Page Layout &#9656; Print Area &#9656; Set Print Area</b> to print only the selected cells.</li>
+  <li><b>Page Setup</b> for scaling (fit to N pages wide / tall), gridlines, headings and page order.</li>
+  <li><b>File &#9656; Print Preview</b> to check before printing.</li>
+</ol>
+<p>These settings are saved with the workbook.</p>
 </section>
 
 <!-- ════════════════════════════════════════════════════════════════════ -->
 <section id="shortcuts">
-<h2>20. Keyboard Shortcuts</h2>
+<h2>25. Keyboard Shortcuts</h2>
+<p>On a Mac, <kbd>Ctrl</kbd> in this table is the <kbd>&#8984; Command</kbd> key.</p>
 
-<h3>File</h3>
+<h3 id="keys-file">File</h3>
 <table>
 <tr><th>Shortcut</th><th>Action</th></tr>
 <tr><td><kbd>Ctrl+N</kbd></td><td>New workbook</td></tr>
 <tr><td><kbd>Ctrl+Shift+N</kbd></td><td>New window</td></tr>
-<tr><td><kbd>Ctrl+O</kbd></td><td>Open file</td></tr>
+<tr><td><kbd>Ctrl+O</kbd></td><td>Open</td></tr>
 <tr><td><kbd>Ctrl+S</kbd></td><td>Save</td></tr>
 <tr><td><kbd>Ctrl+Shift+S</kbd></td><td>Save As</td></tr>
 <tr><td><kbd>Ctrl+P</kbd></td><td>Print</td></tr>
-<tr><td><kbd>Ctrl+Q</kbd></td><td>Exit</td></tr>
+<tr><td><kbd>Ctrl+Q</kbd></td><td>Quit</td></tr>
 </table>
 
-<h3>Editing</h3>
+<h3 id="keys-editing">Editing</h3>
 <table>
 <tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Ctrl+Z</kbd></td><td>Undo</td></tr>
-<tr><td><kbd>Ctrl+Y</kbd></td><td>Redo</td></tr>
-<tr><td><kbd>Ctrl+X</kbd></td><td>Cut</td></tr>
-<tr><td><kbd>Ctrl+C</kbd></td><td>Copy</td></tr>
-<tr><td><kbd>Ctrl+V</kbd></td><td>Paste</td></tr>
-<tr><td><kbd>Ctrl+Shift+V</kbd></td><td>Paste Values Only</td></tr>
-<tr><td><kbd>Del</kbd></td><td>Clear cells</td></tr>
+<tr><td><kbd>F2</kbd></td><td>Edit the active cell / switch between Enter and Edit mode</td></tr>
+<tr><td><kbd>F4</kbd></td><td>While editing a formula: cycle <code>A1 &rarr; $A$1 &rarr; A$1 &rarr; $A1</code></td></tr>
+<tr><td><kbd>Enter</kbd> / <kbd>Shift+Enter</kbd></td><td>Confirm and move down / up</td></tr>
+<tr><td><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd></td><td>Confirm and move right / left</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Cancel typing</td></tr>
+<tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></td><td>Undo / Redo</td></tr>
+<tr><td><kbd>Ctrl+X</kbd> / <kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd></td><td>Cut / Copy / Paste</td></tr>
+<tr><td><kbd>Ctrl+Shift+V</kbd></td><td>Paste Values</td></tr>
+<tr><td><kbd>Ctrl+D</kbd> / <kbd>Ctrl+R</kbd></td><td>Fill Down / Fill Right</td></tr>
+<tr><td><kbd>Ctrl+;</kbd></td><td>Insert today's date</td></tr>
+<tr><td><kbd>Ctrl+Shift+;</kbd></td><td>Insert the current time</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Clear the selected cells</td></tr>
+<tr><td><kbd>Ctrl+F</kbd></td><td>Find</td></tr>
+<tr><td><kbd>Ctrl+H</kbd></td><td>Replace</td></tr>
+<tr><td><kbd>Ctrl+G</kbd> / <kbd>F5</kbd></td><td>Go To</td></tr>
+<tr><td><kbd>Alt+Q</kbd> (<kbd>Ctrl+Option+Q</kbd> on a Mac)</td><td>Search box in the title bar</td></tr>
 </table>
 
-<h3>Navigation</h3>
+<h3 id="keys-navigation">Moving and selecting</h3>
 <table>
 <tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Ctrl+Arrow</kbd></td><td>Jump to data boundary</td></tr>
-<tr><td><kbd>Shift+Arrow</kbd></td><td>Extend/contract selection by one cell</td></tr>
-<tr><td><kbd>Ctrl+Shift+Arrow</kbd></td><td>Extend selection to data boundary</td></tr>
-<tr><td><kbd>F2</kbd></td><td>Enter edit mode in current cell</td></tr>
+<tr><td>Arrow keys</td><td>Move one cell (and confirm typing, in Enter mode)</td></tr>
+<tr><td><kbd>Ctrl+Arrow</kbd></td><td>Jump to the edge of the data</td></tr>
+<tr><td><kbd>Shift+Arrow</kbd></td><td>Extend the selection by one cell</td></tr>
+<tr><td><kbd>Ctrl+Shift+Arrow</kbd></td><td>Extend the selection to the edge of the data</td></tr>
+<tr><td><kbd>Ctrl+Home</kbd> / <kbd>Ctrl+End</kbd></td><td>Go to A1 / to the last used cell</td></tr>
+<tr><td><kbd>Ctrl+Space</kbd> / <kbd>Shift+Space</kbd></td><td>Select the whole column / row</td></tr>
+<tr><td><kbd>Ctrl+A</kbd></td><td>Select all</td></tr>
+<tr><td><kbd>Shift+F11</kbd></td><td>Insert a new sheet</td></tr>
 </table>
 
-<h3>Formatting</h3>
+<h3 id="keys-formatting">Formatting</h3>
 <table>
 <tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Ctrl+1</kbd></td><td>Format Cells dialog</td></tr>
-<tr><td><kbd>Ctrl+B</kbd></td><td>Bold</td></tr>
-<tr><td><kbd>Ctrl+I</kbd></td><td>Italic</td></tr>
-<tr><td><kbd>Ctrl+U</kbd></td><td>Underline</td></tr>
+<tr><td><kbd>Ctrl+1</kbd></td><td>Format Cells</td></tr>
+<tr><td><kbd>Ctrl+B</kbd> / <kbd>Ctrl+I</kbd> / <kbd>Ctrl+U</kbd></td><td>Bold / Italic / Underline</td></tr>
+<tr><td><kbd>Ctrl+Shift+&gt;</kbd> / <kbd>Ctrl+Shift+&lt;</kbd></td><td>Increase / Decrease font size</td></tr>
+<tr><td><kbd>Ctrl+Shift+~</kbd></td><td>General number format</td></tr>
+<tr><td><kbd>Ctrl+Shift+!</kbd></td><td>Number with separators, 2 decimals</td></tr>
+<tr><td><kbd>Ctrl+Shift+$</kbd></td><td>Currency</td></tr>
+<tr><td><kbd>Ctrl+Shift+%</kbd></td><td>Percentage</td></tr>
+<tr><td><kbd>Ctrl+Shift+^</kbd></td><td>Scientific</td></tr>
+<tr><td><kbd>Ctrl+Shift+#</kbd></td><td>Date</td></tr>
+<tr><td><kbd>Ctrl+Shift+@</kbd></td><td>Time</td></tr>
 </table>
 
-<h3>Formulas</h3>
+<h3 id="keys-formulas">Formulas and data</h3>
 <table>
 <tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Alt+Shift+=</kbd></td><td>AutoSum</td></tr>
-<tr><td><kbd>Shift+F3</kbd></td><td>Insert Function dialog</td></tr>
-</table>
-
-<h3>View</h3>
-<table>
-<tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Ctrl+=</kbd></td><td>Zoom In</td></tr>
-<tr><td><kbd>Ctrl+-</kbd></td><td>Zoom Out</td></tr>
-<tr><td><kbd>Ctrl+0</kbd></td><td>Reset Zoom</td></tr>
-</table>
-
-<h3>Insert</h3>
-<table>
-<tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Ctrl+K</kbd></td><td>Insert Link</td></tr>
-<tr><td><kbd>Ctrl+Alt+M</kbd></td><td>Insert Comment</td></tr>
-<tr><td><kbd>Shift+F2</kbd></td><td>Insert Note</td></tr>
-</table>
-
-<h3>Charts</h3>
-<table>
-<tr><th>Shortcut</th><th>Action</th></tr>
-<tr><td><kbd>Del</kbd></td><td>Delete selected annotation (when chart focused)</td></tr>
-<tr><td><kbd>Escape</kbd></td><td>Deselect annotation</td></tr>
-</table>
-
-<h3>Tools</h3>
-<table>
-<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><kbd>Alt+=</kbd> or <kbd>Alt+Shift+=</kbd></td><td>AutoSum</td></tr>
+<tr><td><kbd>Shift+F3</kbd></td><td>Insert Function</td></tr>
+<tr><td><kbd>Ctrl+`</kbd></td><td>Show Formulas</td></tr>
+<tr><td><kbd>F9</kbd></td><td>Calculate Now</td></tr>
+<tr><td><kbd>Ctrl+Shift+L</kbd></td><td>Filter on / off</td></tr>
 <tr><td><kbd>F7</kbd></td><td>Spelling</td></tr>
+</table>
+
+<h3 id="keys-view">View</h3>
+<table>
+<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><kbd>Ctrl+=</kbd> / <kbd>Ctrl+-</kbd></td><td>Zoom in / out</td></tr>
+<tr><td><kbd>Ctrl+0</kbd></td><td>Reset zoom</td></tr>
+</table>
+
+<h3 id="keys-insert">Insert</h3>
+<table>
+<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><kbd>Ctrl+K</kbd></td><td>Link</td></tr>
+<tr><td><kbd>Ctrl+Alt+M</kbd></td><td>New Comment</td></tr>
+<tr><td><kbd>Shift+F2</kbd></td><td>New Note</td></tr>
+</table>
+
+<h3 id="keys-charts">Charts</h3>
+<table>
+<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><kbd>Delete</kbd></td><td>Delete the selected annotation (when a chart has focus)</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Deselect the annotation</td></tr>
 </table>
 </section>
 
