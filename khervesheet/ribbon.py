@@ -17,9 +17,10 @@ from __future__ import annotations
 import re
 
 from PyQt5.QtCore import QSize, Qt, pyqtSignal
+from PyQt5.QtGui import QFont, QFontMetrics
 from PyQt5.QtWidgets import (
     QAction, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QSizePolicy,
-    QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 ACCENT = "#217346"          # Excel green
@@ -243,6 +244,23 @@ class RibbonTab(QWidget):
         return it
 
 
+class _RibbonTabBar(QTabBar):
+    """The open tab's label is drawn bold, so every tab is sized for its
+    bold text; measured in the regular font, a long label such as
+    "Chart Design" lost letters at both ends when it was opened."""
+
+    def tabSizeHint(self, index):
+        size = super().tabSizeHint(index)
+        text = self.tabText(index)
+        bold = QFont(self.font())
+        bold.setBold(True)
+        extra = (QFontMetrics(bold).horizontalAdvance(text)
+                 - self.fontMetrics().horizontalAdvance(text))
+        if extra > 0:
+            size.setWidth(size.width() + extra + 2)
+        return size
+
+
 class Ribbon(QTabWidget):
     """Tabs of groups. Double-click a tab to collapse the ribbon to its
     tab row, as Excel does; clicking a tab then shows it again."""
@@ -250,6 +268,8 @@ class Ribbon(QTabWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.setTabBar(_RibbonTabBar(self))
+        self.tabBar().setElideMode(Qt.ElideNone)
         self.setObjectName("ExcelRibbon")
         self.setDocumentMode(True)
         self.apply_accent(accent_color())
