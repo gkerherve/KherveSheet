@@ -15,7 +15,9 @@ name: Release build
 on:
   workflow_dispatch:
   push:
-    branches: [release]
+    # linux-arm-<ver>: rebuild the Raspberry Pi download of an existing
+    # release <ver> (e.g. linux-arm-0.1.720), stamped with that version.
+    branches: [release, 'linux-arm-*']
 
 jobs:
   build:
@@ -27,9 +29,9 @@ jobs:
           - { os: macos-15-intel, target: macos-x86_64 }
           - { os: windows-latest, target: windows }
           - { os: ubuntu-22.04,   target: linux-x86_64, deb: amd64 }
-          # Raspberry Pi 4/5 and other 64-bit ARM Linux. Best effort: it
-          # depends on PyQt5 publishing aarch64 wheels.
-          - { os: ubuntu-24.04-arm, target: linux-aarch64, deb: arm64, optional: true }
+          # Raspberry Pi 4/5 and other 64-bit ARM Linux. PyPI has no aarch64
+          # PyQt5 wheel, so this job uses Ubuntu's own PyQt5 (system Python).
+          - { os: ubuntu-24.04-arm, target: linux-aarch64, deb: arm64 }
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 90
@@ -45,8 +47,18 @@ jobs:
           fetch-depth: 0              # version = commit count
 
       - uses: actions/setup-python@v5
+        if: matrix.target != 'linux-aarch64'
         with:
           python-version: "3.12"
+
+      - name: ARM Linux - Ubuntu's PyQt5 in a venv on the system Python 3.12
+        if: matrix.target == 'linux-aarch64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv python3-dev python3-pyqt5 python3-pyqt5.qtsvg \
+            python3-pyqt5.qtwebsockets libhdf5-dev pkg-config
+          /usr/bin/python3 -m venv --system-site-packages "$HOME/venv"
+          echo "$HOME/venv/bin" >> "$GITHUB_PATH"
 
       - name: Linux system libraries (Qt xcb, FUSE for AppImages)
         if: runner.os == 'Linux'
@@ -67,7 +79,9 @@ jobs:
           python -m pip install --upgrade pip
           if [ "${{ matrix.target }}" = linux-aarch64 ]; then
             # no aarch64 wheels for the optional KherveDOC sign-in window
-            grep -v -i pyqtwebengine requirements.txt > req.txt
+            # no aarch64 wheels for PyQt5 (Ubuntu's is used) or the optional
+            # KherveDOC sign-in window
+            grep -v -i -E '^pyqt5|pyqtwebengine' requirements.txt > req.txt
           else cp requirements.txt req.txt; fi
           pip install -r req.txt
           pip install pyinstaller
@@ -77,8 +91,10 @@ jobs:
         run: |
           COUNT=$(git rev-list --count HEAD)
           SHA=$(git rev-parse --short HEAD)
-          printf '0.1.%s+%s' "$COUNT" "$SHA" > khervesheet/VERSION
-          echo "VERSION=0.1.$COUNT" >> "$GITHUB_ENV"
+          V="0.1.$COUNT"
+          case "$GITHUB_REF_NAME" in linux-arm-*) V="${GITHUB_REF_NAME#linux-arm-}";; esac
+          printf '%s+%s' "$V" "$SHA" > khervesheet/VERSION
+          echo "VERSION=$V" >> "$GITHUB_ENV"
           cat khervesheet/VERSION
 
       - name: Freeze with PyInstaller
