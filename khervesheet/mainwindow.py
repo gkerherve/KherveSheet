@@ -957,6 +957,9 @@ class MainWindow(QMainWindow):
         page_views.build_status_right(self, sb)
         self._workbook.tabs.currentChanged.connect(
             lambda _i: page_views.sync(self))
+        from . import chart_ribbon
+        self._workbook.tabs.currentChanged.connect(
+            lambda _i: chart_ribbon.update(self))
 
     # ── Active sheet helper ──────────────────────────────────────────
     def _active_sheet(self) -> SheetWidget:

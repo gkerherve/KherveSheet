@@ -260,6 +260,86 @@ TIPS: dict[str, tuple[str, str, str]] = {
     "Send Backward": ("Send Backward",
         "Moves the selected chart, picture or shape behind the one under "
         "it.", ""),
+    # Chart Design / Format (shown while a chart is selected)
+    "Add Chart Element": ("Add Chart Element",
+        "Adds or removes parts of the selected chart: axis titles, the "
+        "chart title, major gridlines, the legend (and where it sits) "
+        "and a trendline. The Axes entries open the axis properties.",
+        "Each change is one step you can undo with Ctrl+Z."),
+    "Quick Layout": ("Quick Layout",
+        "Applies a ready-made arrangement of title, axis titles, legend "
+        "and gridlines in one click; your data, colours and style stay.",
+        "Try a layout, then fine-tune with Add Chart Element."),
+    "Change Colors": ("Change Colors",
+        "Recolours every series of the selected chart from one palette: "
+        "Colorful, monochrome green or blue, grey, Viridis or "
+        "Matplotlib's own colours.",
+        "Trendlines keep their own colour."),
+    "Chart Default": ("Chart Style: Default",
+        "Plain white chart with all four axis lines and no gridlines.",
+        "Styles change the look only; data and labels stay."),
+    "Clean": ("Chart Style: Clean",
+        "Open frame (no top and right axis lines), grey axes and light "
+        "horizontal gridlines: Excel's modern look.", ""),
+    "Minimal": ("Chart Style: Minimal",
+        "Open frame with short ticks and small labels, no gridlines: for "
+        "small charts and dashboards.", ""),
+    "Publication": ("Chart Style: Publication",
+        "Closed box, ticks pointing inward on all four sides and serif "
+        "labels: the usual look of a figure in a scientific journal.",
+        "Pair it with Format ▸ Size ▸ Single column for paper figures."),
+    "Dark": ("Chart Style: Dark",
+        "Dark background, light text and subtle gridlines: for slides "
+        "with a dark theme.", ""),
+    "Select Data": ("Select Data",
+        "Opens the series list: add or remove series, change the "
+        "columns a series reads, rename it, restyle it.", ""),
+    "Refresh Data": ("Refresh Data",
+        "Re-reads the chart's columns from the sheet and redraws it.",
+        "Charts already follow edits to their cells; use this after "
+        "large pastes or sorts."),
+    "Change Chart Type": ("Change Chart Type",
+        "Switches every series of the selected chart to another type: "
+        "line, scatter, line with markers, bar, step, stem, histogram, "
+        "box, heatmap or 3-D surface.", ""),
+    "Save as Template": ("Save as Template",
+        "Saves the chart's look (labels, axes, legend, general "
+        "properties) as a template to reuse on other charts.", ""),
+    "Apply Template": ("Apply Template",
+        "Restyles the selected chart from a saved template, keeping its "
+        "data.", ""),
+    "Format Selection": ("Format Selection",
+        "Opens the chart's properties: title, fonts, background, layout "
+        "and margins, with buttons through to the series and axis pages.",
+        ""),
+    "Axis…": ("Format Axis",
+        "Scale, limits, ticks, tick labels, title and gridlines of each "
+        "axis.", ""),
+    "Series…": ("Format Series",
+        "Line, marker, fill and label of each series.", ""),
+    "Legend…": ("Format Legend",
+        "Legend text, font, frame, columns and spacing.", ""),
+    "Chart Text": ("Add Text",
+        "Puts a text label in the middle of the plot; drag it where you "
+        "want it.", ""),
+    "Chart Arrow": ("Add Arrow",
+        "Adds an arrow with optional text, to point at a feature of the "
+        "data.", ""),
+    "Chart Line": ("Add Line",
+        "Adds a horizontal or vertical reference line at a value you "
+        "choose.", ""),
+    "Chart Manage": ("Manage Annotations",
+        "Lists the chart's text, arrows and lines to edit or delete them.",
+        ""),
+    "Chart Fill": ("Chart Area Fill",
+        "Colour behind the whole chart, titles and labels included.", ""),
+    "Plot Area Fill": ("Plot Area Fill",
+        "Colour behind the plotted data only, inside the axes.", ""),
+    "Chart Outline": ("Axis Outline",
+        "Colour of the axis lines framing the plot.", ""),
+    "Export Image": ("Export Image",
+        "Saves the selected chart as a PNG, PDF or SVG file.",
+        "SVG and PDF stay sharp at any size."),
     "Normal": ("Normal View",
         "The usual working view: the plain grid, with no page outlines. "
         "Each sheet keeps its own view, so switching sheets can switch "

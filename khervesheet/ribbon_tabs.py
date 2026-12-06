@@ -277,6 +277,10 @@ def build_ribbon(win) -> Ribbon:
         _keep_shortcuts(w)
         w.menuBar().hide()
     rb.setCurrentIndex(0)
+    # Chart Design and Format: shown only while a chart is selected.
+    from . import chart_ribbon
+    chart_ribbon.build(rb, b, w)
+
     from . import tooltips
     tooltips.apply(rb)
     return rb

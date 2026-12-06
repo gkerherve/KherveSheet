@@ -994,6 +994,8 @@ class EmbeddedChart(QWidget):
             gp["fig_width"] = self.width()
             gp["fig_height"] = self.height()
             d["general_props"] = gp
+        if getattr(self, '_look', None):
+            d["look"] = dict(self._look)
         if self._header_row:
             d["header_row"] = True
         if self._keep_ratio:
@@ -1635,6 +1637,13 @@ class EmbeddedChart(QWidget):
         if gp:
             from .general_properties import apply_general_state
             apply_general_state(chart, gp)
+        # The look set from the Chart Design / Format tabs (style,
+        # fills, outline, gridlines, legend position) goes on top.
+        look = d.get("look")
+        if look:
+            from .chart_ribbon import apply_look
+            chart._look = dict(look)
+            apply_look(chart, chart._look)
         # Restore annotations.
         for ad in d.get("annotations", []):
             atype = ad.get("type")
@@ -2412,10 +2421,17 @@ class EmbeddedChart(QWidget):
         self._open_props_suite("axis", side)
 
     def _open_props_suite(self, start, axis_side="Bottom"):
+        try:
+            self._props_suite_loop(start, axis_side)
+        finally:
+            # The dialogs win over what the chart tabs recorded.
+            from .chart_ribbon import refresh_look
+            refresh_look(self)
+
+    def _props_suite_loop(self, nxt, axis_side):
         from .axis_dialog import AxisPropertiesDialog
         from .general_properties import (GeneralPropertiesDialog,
                                          default_general_state)
-        nxt = start
         while nxt is not None:
             if nxt == "general":
                 old_state = default_general_state(self)
@@ -3379,6 +3395,8 @@ class EmbeddedChart(QWidget):
         else:
             self._handle_overlay.hide()
         self.update()
+        from . import chart_ribbon
+        chart_ribbon.notify(self)
 
     def _hit_edge(self, pos):
         """Return a string like 'r', 'rb', 'l' etc. if pos is near

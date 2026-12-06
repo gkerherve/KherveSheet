@@ -69,6 +69,8 @@ class DeleteChartCmd(QUndoCommand):
             pass
         if getattr(self.sheet, '_selected_chart', None) is self.chart:
             self.sheet._selected_chart = None
+            from . import chart_ribbon
+            chart_ribbon.notify(self.sheet)
 
     def undo(self):
         self.chart.setParent(self.sheet.table.viewport())

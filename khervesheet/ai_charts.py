@@ -768,6 +768,7 @@ def tool_style_chart(ex, inp: dict) -> dict:
             return {"error": f"Unknown preset {inp['preset']!r}. "
                     f"Valid: {list(PRESETS)}"}
         _apply_preset(chart, inp["preset"])
+        chart._look = {"preset": inp["preset"]}   # saved with the chart
         applied["preset"] = inp["preset"]
 
     styled = []
