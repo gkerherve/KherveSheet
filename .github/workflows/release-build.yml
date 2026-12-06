@@ -26,8 +26,12 @@ jobs:
           - { os: macos-15,       target: macos-arm64 }
           - { os: macos-15-intel, target: macos-x86_64 }
           - { os: windows-latest, target: windows }
-          - { os: ubuntu-22.04,   target: linux-x86_64 }
+          - { os: ubuntu-22.04,   target: linux-x86_64, deb: amd64 }
+          # Raspberry Pi 4/5 and other 64-bit ARM Linux. Best effort: it
+          # depends on PyQt5 publishing aarch64 wheels.
+          - { os: ubuntu-24.04-arm, target: linux-aarch64, deb: arm64, optional: true }
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 90
     defaults:
       run:
@@ -57,7 +61,11 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          if [ "${{ matrix.target }}" = linux-aarch64 ]; then
+            # no aarch64 wheels for the optional KherveDOC sign-in window
+            grep -v -i pyqtwebengine requirements.txt > req.txt
+          else cp requirements.txt req.txt; fi
+          pip install -r req.txt
           pip install pyinstaller
 
       - name: Freeze the version string
@@ -114,16 +122,44 @@ jobs:
           set -euo pipefail
           test -x dist/KherveSheet/KherveSheet
           mkdir -p installer
-          tar -C dist -czf "installer/KherveSheet-$VERSION-linux-x86_64.tar.gz" KherveSheet
+          ARCH=$(uname -m)
+          tar -C dist -czf "installer/KherveSheet-$VERSION-linux-$ARCH.tar.gz" KherveSheet
           A=AppDir; mkdir -p $A/usr/lib
           cp -a dist/KherveSheet $A/usr/lib/KherveSheet
           printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/lib/KherveSheet/KherveSheet" "$@"\n' > $A/AppRun
           chmod +x $A/AppRun
           python -c "from PIL import Image; im=Image.open('build/KherveSheet.ico'); im.size=max(im.info.get('sizes',[im.size])); im.save('$A/khervesheet.png')"
           printf '[Desktop Entry]\nType=Application\nName=kSheet\nExec=KherveSheet %%F\nIcon=khervesheet\nCategories=Office;Spreadsheet;Science;\n' > $A/khervesheet.desktop
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage
           chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool $A "installer/KherveSheet-$VERSION-x86_64.AppImage"
+          ARCH=$ARCH ./appimagetool $A "installer/KherveSheet-$VERSION-$ARCH.AppImage"
+
+      - name: Debian package
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          D=deb; mkdir -p $D/DEBIAN $D/opt $D/usr/bin $D/usr/share/applications $D/usr/share/icons/hicolor/256x256/apps
+          cp -a dist/KherveSheet $D/opt/khervesheet
+          ln -s /opt/khervesheet/KherveSheet $D/usr/bin/khervesheet
+          cp AppDir/khervesheet.png $D/usr/share/icons/hicolor/256x256/apps/khervesheet.png
+          printf '[Desktop Entry]\nType=Application\nName=kSheet\nComment=Spreadsheet for scientific data\nExec=/opt/khervesheet/KherveSheet %%F\nIcon=khervesheet\nCategories=Office;Spreadsheet;Science;\nMimeType=application/x-ksheet;\n' > $D/usr/share/applications/khervesheet.desktop
+          SIZE=$(du -sk $D/opt | cut -f1)
+          cat > $D/DEBIAN/control <<CTRL
+          Package: khervesheet
+          Version: $VERSION
+          Section: science
+          Priority: optional
+          Architecture: ${{ matrix.deb }}
+          Installed-Size: $SIZE
+          Depends: libgl1, libegl1, libxkbcommon-x11-0, libxcb-cursor0, libfontconfig1
+          Maintainer: Gwilherm Kerherve <noreply@github.com>
+          Homepage: https://github.com/gkerherve/KherveSheet
+          Description: kSheet - an Excel-style spreadsheet for scientific data
+           Formulas, charts, curve fitting, a Solver and Python cells.
+          CTRL
+          sed -i 's/^          //' $D/DEBIAN/control
+          dpkg-deb --root-owner-group --build $D "installer/khervesheet_${VERSION}_${{ matrix.deb }}.deb"
+          dpkg-deb --info "installer/khervesheet_${VERSION}_${{ matrix.deb }}.deb"
           ls -lh installer/
 
       - name: Launch check (headless, 20 s)
@@ -154,5 +190,6 @@ jobs:
             installer/*.zip
             installer/*.AppImage
             installer/*.tar.gz
+            installer/*.deb
           if-no-files-found: error
           compression-level: 0
