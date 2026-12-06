@@ -990,6 +990,61 @@ class _BaseLayoutTab(QWidget):
         raise NotImplementedError
 
 
+# Screen-only decoration of the Layout tab: none of this is part of the
+# matplotlib figure, so savefig never sees it.
+_PASTEBOARD_MARGIN = 24
+
+
+def _pasteboard_color():
+    from .theme import is_dark
+    return QColor("#3a3a3a") if is_dark() else QColor("#e6e6e6")
+
+
+def _figure_edge_color():
+    from .theme import is_dark
+    return QColor("#9a9a9a") if is_dark() else QColor("#8a8a8a")
+
+
+class _FramedCanvas(FigureCanvas):
+    """The layout's figure canvas with its edge outlined, so the whole
+    Figure Size area (margins included) reads as a sheet."""
+
+    def paintEvent(self, ev):
+        super().paintEvent(ev)
+        p = QPainter(self)
+        pen = QPen(_figure_edge_color())
+        pen.setWidth(1)
+        pen.setCosmetic(True)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        p.end()
+
+
+class _Pasteboard(QWidget):
+    """Grey surround that centres the canvas with a margin on every side,
+    so the figure's edge stays visible even when it is scrolled."""
+
+    def __init__(self, canvas):
+        super().__init__()
+        m = _PASTEBOARD_MARGIN
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(m, m, m, m)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addStretch(1)
+        row.addWidget(canvas)
+        row.addStretch(1)
+        outer.addStretch(1)
+        outer.addLayout(row)
+        outer.addStretch(1)
+
+    def paintEvent(self, ev):
+        p = QPainter(self)
+        p.fillRect(self.rect(), _pasteboard_color())
+        p.end()
+
+
 class CombinedLayoutTab(_BaseLayoutTab):
     """All charts as subplots of one figure — a single exportable panel."""
 
@@ -997,15 +1052,17 @@ class CombinedLayoutTab(_BaseLayoutTab):
 
     def _build_content(self):
         self._figure = Figure(figsize=(7.2, 5.4), dpi=100)
-        self._canvas = FigureCanvas(self._figure)
+        self._canvas = _FramedCanvas(self._figure)
         # Clicking empty canvas (not a shape) clears the shape selection,
         # so a deselected shape's handles/box don't linger.
         self._canvas.installEventFilter(self)
         scroll = QScrollArea()
-        # Keep the panel at its chosen size; don't stretch with the window.
-        scroll.setWidgetResizable(False)
-        scroll.setAlignment(Qt.AlignCenter)
-        scroll.setWidget(self._canvas)
+        scroll.setFrameShape(QFrame.NoFrame)
+        # The figure sits on a grey pasteboard, like a page in a page-layout
+        # view, so its limits show. The canvas keeps its chosen (fixed) size;
+        # the pasteboard fills the viewport and centres it.
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(_Pasteboard(self._canvas))
         self._scroll = scroll
         # Double-clicking a subplot jumps to its source sheet + chart.
         self._ax_items = {}
