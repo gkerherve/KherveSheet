@@ -196,8 +196,8 @@ def chart_from_spec(sheet, spec: dict):
             _style_one_series(chart, i, {"color": color})
         except (ValueError, IndexError):
             pass
-    if spec.get("legend", len(colors) > 1) and kind not in (
-            "Heatmap", "3D Surface"):
+    from ..core.chart_kinds import NO_LEGEND
+    if spec.get("legend", len(colors) > 1) and kind not in NO_LEGEND:
         _apply_legend(chart, {})
     elif ax.get_legend() is not None:
         ax.get_legend().remove()

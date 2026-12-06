@@ -734,11 +734,19 @@ class MainWindow(QMainWindow):
         self._plot_btn.clicked.connect(
             lambda: self._insert_chart(self._last_plot_type))
         plot_menu = QMenu(self._plot_btn)
+        from .core.chart_kinds import NAMES as _more_kinds
         for pt in SheetWidget.PLOT_TYPES:
+            if pt in _more_kinds:
+                continue
             fn = _plot_icon_fns.get(pt)
             ic = fn(_ICO) if fn else icons.themed_icon("mdi.chart-line")
             act = plot_menu.addAction(ic, pt,
                                       lambda t=pt: self._plot_from_menu(t))
+        plot_menu.addSeparator()
+        from .chart_menus import add_kind_menus, kind_icon
+        add_kind_menus(plot_menu, self._plot_from_menu)
+        for k in _more_kinds:
+            _plot_icon_fns.setdefault(k, lambda _s=0, k=k: kind_icon(k))
         self._plot_btn.setMenu(plot_menu)
         self._plot_icon_fns = _plot_icon_fns
         plot_bar.addWidget(self._plot_btn)
@@ -3784,7 +3792,8 @@ class MainWindow(QMainWindow):
             sheet._charts = []
 
         # ── Heatmap / 3D Surface: read selection as 2D matrix ────
-        if plot_type in ("Heatmap", "3D Surface"):
+        from .core.chart_kinds import MATRIX_TYPES
+        if plot_type in MATRIX_TYPES:
             rows = list(range(s.topRow(), s.bottomRow() + 1))
             matrix = np.full((len(rows), len(cols)), np.nan)
             for ri, r in enumerate(rows):

@@ -156,8 +156,10 @@ class AxisPropertiesDialog(QDialog):
         outer.addWidget(self._side_tabs)
         # Z tab is only enabled for 3D plots (Heatmap colour-bar axis,
         # 3D Surface z-axis).
-        is_3d = any(s.get("plot_type") in ("Heatmap", "3D Surface")
-                     for s in chart._series)
+        from .core.chart_kinds import MATRIX_TYPES, projection
+        is_3d = any(s.get("plot_type") in MATRIX_TYPES
+                    or projection(s.get("plot_type", "")) == "3d"
+                    for s in chart._series)
         self._side_tabs.setTabEnabled(2, is_3d)
 
         # ── Property sub-tabs ─────────────────────────────────────

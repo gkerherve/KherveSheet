@@ -31,6 +31,7 @@ from matplotlib.backends.backend_qt5agg import (
     NavigationToolbar2QT as NavigationToolbar,
 )
 from matplotlib.figure import Figure
+from .core import chart_kinds as _ck
 
 
 
@@ -460,11 +461,10 @@ class EmbeddedChart(QWidget):
         self._figure.patch.set_alpha(1.0)
         self._canvas = _OpaqueCanvas(self._figure)
         self._canvas.setMouseTracking(True)
-        if plot_type == "3D Surface":
+        proj = _ck.projection(plot_type)
+        if proj == "3d":
             from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
-            self._ax = self._figure.add_subplot(111, projection='3d')
-        else:
-            self._ax = self._figure.add_subplot(111)
+        self._ax = self._figure.add_subplot(111, projection=proj)
         self._ax.set_facecolor('white')
         self._ax.patch.set_alpha(1.0)
         layout.addWidget(self._canvas, stretch=1)
@@ -537,7 +537,7 @@ class EmbeddedChart(QWidget):
         if plot_type == "Bar":
             self._redraw_bars()
 
-        if plot_type not in ("Heatmap", "3D Surface"):
+        if plot_type not in _ck.NO_LEGEND:
             self._install_legend(ax)
         ax.set_xlabel("X")
         ax.set_ylabel("Y")
@@ -555,6 +555,16 @@ class EmbeddedChart(QWidget):
         from matplotlib.collections import PathCollection
         artist = s.get("artist")
         if artist is None:
+            return
+        if s.get("plot_type") in _ck.NAMES:
+            # The extra kinds transform their data (log, polar, 3-D,
+            # smoothing…): redraw them rather than patch the artist.
+            try:
+                artist.remove()
+            except Exception:
+                pass
+            s["artist"] = self._plot_one(self._ax, x, y, s["label"],
+                                         s["plot_type"])
             return
         if isinstance(artist, Line2D):
             artist.set_data(x, y)
@@ -655,15 +665,21 @@ class EmbeddedChart(QWidget):
         return plot_one(ax, x, y, label, plot_type)
 
     def _rebuild_axes(self, want_3d):
-        """Swap the axes between 2-D and 3-D projections.
+        """Swap the axes between projections (plain, 3-D, polar).
+
+        *want_3d* is the projection wanted: ``"3d"``, ``"polar"`` or
+        None; ``True`` / ``False`` still mean 3-D / plain.
 
         Returns True when a new axes was created — every artist on
         the old axes (including annotations) is discarded and the
         caller must re-plot all series.  Returns False when the
         current projection already matches.
         """
-        is_3d = hasattr(self._ax, 'get_zlim')
-        if is_3d == bool(want_3d):
+        if want_3d is True:
+            want_3d = "3d"
+        elif not want_3d:
+            want_3d = None
+        if _ck.axes_projection(self._ax) == want_3d:
             return False
         from .heatmap_options import _remove_colorbar, _remove_annotations
         _remove_colorbar(self)
@@ -675,11 +691,9 @@ class EmbeddedChart(QWidget):
         self._ann_select_artists = []
         self._ann_handles = []
         self._figure.clf()
-        if want_3d:
+        if want_3d == "3d":
             from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
-            self._ax = self._figure.add_subplot(111, projection='3d')
-        else:
-            self._ax = self._figure.add_subplot(111)
+        self._ax = self._figure.add_subplot(111, projection=want_3d)
         self._ax.set_facecolor('white')
         self._ax.patch.set_alpha(1.0)
         if self._tight_layout:
@@ -700,14 +714,14 @@ class EmbeddedChart(QWidget):
         s = self._series[series_idx]
         if s["plot_type"] == new_plot_type:
             return True
-        matrix_types = ("Heatmap", "3D Surface")
+        matrix_types = _ck.MATRIX_TYPES
         if (np.asarray(s["y"]).ndim > 1
                 and new_plot_type not in matrix_types):
             return False
         old_type = s["plot_type"]
 
-        # Moving to or from 3D Surface changes the axes projection.
-        if self._rebuild_axes(new_plot_type == "3D Surface"):
+        # Moving to or from 3-D / polar changes the axes projection.
+        if self._rebuild_axes(_ck.projection(new_plot_type)):
             s["plot_type"] = new_plot_type
             # The old axes is gone — re-plot every series fresh.
             for t in self._series:
@@ -765,7 +779,7 @@ class EmbeddedChart(QWidget):
             self._surface3d_config = cfg
             redraw_surface(self, cfg)
         # Refresh legend (skip for heatmap / 3-D surface).
-        if new_plot_type not in matrix_types:
+        if new_plot_type not in _ck.NO_LEGEND:
             self._install_legend()
         else:
             old_leg = self._ax.get_legend()
@@ -1937,7 +1951,7 @@ class EmbeddedChart(QWidget):
     # values are kept in ``xerr`` / ``yerr`` so a chart without its sheet
     # (the Layout tab) draws them too.
     _NO_ERRORS = {"Pie", "Doughnut", "3D Pie", "Heatmap", "3D Surface",
-                  "Histogram", "Box", "Violin"}
+                  "Histogram", "Box", "Violin"} | set(_ck.NAMES)
 
     def _read_series_errors(self, sheet, s, yc):
         """Fill ``s["xerr"]`` / ``s["yerr"]`` from the error columns."""
@@ -2209,7 +2223,7 @@ class EmbeddedChart(QWidget):
         # Reset data limits from scratch for all artist types.
         # Skip for heatmap / 3D surface — imshow/plot_surface manage
         # their own extent and y is a 2D matrix, not a 1D series.
-        skip_types = ("Heatmap", "3D Surface")
+        skip_types = _ck.OWN_LIMITS
         if not any(s.get("plot_type") in skip_types for s in self._series):
             ax.dataLim.set_points(np.array(
                 [[np.inf, np.inf], [-np.inf, -np.inf]]))
@@ -2248,7 +2262,7 @@ class EmbeddedChart(QWidget):
 
         # Reset data limits from scratch so autoscale sees all artists.
         # Skip for heatmap / 3D surface — y is 2D, not a 1D series.
-        skip_types = ("Heatmap", "3D Surface")
+        skip_types = _ck.OWN_LIMITS
         if not any(s.get("plot_type") in skip_types for s in self._series):
             ax.dataLim.set_points(np.array(
                 [[np.inf, np.inf], [-np.inf, -np.inf]]))
@@ -4078,9 +4092,9 @@ class PlotDetailsDialog(_HideSafeModalDialog):
 
     _PLOT_TYPES = [
         "Line", "Scatter", "Line+Symbol", "Bar", "Step", "Stem",
-        "Histogram", "Pie", "Doughnut", "3D Pie",
+        "Histogram", "Box", "Pie", "Doughnut", "3D Pie",
         "Heatmap", "3D Surface",
-    ]
+    ] + _ck.NAMES
 
     def _build_line_tab(self):
         w = QWidget()
@@ -4246,7 +4260,7 @@ class PlotDetailsDialog(_HideSafeModalDialog):
         import numpy as np
         y_data = s.get("y", [])
         pt = s.get("plot_type", "Line")
-        if pt in ("Heatmap", "3D Surface"):
+        if pt in _ck.MATRIX_TYPES:
             arr = np.atleast_2d(np.asarray(y_data))
             rows, cols = arr.shape
             self.data_info.setText(f"{rows} \u00d7 {cols} matrix")
@@ -4565,7 +4579,7 @@ class PlotDetailsDialog(_HideSafeModalDialog):
 
             # Refresh legend if one exists (skip for heatmap / 3-D surface).
             pt = s.get("plot_type", "")
-            if pt not in ("Heatmap", "3D Surface"):
+            if pt not in _ck.NO_LEGEND:
                 if ax.get_legend() is not None:
                     chart._install_legend(ax)
             else:

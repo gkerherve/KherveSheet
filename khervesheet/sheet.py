@@ -15,6 +15,7 @@ from typing import List, Optional
 
 import numpy as np
 
+from .core.chart_kinds import NAMES as _MORE_PLOT_TYPES
 from .core.compiler import CELLREF_SKIP, compile_formula, evaluate_cell
 from .core.functions import build_namespace, lower_names
 from .core.numbers import format_number as _format_number  # noqa: F401
@@ -3273,7 +3274,7 @@ class SheetWidget(CellValues, QWidget):
         "Line", "Scatter", "Line+Symbol", "Bar", "Step",
         "Stem", "Histogram", "Box", "Heatmap", "3D Surface",
         "Pie", "Doughnut", "3D Pie",
-    ]
+    ] + _MORE_PLOT_TYPES
 
     def _add_plot_submenu(self, menu, cols=None):
         """Add a Plot submenu with all plot types."""
@@ -3281,8 +3282,13 @@ class SheetWidget(CellValues, QWidget):
         label = "Plot"
         plot_menu = menu.addMenu(label)
         for pt in self.PLOT_TYPES:
+            if pt in _MORE_PLOT_TYPES:
+                continue
             plot_menu.addAction(
                 pt, lambda _=False, p=pt: self._request_plot(p))
+        plot_menu.addSeparator()
+        from .chart_menus import add_kind_menus
+        add_kind_menus(plot_menu, self._request_plot)
 
     def selected_columns(self):
         """Return sorted list of columns with any selected cells."""

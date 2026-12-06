@@ -156,6 +156,9 @@ def build_ribbon(win) -> Ribbon:
             others.addAction(fns[kind](20), kind,
                              lambda k=kind: w._plot_from_menu(k))
     others.addSeparator()
+    from .chart_menus import add_kind_menus
+    add_kind_menus(others, w._plot_from_menu)
+    others.addSeparator()
     others.addAction("From Template…", w._insert_chart_from_template)
     rec = b.act("Recommended\nCharts", xh.recommended_charts(),
                 lambda: w._plot_from_menu(w._last_plot_type),

@@ -139,8 +139,11 @@ def _glyph_icon(kind, size=24):
 
 
 def _is_3d(d):
-    return any(s.get("plot_type") == "3D Surface"
-              for s in d.get("series", []))
+    """The projection the chart's first series needs (None = plain)."""
+    from .core.chart_kinds import projection
+    for s in d.get("series", []):
+        return projection(s.get("plot_type", ""))
+    return None
 
 
 def collect_charts(workbook):
@@ -1143,7 +1146,7 @@ class CombinedLayoutTab(_BaseLayoutTab):
                 pos = (i % rows) * cols + (i // rows) + 1
             else:
                 pos = i + 1
-            kw = {"projection": "3d"} if _is_3d(d) else {}
+            kw = {"projection": _is_3d(d)} if _is_3d(d) else {}
             ax = fig.add_subplot(rows, cols, pos, **kw)
             self._ax_items[ax] = it
             try:

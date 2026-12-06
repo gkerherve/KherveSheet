@@ -118,6 +118,9 @@ def parse_time_column(strings, start=0, count=None):
 # ── Drawing one series ────────────────────────────────────────────────
 def plot_one(ax, x, y, label, plot_type):
     """Plot a single series and return the artist."""
+    from . import chart_kinds
+    if plot_type in chart_kinds.NAMES:
+        return chart_kinds.draw(ax, x, y, label, plot_type)
     if plot_type == "Line":
         lines = ax.plot(x, y, label=label,
                         linewidth=DEFAULT_LINEWIDTH)
@@ -311,7 +314,12 @@ CHART_TYPES = [
     "Line", "Line+Symbol", "Scatter", "Bar", "Step", "Stem", "Histogram",
     "Box", "Pie", "Doughnut", "3D Pie", "Heatmap", "3D Surface",
 ]
-_NO_X = {"Histogram", "Box", "Heatmap", "3D Surface"}
+from .chart_kinds import (MATRIX_TYPES, NAMES as _MORE_TYPES,  # noqa: E402
+                          NO_LEGEND as _NO_LEGEND, NO_X as _MORE_NO_X,
+                          projection as _projection)
+CHART_TYPES += _MORE_TYPES
+_NO_X = {"Histogram", "Box", "Heatmap", "3D Surface"} | _MORE_NO_X \
+    | MATRIX_TYPES
 
 
 def _number(value) -> float:
@@ -396,8 +404,9 @@ def draw_chart(fig, spec: dict, read: Callable[[str], Sequence],
     kind = spec.get("type") or "Line"
     series = [s for s in spec.get("series") or [] if s.get("ref")]
     x_ref = spec.get("x") or None
-    is_3d = kind == "3D Surface"
-    ax = fig.add_subplot(111, projection="3d" if is_3d else None)
+    proj = _projection(kind)
+    is_3d = proj is not None
+    ax = fig.add_subplot(111, projection=proj)
     if not series:
         _message(ax, "Choose the data to plot")
         return ax
@@ -418,7 +427,7 @@ def draw_chart(fig, spec: dict, read: Callable[[str], Sequence],
             labels = [lab or f"Slice {i + 1}" for i, lab in enumerate(labels)]
         drawn = plot_pie(ax, values, labels, spec.get("pie") or {}, kind) \
             is not None
-    elif kind in ("Heatmap", "3D Surface"):
+    elif kind in MATRIX_TYPES:
         rows = [numbers(v) for _s, v in columns]
         width = min(len(r) for r in rows)
         if width:
@@ -512,7 +521,7 @@ def draw_chart(fig, spec: dict, read: Callable[[str], Sequence],
     legend = spec.get("legend", len(series) > 1 or bool(
         spec.get("trendlines")))
     if legend and kind not in PIE_TYPES and kind not in (
-            "Heatmap", "3D Surface", "Box"):
+            _NO_LEGEND | {"Box"}):
         ax.legend(loc="best", fontsize=8)
     return ax
 

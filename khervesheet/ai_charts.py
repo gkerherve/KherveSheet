@@ -22,10 +22,19 @@ from .sheet import col_index_to_letter
 
 
 #: Plot types EmbeddedChart knows how to draw.
+from .core import chart_kinds as _ck  # noqa: E402
+
 CHART_TYPES = [
     "Line", "Scatter", "Line+Symbol", "Bar", "Step",
     "Stem", "Histogram", "Box", "Heatmap", "3D Surface",
-]
+] + _ck.NAMES
+
+
+def _num(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return float("nan")
 
 
 def canonical_chart_type(name):
@@ -636,6 +645,18 @@ def tool_insert_chart(ex, inp: dict) -> dict:
     labels = list(inp.get("series_labels") or [])
     chart = None
     used_labels = []
+    if chart_type in _ck.MATRIX_TYPES:
+        # A field kind reads the whole Y block as a grid of values.
+        r1, r2 = y_columns[0][0], y_columns[0][2]
+        matrix = np.array([[_num(sheet.cell_text(r, c))
+                            for (_a, c, _b) in y_columns]
+                           for r in range(r1, r2 + 1)], dtype=float)
+        matrix = np.nan_to_num(matrix, nan=0.0)
+        chart = EmbeddedChart(np.arange(matrix.shape[1], dtype=float),
+                              matrix, "Data", chart_type, sheet,
+                              sheet.table.viewport())
+        used_labels.append("Data")
+        y_columns = []
     for i, (yr1, yc, yr2) in enumerate(y_columns):
         y_vals = []
         for r in range(yr1, yr2 + 1):
@@ -695,7 +716,7 @@ def tool_insert_chart(ex, inp: dict) -> dict:
             except ValueError:
                 pass
     # Re-install after label/colour edits so swatches match.
-    if chart_type not in ("Heatmap", "3D Surface"):
+    if chart_type not in _ck.NO_LEGEND:
         _apply_legend(chart, inp.get("legend") or {})
 
     w = int(inp.get("width") or 480)
