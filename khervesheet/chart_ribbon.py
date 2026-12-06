@@ -368,6 +368,11 @@ def edit(win, label, fn) -> None:
     if ch is None:
         win._status_msg("Select a chart first", 2000)
         return
+    edit_chart(win, sheet, ch, label, fn)
+
+
+def edit_chart(win, sheet, ch, label, fn) -> None:
+    """Run *fn(ch)* on a given chart of *sheet* as one undoable step."""
     before = copy.deepcopy(ch.to_dict())
     fn(ch)
     try:
@@ -779,6 +784,9 @@ def build(rb, b, win) -> None:
                           "Chart Export")],
         [w._chart_lock]])
 
+    from . import chart_data_ribbon
+    chart_data_ribbon.build(rb, b, w)
+
     w._chart_tabs = (design, fmt)
     for t in w._chart_tabs:
         rb.setTabVisible(rb.indexOf(t), False)
@@ -878,6 +886,8 @@ def notify(widget) -> None:
 
 
 def update(win) -> None:
+    from . import chart_data_ribbon
+    chart_data_ribbon.update(win)
     rb = getattr(win, "_ribbon", None)
     tabs = getattr(win, "_chart_tabs", None)
     if rb is None or tabs is None:

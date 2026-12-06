@@ -109,6 +109,8 @@ def restyle(win) -> None:
         tabs = list(getattr(win, "_chart_tabs", ()) or ())
         if getattr(win, "_layout_ribbon", None) is not None:
             tabs.append(win._layout_ribbon)
+        if getattr(win, "_data_ribbon", None) is not None:
+            tabs.append(win._data_ribbon)
         for t in tabs:
             rbn.tabBar().setTabTextColor(rbn.indexOf(t), qc("accent"))
         for b in rbn.findChildren(QAbstractButton):

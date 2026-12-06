@@ -936,6 +936,13 @@ class EmbeddedChart(QWidget):
                         "y_row_start", "y_row_end"):
                 if rk in s:
                     sd[rk] = int(s[rk])
+            # Error bars: their columns, and the values (for the Layout).
+            for ek in ("xerr_col", "yerr_col"):
+                if s.get(ek) is not None:
+                    sd[ek] = int(s[ek])
+            for ek in ("xerr", "yerr"):
+                if s.get(ek) is not None:
+                    sd[ek] = [float(v) for v in np.asarray(s[ek])]
             series.append(sd)
             real_idx += 1
         d = {
@@ -1556,6 +1563,9 @@ class EmbeddedChart(QWidget):
                         "y_row_start", "y_row_end"):
                 if rk in sd:
                     chart._series[i][rk] = int(sd[rk])
+            for ek in ("xerr_col", "yerr_col", "xerr", "yerr"):
+                if sd.get(ek) is not None:
+                    chart._series[i][ek] = sd[ek]
             # Per-series bar properties.
             if "bar" in sd:
                 chart._series[i]["bar"] = dict(sd["bar"])
@@ -1573,6 +1583,7 @@ class EmbeddedChart(QWidget):
         chart._redraw_bars()
         # Redraw pie with restored config.
         chart._redraw_pie()
+        chart._sync_errorbars()
         # Header mode: resync labels from header cells before the legend
         # is built so it reflects the (possibly edited) column headers.
         chart._header_row = bool(d.get("header_row", False))
@@ -1884,6 +1895,7 @@ class EmbeddedChart(QWidget):
             # No X column — use row indices.
             x_data = np.arange(len(y_data), dtype=float)
             mask = ~np.isnan(y_data[:len(x_data)])
+            s["_rows"] = y_r0 + np.nonzero(mask)[0]
             return x_data[mask], y_data[:len(x_data)][mask], None
 
         x_full_num = sheet.numeric_column(xc)
@@ -1904,17 +1916,122 @@ class EmbeddedChart(QWidget):
             t_hours, _ = parse_time_column(labels)
             if t_hours is not None:
                 mask = ~(np.isnan(t_hours) | np.isnan(y_data))
+                s["_rows"] = y_r0 + np.nonzero(mask)[0]
                 # Return numeric hours — caller applies time formatter.
                 return t_hours[mask], y_data[mask], "TIME"
             # Categorical X — evenly spaced with text labels.
             x_pos = np.arange(n, dtype=float)
             mask = ~np.isnan(y_data)
+            s["_rows"] = y_r0 + np.nonzero(mask)[0]
             return x_pos[mask], y_data[mask], \
                 [labels[i] for i, m in enumerate(mask) if m]
 
         # Numeric X — original behaviour.
         mask = ~(np.isnan(x_num) | np.isnan(y_data))
+        s["_rows"] = y_r0 + np.nonzero(mask)[0]
         return x_num[mask], y_data[mask], None
+
+    # ── Error bars ──────────────────────────────────────────────────
+    # A series may take its X / Y errors from sheet columns
+    # (``xerr_col`` / ``yerr_col``, read on the series' own rows); the
+    # values are kept in ``xerr`` / ``yerr`` so a chart without its sheet
+    # (the Layout tab) draws them too.
+    _NO_ERRORS = {"Pie", "Doughnut", "3D Pie", "Heatmap", "3D Surface",
+                  "Histogram", "Box", "Violin"}
+
+    def _read_series_errors(self, sheet, s, yc):
+        """Fill ``s["xerr"]`` / ``s["yerr"]`` from the error columns."""
+        if s.get("xerr_col") is None and s.get("yerr_col") is None:
+            s.pop("xerr", None)
+            s.pop("yerr", None)
+            return
+        if sheet is None or yc is None:
+            return
+        x, _y, _labels = self._read_series_xy(sheet, s, yc)
+        rows = s.get("_rows")
+        if rows is None or len(rows) != len(x):
+            return
+        for key in ("xerr", "yerr"):
+            col = s.get(key + "_col")
+            if col is None:
+                s.pop(key, None)
+                continue
+            full = sheet.numeric_column(col)
+            vals = np.full(len(rows), np.nan)
+            ok = rows < len(full)
+            vals[ok] = full[rows[ok]]
+            s[key] = vals
+
+    def _sync_errorbars(self):
+        """Re-read every series' error columns and redraw its bars."""
+        sheet = self._source_sheet
+        for i, s in enumerate(self._series):
+            if s.get("is_trendline"):
+                continue
+            yc = self._y_cols[i] if i < len(self._y_cols) else None
+            try:
+                self._read_series_errors(sheet, s, yc)
+            except Exception:
+                pass
+            self.draw_errorbars(self._ax, s)
+
+    @staticmethod
+    def draw_errorbars(ax, s):
+        """(Re)draw series *s*'s error bars from ``s["xerr"]`` /
+        ``s["yerr"]``, in the series' colour, just under it."""
+        old = s.pop("err_artist", None)
+        if old is not None:
+            try:
+                old.remove()
+            except Exception:
+                for a in old.get_children():
+                    try:
+                        a.remove()
+                    except Exception:
+                        pass
+        if s.get("plot_type") in EmbeddedChart._NO_ERRORS:
+            return
+        try:
+            x = np.asarray(s.get("x", []), dtype=float)
+            y = np.asarray(s.get("y", []), dtype=float)
+        except (TypeError, ValueError):
+            return
+        if x.ndim != 1 or y.ndim != 1 or len(x) != len(y) or not len(x):
+            return
+
+        def fix(e):
+            if e is None:
+                return None
+            try:
+                e = np.asarray(e, dtype=float)
+            except (TypeError, ValueError):
+                return None
+            if e.ndim != 1 or len(e) != len(x):
+                return None
+            return np.nan_to_num(np.abs(e))
+
+        xe, ye = fix(s.get("xerr")), fix(s.get("yerr"))
+        if xe is None and ye is None:
+            return
+        artist = s.get("artist")
+        color = EmbeddedChart._artist_color_hex(artist) or "#333333"
+        try:
+            z = artist.get_zorder() - 0.1
+        except Exception:
+            z = 1.9
+        try:
+            c = ax.errorbar(x, y, xerr=xe, yerr=ye, fmt="none",
+                            ecolor=color, elinewidth=1.0, capsize=3,
+                            zorder=z, label="_nolegend_")
+        except Exception:
+            return
+        visible = True
+        if artist is not None and hasattr(artist, "get_visible"):
+            visible = artist.get_visible()
+        if not visible:
+            for a in c.get_children():
+                a.set_visible(False)
+        s["err_artist"] = c
 
     def _apply_categorical_x(self, labels):
         """Set X-axis tick positions and labels for a categorical axis."""
@@ -1962,6 +2079,9 @@ class EmbeddedChart(QWidget):
             xc = s.get("x_col", self._x_col)
             if xc is not None:
                 x_cols.add(xc)
+            for k in ("xerr_col", "yerr_col"):
+                if s.get(k) is not None:
+                    x_cols.add(s[k])
         relevant = (col in x_cols) or (col in self._y_cols)
         if not relevant:
             return
@@ -1991,6 +2111,7 @@ class EmbeddedChart(QWidget):
             self._apply_categorical_x(cat_labels)
         if self._header_row:
             self._apply_header_labels()
+        self._sync_errorbars()
         self._canvas.draw()
 
     def shift_column_refs(self, at, delta):
@@ -2017,10 +2138,11 @@ class EmbeddedChart(QWidget):
             changed = changed or ch
         self._y_cols = new_y
         for s in self._series:
-            if s.get("x_col") is not None:
-                nc, ch = shift(s["x_col"])
-                s["x_col"] = nc
-                changed = changed or ch
+            for k in ("x_col", "xerr_col", "yerr_col"):
+                if s.get(k) is not None:
+                    nc, ch = shift(s[k])
+                    s[k] = nc
+                    changed = changed or ch
         return changed
 
     def _apply_header_labels(self, refresh_legend=True):
@@ -2101,6 +2223,7 @@ class EmbeddedChart(QWidget):
         elif cat_labels is not None:
             self._apply_categorical_x(cat_labels)
         ax.grid(grid_on)
+        self._sync_errorbars()
         self._canvas.draw()
 
     def _replot_from_source(self):
@@ -2140,6 +2263,7 @@ class EmbeddedChart(QWidget):
             self._apply_categorical_x(cat_labels)
         if self._header_row:
             self._apply_header_labels()
+        self._sync_errorbars()
         self._canvas.draw()
 
     # ── Show Data highlight ────────────────────────────────────────────
@@ -3909,6 +4033,8 @@ class PlotDetailsDialog(_HideSafeModalDialog):
                             child.remove()
                         except Exception:
                             pass
+        s["xerr"] = s["yerr"] = None
+        chart.draw_errorbars(chart._ax, s)
         # Remove fill artists for this series.
         chart._remove_fill(row)
         # Update fill indices for remaining series.

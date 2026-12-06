@@ -294,6 +294,37 @@ TIPS: dict[str, tuple[str, str, str]] = {
     "Select Data": ("Select Data",
         "Opens the series list: add or remove series, change the "
         "columns a series reads, rename it, restyle it.", ""),
+    "Chart Data Series": ("Series",
+        "The series the Chart Data buttons change, or All Series.",
+        "With All Series and several columns selected, the columns go "
+        "to the series in order; one column goes to every series."),
+    "Chart Data Header": ("First row is a header",
+        "Name each series after the first row of its column "
+        "(updates the legend, and tracks edits to that row).", ""),
+    "Chart Data Add Series": ("Add Series",
+        "Adds one series per column selected in the sheet, with the same "
+        "X as the chosen series.", ""),
+    "Chart Data Remove": ("Remove Series",
+        "Removes the chosen series from the chart.",
+        "A chart keeps at least one series."),
+    "Chart Data X Range": ("X Range",
+        "Plots the chosen series against the column selected in the "
+        "sheet.", "X is read on the series' own rows."),
+    "Chart Data Y Range": ("Y Range",
+        "Makes the selected cells the chosen series' values.",
+        "Select the cells, or click the column header for all its "
+        "rows."),
+    "Chart Data X Error": ("X Error",
+        "Draws horizontal error bars whose half-width is read from the "
+        "column selected in the sheet, row by row with the series.", ""),
+    "Chart Data Y Error": ("Y Error",
+        "Draws vertical error bars whose half-height is read from the "
+        "column selected in the sheet, row by row with the series.", ""),
+    "Chart Data No Errors": ("No Error Bars",
+        "Removes the chosen series' X and Y error bars.", ""),
+    "Chart Data Label": ("Label",
+        "Names the chosen series after the selected cell (one cell per "
+        "series with All Series).", ""),
     "Refresh Data": ("Refresh Data",
         "Re-reads the chart's columns from the sheet and redraws it.",
         "Charts already follow edits to their cells; use this after "

@@ -368,6 +368,10 @@ def render_chart(fig, ax, d):
         ax.grid(d.get("grid", False))
 
     _apply_series_visuals(shim, series)
+    for sd, sh in zip(series, shim._series):
+        if sd.get("xerr") is not None or sd.get("yerr") is not None:
+            sh["xerr"], sh["yerr"] = sd.get("xerr"), sd.get("yerr")
+            EmbeddedChart.draw_errorbars(ax, sh)
     _apply_legend(ax, d, shim)
 
     tl_list = d.get("trendlines", [])
