@@ -108,7 +108,11 @@ if _missing:
 
 # h5py's compiled extensions and hdf5.dll must survive into the bundle;
 # assert it here rather than discovering it from a user bug report.
-if not any("h5py" in _dst for _src, _dst in binaries):
+# On Linux and macOS the HDF5 library sits in h5py.libs / .dylibs beside
+# the package, which collect_all does not list; the release workflow
+# checks the finished bundle there instead.
+if sys.platform == "win32" and not any(
+        "h5py" in _dst for _src, _dst in binaries):
     raise SystemExit(
         "KherveSheet.spec: h5py collected no binaries — the HDF5 extension "
         "modules are missing and .ksheet files would fail to open.")

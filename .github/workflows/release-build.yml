@@ -52,11 +52,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfuse2 libxkbcommon-x11-0 libxcb-cursor0 \
-            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
-            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libegl1 libgl1 \
-            libopengl0 libnss3 libxcomposite1 libxdamage1 libxrandr2 \
-            libxtst6 libasound2 file
+          # Ubuntu 24.04 renamed some libraries with a t64 suffix.
+          pkgs=""
+          for p in libfuse2 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+                   libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+                   libxcb-shape0 libxcb-xinerama0 libegl1 libgl1 libopengl0 libnss3 \
+                   libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2 file; do
+            if apt-cache show "${p}t64" >/dev/null 2>&1; then pkgs="$pkgs ${p}t64"; else pkgs="$pkgs $p"; fi
+          done
+          sudo apt-get install -y $pkgs
 
       - name: Install Python dependencies
         run: |
@@ -121,6 +125,8 @@ jobs:
         run: |
           set -euo pipefail
           test -x dist/KherveSheet/KherveSheet
+          find dist/KherveSheet -name 'libhdf5*' | grep -q . \
+            || { echo "h5py's HDF5 library missing from the bundle" >&2; exit 1; }
           mkdir -p installer
           ARCH=$(uname -m)
           tar -C dist -czf "installer/KherveSheet-$VERSION-linux-$ARCH.tar.gz" KherveSheet
