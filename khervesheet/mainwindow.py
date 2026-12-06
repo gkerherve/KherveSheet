@@ -241,6 +241,10 @@ class MainWindow(QMainWindow):
         self._view_pagelayout_act = view_menu.addAction(
             "Page Layout", lambda: self._set_view_mode("page_layout"))
         self._view_pagelayout_act.setCheckable(True)
+        self._view_pagebreak_act = view_menu.addAction(
+            "Page Break Preview",
+            lambda: self._set_view_mode("page_break"))
+        self._view_pagebreak_act.setCheckable(True)
         view_menu.addSeparator()
 
         # Gridlines / Headings toggles.
@@ -948,35 +952,11 @@ class MainWindow(QMainWindow):
         self._sum_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         sb.addPermanentWidget(self._sum_label)
 
-        # Zoom slider (far right)
-        zoom_w = QWidget()
-        zh = QHBoxLayout(zoom_w)
-        zh.setContentsMargins(4, 0, 4, 0)
-        zh.setSpacing(4)
-        zm = QLabel("\u2212")
-        zm.setCursor(Qt.PointingHandCursor)
-        zm.mousePressEvent = lambda _: self._zoom_out()
-        self._zoom_slider = QSlider(Qt.Horizontal)
-        # Excel's grey track and handle (not the system accent colour).
-        self._zoom_slider.setStyleSheet(
-            "QSlider::groove:horizontal{height:2px;background:#8a8886;}"
-            "QSlider::sub-page:horizontal{background:#8a8886;}"
-            "QSlider::handle:horizontal{width:4px;margin:-6px 0;"
-            "background:#605e5c;border-radius:1px;}")
-        self._zoom_slider.setRange(1, 200)
-        self._zoom_slider.setValue(100)
-        self._zoom_slider.setMaximumWidth(120)
-        self._zoom_slider.valueChanged.connect(self._apply_zoom)
-        self._zoom_label = QLabel("100%")
-        self._zoom_label.setMinimumWidth(36)
-        zp = QLabel("+")
-        zp.setCursor(Qt.PointingHandCursor)
-        zp.mousePressEvent = lambda _: self._zoom_in()
-        zh.addWidget(zm)
-        zh.addWidget(self._zoom_slider)
-        zh.addWidget(self._zoom_label)
-        zh.addWidget(zp)
-        sb.addPermanentWidget(zoom_w)
+        # View buttons, zoom slider and zoom % (far right), as in Excel.
+        from . import page_views
+        page_views.build_status_right(self, sb)
+        self._workbook.tabs.currentChanged.connect(
+            lambda _i: page_views.sync(self))
 
     # ── Active sheet helper ──────────────────────────────────────────
     def _active_sheet(self) -> SheetWidget:
@@ -3430,11 +3410,11 @@ class MainWindow(QMainWindow):
 
     # ── Zoom ─────────────────────────────────────────────────────────
     def _zoom_in(self):
-        v = min(200, self._zoom_slider.value() + 10)
+        v = min(400, self._zoom_slider.value() + 10)
         self._zoom_slider.setValue(v)
 
     def _zoom_out(self):
-        v = max(1, self._zoom_slider.value() - 10)
+        v = max(10, self._zoom_slider.value() - 10)
         self._zoom_slider.setValue(v)
 
     def _zoom_reset(self):
@@ -4597,20 +4577,9 @@ class MainWindow(QMainWindow):
 
     # ── View modes ───────────────────────────────────────────────────
     def _set_view_mode(self, mode: str):
-        """Switch between Normal and Page Layout view."""
-        is_normal = mode == "normal"
-        self._view_normal_act.setChecked(is_normal)
-        self._view_pagelayout_act.setChecked(not is_normal)
-        s = self._active_sheet()
-        if not s:
-            return
-        if is_normal:
-            s.table.setAlternatingRowColors(False)
-            self._status_msg("Normal view", 2000)
-        else:
-            # Page Layout: show alternating row colors as a visual cue.
-            s.table.setAlternatingRowColors(True)
-            self._status_msg("Page Layout view", 2000)
+        """Normal, Page Layout or Page Break Preview (see page_views)."""
+        from . import page_views
+        page_views.set_view(self, mode)
 
     def _toggle_gridlines(self):
         """Show or hide grid lines on the active sheet."""

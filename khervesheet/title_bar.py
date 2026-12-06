@@ -1,6 +1,6 @@
 """Excel's green title bar: AutoSave switch, Home, Save, Undo ▾ and
-Redo on the left, the document name in the middle, and Search, Share and
-Comments on the right.
+Redo on the left, the document name in the middle, and Comments, Share
+and Search on the right.
 
 On macOS the native title bar is made transparent (through the
 Objective-C runtime, no extra package) so the strip takes its place
@@ -85,12 +85,17 @@ class ExcelTitleBar(QWidget):
             QToolButton:hover {{ background: rgba(255,255,255,0.18); }}
             QToolButton:disabled {{ color: rgba(255,255,255,0.5); }}
             QToolButton::menu-indicator {{ image: none; }}
-            QToolButton#TitleShare {{ background: rgba(255,255,255,0.85);
-                color: {GREEN}; padding: 3px 12px; border-radius: 13px; }}
-            QToolButton#TitleShare:hover {{ background: #ffffff; }}
-            QToolButton#TitleComments {{ border: 1px solid
-                rgba(255,255,255,0.8); padding: 3px 10px;
-                border-radius: 13px; }}
+            QToolButton#TitleShare {{ background: #d4e6da;
+                color: #1f1f1f; font-size: 14px;
+                border: 1px solid rgba(255,255,255,0.9);
+                padding: 2px 6px 2px 10px; border-radius: 15px; }}
+            QToolButton#TitleShare:hover {{ background: #e6f1ea; }}
+            QToolButton#TitleShare::menu-indicator {{ image: none; }}
+            QToolButton#TitleSearchButton {{ border-radius: 16px;
+                border: 1px solid rgba(255,255,255,0.35);
+                background: rgba(0,0,0,0.06); }}
+            QToolButton#TitleSearchButton:hover {{
+                background: rgba(255,255,255,0.18); }}
         """)
         h = QHBoxLayout(self)
         h.setContentsMargins(_MAC_LIGHTS if sys.platform == "darwin" else 8,
@@ -145,17 +150,26 @@ class ExcelTitleBar(QWidget):
         self.title.setAlignment(Qt.AlignCenter)
         self.title.setAttribute(Qt.WA_TransparentForMouseEvents)
 
-        from .title_search import SearchBox
-        self.search = SearchBox(win, self)
-        h.addWidget(self.search)
-        h.addSpacing(8)
+        # Excel's order on the right: Comments, Share, then a round
+        # search button that opens the search field.
+        from .comments_pane import toggle as toggle_comments
+        self.comments = QToolButton()
+        self.comments.setObjectName("TitleComments")
+        self.comments.setIcon(_white("mdi.message-outline"))
+        self.comments.setIconSize(QSize(22, 22))
+        self.comments.setFocusPolicy(Qt.NoFocus)
+        self.comments.setFixedSize(34, 30)
+        self.comments.clicked.connect(lambda: toggle_comments(win))
+        h.addWidget(self.comments)
+        h.addSpacing(6)
         self.share = QToolButton()
         self.share.setObjectName("TitleShare")
-        self.share.setText("Share")
-        self.share.setIcon(_icon("mdi.share-variant-outline", GREEN))
+        self.share.setText("Share  \u2304")
+        self.share.setIcon(_icon("mdi.export-variant", "#1f1f1f"))
+        self.share.setIconSize(QSize(20, 20))
         self.share.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.share.setFocusPolicy(Qt.NoFocus)
-        self.share.setFixedHeight(26)
+        self.share.setFixedHeight(30)
         live = _find_menu(win, "File", "Live Sharing")
         if live is not None:
             self.share.setMenu(live)
@@ -163,16 +177,18 @@ class ExcelTitleBar(QWidget):
         else:
             self.share.setEnabled(False)
         h.addWidget(self.share)
-        from .comments_pane import toggle as toggle_comments
-        self.comments = QToolButton()
-        self.comments.setObjectName("TitleComments")
-        self.comments.setText("Comments")
-        self.comments.setIcon(_white("mdi.comment-text-outline"))
-        self.comments.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self.comments.setFocusPolicy(Qt.NoFocus)
-        self.comments.setFixedHeight(26)
-        self.comments.clicked.connect(lambda: toggle_comments(win))
-        h.addWidget(self.comments)
+        h.addSpacing(8)
+        from .title_search import SearchBox
+        self.search = SearchBox(win, self)
+        h.addWidget(self.search)
+        self.search_btn = QToolButton()
+        self.search_btn.setObjectName("TitleSearchButton")
+        self.search_btn.setIcon(_white("mdi.magnify"))
+        self.search_btn.setIconSize(QSize(20, 20))
+        self.search_btn.setFocusPolicy(Qt.NoFocus)
+        self.search_btn.setFixedSize(32, 32)
+        h.addWidget(self.search_btn)
+        self.search.set_collapsible(self.search_btn)
         self._help_tips()
 
         # AutoSave: save a moment after the last change.
@@ -194,6 +210,7 @@ class ExcelTitleBar(QWidget):
                 (self.undo_more, "Undo history", ""),
                 (self.redo, "Redo", "Ctrl+Y"),
                 (self.search.edit, "Search", "Alt+Q"),
+                (self.search_btn, "Search", "Alt+Q"),
                 (self.share, "Share", ""),
                 (self.comments, "Comments", "")):
             tip = tip_for(key, sc)

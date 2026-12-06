@@ -1,6 +1,6 @@
 """WorkbookWidget — QTabWidget managing multiple SheetWidgets.
 
-Bottom tab bar with navigation cluster, double-click rename,
+Excel-style bottom sheet tabs (see sheet_tabs.py), double-click rename,
 right-click context menu.
 
 Copyright (C) 2026 Gwilherm Kerherve
@@ -23,22 +23,9 @@ from .sheet import SheetWidget
 
 
 _SHEET_TABS_QSS = """
-QTabWidget#SheetTabs > QTabBar { background: palette(window); }
-QTabWidget#SheetTabs > QTabBar::tab {
-    background: transparent; color: palette(text);
-    padding: 2px 12px; margin: 0; min-width: 0;
-    border: none; border-radius: 0;
-    border-right: 1px solid palette(mid);
-    font-weight: normal;
-}
-QTabWidget#SheetTabs > QTabBar::tab:hover:!selected {
-    background: palette(midlight);
-}
-QTabWidget#SheetTabs > QTabBar::tab:selected {
-    background: palette(base); color: {accent}; font-weight: bold;
-    border-bottom: 2px solid {accent};
-}
-QTabWidget#SheetTabs QToolButton { padding: 0; }
+QTabWidget#SheetTabs { background: #f3f3f3; }
+QTabWidget#SheetTabs > QWidget#SheetTabsCorner {
+    background: #f3f3f3; border-right: 1px solid #d1d1d1; }
 """
 
 
@@ -47,6 +34,8 @@ class _RenameableTabBar(QTabWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        from .sheet_tabs import SheetTabBar
+        self.setTabBar(SheetTabBar(self))
         self.tabBarDoubleClicked.connect(self._on_double_click)
 
     def _on_double_click(self, idx):
@@ -92,48 +81,30 @@ class WorkbookWidget(QWidget):
         self.tabs.tabBar().customContextMenuRequested.connect(
             self._tab_menu)
 
-        # Bottom-left corner cluster:  ◀  ▶  +  ∨
+        # Excel's strip: grey arrows on the left (right-click them for
+        # the list of sheets), the tabs, then "+" after the last tab.
+        from .sheet_tabs import PlusFollower, nav_button
         corner = QWidget()
+        corner.setObjectName("SheetTabsCorner")
+        corner.setAttribute(Qt.WA_StyledBackground, True)
         ch = QHBoxLayout(corner)
-        ch.setContentsMargins(0, 0, 0, 0)
-        ch.setSpacing(0)
-
-        _BTN = 22
-
-        def _mk(text, tip, fn):
-            b = QToolButton()
-            b.setText(text)
-            b.setToolTip(tip)
-            b.setAutoRaise(True)
-            b.setFixedSize(_BTN, _BTN)
-            f = b.font()
-            f.setPointSize(9)
-            b.setFont(f)
-            b.clicked.connect(fn)
-            return b
-
-        self._btn_prev = _mk("◀", "Previous sheet",
-                              self._goto_prev_sheet)
-        self._btn_next = _mk("▶", "Next sheet",
-                              self._goto_next_sheet)
-        self._btn_add = _mk("+", "Add sheet",
-                             lambda: self.add_sheet())
-        self._btn_list = QToolButton()
-        self._btn_list.setText("∨")
-        self._btn_list.setToolTip("Show all sheets")
-        self._btn_list.setAutoRaise(True)
-        self._btn_list.setFixedSize(_BTN, _BTN)
-        f = self._btn_list.font()
-        f.setPointSize(9)
-        self._btn_list.setFont(f)
-        self._btn_list.setPopupMode(QToolButton.InstantPopup)
-        self._btn_list.clicked.connect(self._show_sheet_list)
-
-        for b in (self._btn_prev, self._btn_next,
-                  self._btn_add, self._btn_list):
+        ch.setContentsMargins(6, 2, 6, 2)
+        ch.setSpacing(2)
+        self._btn_prev = nav_button("left", "Previous sheet\n"
+                                    "Right-click to see all sheets")
+        self._btn_next = nav_button("right", "Next sheet\n"
+                                    "Right-click to see all sheets")
+        self._btn_prev.clicked.connect(self._goto_prev_sheet)
+        self._btn_next.clicked.connect(self._goto_next_sheet)
+        for b in (self._btn_prev, self._btn_next):
+            b.setContextMenuPolicy(Qt.CustomContextMenu)
+            b.customContextMenuRequested.connect(
+                lambda _p: self._show_sheet_list())
             ch.addWidget(b)
-
         self.tabs.setCornerWidget(corner, Qt.BottomLeftCorner)
+        self._btn_add = nav_button("plus", "New sheet (Shift+F11)")
+        self._btn_add.clicked.connect(lambda: self.add_sheet())
+        self._plus = PlusFollower(self.tabs, self._btn_add)
         v.addWidget(self.tabs)
 
         self._combined_tab = None
@@ -150,12 +121,8 @@ class WorkbookWidget(QWidget):
         self.tabs.currentChanged.connect(self._on_current_changed)
 
     def apply_accent(self):
-        """Colour the active sheet tab with the theme's accent."""
-        from PyQt5.QtGui import QPalette
-        from PyQt5.QtWidgets import QApplication
-        accent = QApplication.palette().color(QPalette.Highlight).name()
-        qss = _SHEET_TABS_QSS.replace("{accent}", accent)
-        self.tabs.setStyleSheet(qss)
+        """Excel's grey tab strip (the tab bar paints itself)."""
+        self.tabs.setStyleSheet(_SHEET_TABS_QSS)
 
     # ── Publication layout tab (always pinned rightmost) ─────────────
     def ensure_layout_tabs(self):
@@ -211,8 +178,8 @@ class WorkbookWidget(QWidget):
             act.setChecked(i == cur)
             act.triggered.connect(
                 lambda _=False, idx=i: self.tabs.setCurrentIndex(idx))
-        menu.exec_(self._btn_list.mapToGlobal(
-            self._btn_list.rect().bottomLeft()))
+        from PyQt5.QtGui import QCursor
+        menu.exec_(QCursor.pos())
 
     # ── Sheet management ─────────────────────────────────────────────
     def add_sheet(self, name: Optional[str] = None) -> SheetWidget:

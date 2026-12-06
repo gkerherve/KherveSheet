@@ -261,9 +261,25 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "Moves the selected chart, picture or shape behind the one under "
         "it.", ""),
     "Normal": ("Normal View",
-        "The usual working view of the grid.", ""),
+        "The usual working view: the plain grid, with no page outlines. "
+        "Each sheet keeps its own view, so switching sheets can switch "
+        "views too.",
+        "Also in the status bar, the first of the three buttons left of "
+        "the zoom slider."),
     "Page Layout": ("Page Layout View",
-        "Shows the sheet as it will look on printed pages.", ""),
+        "Shows where the printed pages begin and end: grey gutters cut "
+        "the grid into sheets of paper sized from Page Layout ▸ Margins, "
+        "Orientation and Size (or Page Setup), and the status bar counts "
+        "the pages. You can keep typing and formatting as usual.",
+        "Change the paper or margins and the pages are redrawn at once."),
+    "Page Break Preview": ("Page Break Preview",
+        "Shows exactly what will print: the print area (or every used "
+        "cell when none is set) stays white, everything else turns grey, "
+        "blue dashed lines mark where one page breaks to the next, and "
+        "each page is labelled Page 1, Page 2… in the order they print "
+        "(down, then over).",
+        "Set a print area with Page Layout ▸ Print Area to change what "
+        "prints; widen or narrow columns to move the breaks."),
     "Zoom In": ("Zoom In",
         "Makes the cells bigger on screen.", "Shortcut Ctrl+=."),
     "Zoom Out": ("Zoom Out",

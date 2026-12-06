@@ -30,6 +30,12 @@ _RECENT = ["SUM", "AVERAGE", "IF", "COUNT", "MAX", "MIN", "VLOOKUP",
            "XLOOKUP", "SUMIF", "ROUND"]
 
 
+def _set(w, **kw) -> None:
+    _state(w).update(**kw)
+    from . import page_views
+    page_views.refresh(w)
+
+
 def _state(w) -> dict:
     if not hasattr(w, "_page_setup_state") or w._page_setup_state is None:
         w._page_setup_state = {}
@@ -40,17 +46,17 @@ def page_layout(rb, b, w, ic, accent, ico, grid, heads) -> None:
     pl = rb.add_tab("Page Layout")
     margins = QMenu(w)
     for name, m in _MARGINS:
-        margins.addAction(name, lambda m=m: _state(w).update(margins=dict(m)))
+        margins.addAction(name, lambda m=m: _set(w, margins=dict(m)))
     margins.addSeparator()
     margins.addAction("Custom Margins…", w._open_print_dialog)
     orient = QMenu(w)
     for name in ("Portrait", "Landscape"):
         orient.addAction(name, lambda n=name.lower():
-                         _state(w).update(orientation=n))
+                         _set(w, orientation=n))
     size = QMenu(w)
     from .printing import PAPER_SIZES
     for key in PAPER_SIZES:
-        size.addAction(key, lambda k=key: _state(w).update(paper_key=k))
+        size.addAction(key, lambda k=key: _set(w, paper_key=k, paper_mm=None))
     size.addSeparator()
     size.addAction("More Paper Sizes…", w._open_print_dialog)
     from .printing import clear_print_area, set_print_area
@@ -148,9 +154,13 @@ def data_sort_filter(da, b, w, ic) -> None:
 
 def view(rb, b, w, ic, grid, heads) -> None:
     vw = rb.add_tab("View")
-    normal = b.find("View", "Normal", icon=ic("mdi.grid-large"))
-    page = b.find("View", "Page Layout", icon=ic("mdi.file-document"))
-    vw.add_group("Workbook Views", large=[a for a in (normal, page) if a])
+    from . import page_views as pv
+    views = [b.find("View", "Normal", icon=pv.normal_icon(32)),
+             b.find("View", "Page Break Preview", icon=pv.page_break_icon(32),
+                    text="Page Break\nPreview"),
+             b.find("View", "Page Layout", icon=pv.page_layout_icon(32),
+                    text="Page\nLayout")]
+    vw.add_group("Workbook Views", large=[a for a in views if a])
     vw.add_group("Show", rows=[[_check(grid, "Gridlines")],
                                [_check(heads, "Headings")]])
     vw.add_group("Zoom", large=[
@@ -231,12 +241,13 @@ def _zoom_dialog(w) -> None:
     cur = w._zoom_slider.value()
     pct, ok = QInputDialog.getItem(
         w, "Zoom", "Magnification:",
-        ["200%", "100%", "75%", "50%", "25%", f"Custom: {cur}%"], 1, True)
+        ["400%", "200%", "100%", "75%", "50%", "25%", f"Custom: {cur}%"],
+        2, True)
     if not ok:
         return
     digits = "".join(ch for ch in pct if ch.isdigit())
     if digits:
-        w._zoom_slider.setValue(max(10, min(200, int(digits))))
+        w._zoom_slider.setValue(max(10, min(400, int(digits))))
 
 
 def zoom_to_selection(w) -> None:
@@ -256,6 +267,6 @@ def zoom_to_selection(w) -> None:
     vp = t.viewport()
     pct = int(min(vp.width() / max(width, 1), vp.height() / max(height, 1))
               * 100)
-    w._zoom_slider.setValue(max(10, min(200, pct)))
+    w._zoom_slider.setValue(max(10, min(400, pct)))
     t.scrollTo(t.model().index(g.topRow(), g.leftColumn()),
                t.PositionAtTop)

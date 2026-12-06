@@ -19,7 +19,7 @@ import html as _html
 import re
 from dataclasses import dataclass, field
 
-from PyQt5.QtCore import QEvent, QPoint, QSize, Qt, QUrl
+from PyQt5.QtCore import QEvent, QPoint, QSize, Qt, QTimer, QUrl
 from PyQt5.QtGui import QColor, QFont
 from PyQt5.QtWidgets import (
     QAction, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -315,7 +315,28 @@ class SearchBox(QWidget):
             "mdi.magnify", color="#444444" if on else "#ffffff"
         ).pixmap(16, 16))
 
+    def set_collapsible(self, button) -> None:
+        """Show only *button* (a round magnifier) until it is clicked or
+        Alt+Q is pressed, as Excel does; fold back when focus leaves."""
+        self._button = button
+        button.clicked.connect(self.focus_search)
+        self.hide()
+
+    def _collapse(self) -> None:
+        button = getattr(self, "_button", None)
+        try:
+            if button is None or self.edit.hasFocus():
+                return
+            self.hide()
+            button.show()
+        except RuntimeError:              # closing down
+            pass
+
     def focus_search(self) -> None:
+        button = getattr(self, "_button", None)
+        if button is not None and not self.isVisible():
+            button.hide()
+            self.show()
         self.edit.setFocus(Qt.ShortcutFocusReason)
         self.edit.selectAll()
 
@@ -431,6 +452,7 @@ class SearchBox(QWidget):
             try:
                 self._set_focused(False)
                 self.popup.hide()
+                QTimer.singleShot(200, self._collapse)
             except RuntimeError:          # closing down
                 pass
         elif t == QEvent.KeyPress:
