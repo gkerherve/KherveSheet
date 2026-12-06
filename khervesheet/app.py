@@ -475,7 +475,39 @@ def main():
     # for an installed Windows build.
     w.start_update_check()
 
-    sys.exit(app.exec_())
+    code = app.exec_()
+    _leave(code)
+
+
+def _leave(code: int) -> None:
+    """Exit without PyQt's own clean-up at interpreter shutdown.
+
+    That clean-up (an atexit hook in QtCore) walks every sip wrapper
+    left and, on macOS, regularly lands on one already freed: a
+    segfault after the window has closed, which the system then
+    reports as "Python quit unexpectedly" on the next launch. All the
+    work is done by now (closeEvent saved or discarded, the MCP bridge
+    and AI backend stopped, an update helper already detached), so
+    write out what is buffered and leave at once."""
+    try:
+        from PyQt5.QtCore import QSettings
+        # Instances of one file share a cache: syncing one writes all.
+        for org in ("KherveSheet", "Kherve"):
+            QSettings(org, "KherveSheet").sync()
+    except Exception:
+        pass
+    try:
+        import logging
+        logging.shutdown()
+    except Exception:
+        pass
+    for stream in (sys.stdout, sys.stderr, _CRASH_LOG_FILE):
+        try:
+            if stream is not None:
+                stream.flush()
+        except Exception:
+            pass
+    os._exit(code)
 
 
 def _file_arg_to_open(args):
