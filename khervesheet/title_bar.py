@@ -330,13 +330,36 @@ class ExcelTitleBar(QWidget):
             self.win._save_file()
 
     # ── window dragging (the strip replaces the title bar) ─────────
+    # Dragging the window by any empty part of the bar. Qt 5.15 has no
+    # system move on macOS (startSystemMove returns False there), so the
+    # Mac asks the window to follow the mouse itself, which keeps the
+    # system's snapping and Spaces; anywhere else falls back to moving
+    # the window with the mouse.
     def mousePressEvent(self, ev):
+        self._drag = None
         if ev.button() == Qt.LeftButton:
-            wh = self.win.windowHandle()
-            if wh is not None and hasattr(wh, "startSystemMove"):
-                wh.startSystemMove()
+            if sys.platform == "darwin" and _mac_drag(self.win):
                 return
+            wh = self.win.windowHandle()
+            if (wh is not None and hasattr(wh, "startSystemMove")
+                    and wh.startSystemMove()):
+                return
+            self._drag = ev.globalPos() - self.win.pos()
+            return
         super().mousePressEvent(ev)
+
+    def mouseMoveEvent(self, ev):
+        drag = getattr(self, "_drag", None)
+        if drag is not None and ev.buttons() & Qt.LeftButton:
+            if self.win.isMaximized():
+                return
+            self.win.move(ev.globalPos() - drag)
+            return
+        super().mouseMoveEvent(ev)
+
+    def mouseReleaseEvent(self, ev):
+        self._drag = None
+        super().mouseReleaseEvent(ev)
 
     def mouseDoubleClickEvent(self, ev):
         if self.win.isMaximized():
@@ -462,6 +485,31 @@ def _merge_if_alive(win) -> None:
     if sip.isdeleted(win) or not win.isVisible():
         return
     _mac_unified_title(win)
+
+
+def _mac_drag(win) -> bool:
+    """Start the native window drag for the mouse-down being handled
+    ([NSWindow performWindowDragWithEvent:]). False if it could not."""
+    from PyQt5.QtGui import QGuiApplication
+    if QGuiApplication.platformName() != "cocoa":
+        return False
+    try:
+        objc, fn, sel = _objc()
+        view = ctypes.c_void_p(int(win.winId()))
+        window = fn(ctypes.c_void_p)(view, sel("window"))
+        app = fn(ctypes.c_void_p)(objc.objc_getClass(b"NSApplication"),
+                                  sel("sharedApplication"))
+        event = fn(ctypes.c_void_p)(app, sel("currentEvent"))
+        if not window or not event:
+            return False
+        # Only a left mouse-down may start a drag (NSEventTypeLeftMouseDown).
+        if fn(ctypes.c_ulong)(event, sel("type")) != 1:
+            return False
+        fn(None, ctypes.c_void_p)(window, sel("performWindowDragWithEvent:"),
+                                  event)
+        return True
+    except Exception:
+        return False
 
 
 def _mac_unified_title(win) -> None:
