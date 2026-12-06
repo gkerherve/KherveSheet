@@ -249,6 +249,19 @@ class CellFormatDelegate(QStyledItemDelegate):
         # word next to the box is noise.  Hide the text, keep the value.
         if index.data(Qt.CheckStateRole) is not None:
             option.text = ""
+        # A Python cell's value sits right of its PY tag; an object or
+        # an error is drawn as a chip instead of plain text.
+        key = (index.row(), index.column())
+        if self._is_py(key):
+            from .py_look import chip_kind, tag_width
+            option.rect = option.rect.adjusted(
+                tag_width(self._py_loops.get(key)), 0, 0, 0)
+            if chip_kind(option.text):
+                option.text = ""
+
+    def _is_py(self, key) -> bool:
+        fm = self._cell_formulas.get(key)
+        return isinstance(fm, str) and fm.lstrip()[:3].upper() == "=PY"
 
     def paint(self, painter: QPainter,
               option: QStyleOptionViewItem,
@@ -263,10 +276,9 @@ class CellFormatDelegate(QStyledItemDelegate):
     def _paint_impl(self, painter, option, index):
         key = (index.row(), index.column())
 
-        # Python (=PY) cells get a faint blue tint + a Python "PY" badge.
-        fm = self._cell_formulas.get(key)
-        is_py = isinstance(fm, str) and fm.lstrip().upper().startswith("=PY")
-        py_tint = QColor(55, 118, 171, 12) if is_py else None
+        # Python (=PY) cells get a faint blue tint + a "PY" tag.
+        is_py = self._is_py(key)
+        py_tint = QColor(55, 118, 171, 14) if is_py else None
 
         # Formula reference tints and outlines: the selection overlay.
 
@@ -340,6 +352,13 @@ class CellFormatDelegate(QStyledItemDelegate):
             opt2.backgroundBrush = QBrush(Qt.NoBrush)
             super().paint(painter, opt2, index)
         else:
+            if is_py:
+                # The base paint covers only the part right of the tag;
+                # the cell's own fill goes under the tag too.
+                bg = index.data(Qt.BackgroundRole)
+                if bg is not None and QColor(bg).isValid():
+                    painter.fillRect(option.rect, QColor(bg))
+                    painter.fillRect(option.rect, py_tint)
             super().paint(painter, option, index)
 
         paint_over(self, painter, option, index)
@@ -347,8 +366,8 @@ class CellFormatDelegate(QStyledItemDelegate):
         # ── Text overflow into empty right-hand neighbours ────────
         self._paint_overflow(painter, option, index)
 
-        # ── Live spell-check underlines ───────────────────────────
-        if self._spell_enabled:
+        # ── Live spell-check underlines (not on Python output) ────
+        if self._spell_enabled and not is_py:
             self._paint_spell(painter, option, index)
 
         # Draw cell format borders.
@@ -395,14 +414,33 @@ class CellFormatDelegate(QStyledItemDelegate):
             painter.drawPolygon(triangle)
             painter.restore()
 
-        # Draw the Python "PY" badge down the RIGHT edge of the cell.
+        # The Python "PY" tag at the LEFT of the cell (Excel), and the
+        # chip for an object or error result beside it.
         if is_py:
-            from .python_engine import paint_py_badge
-            r = option.rect
-            bw = 20
-            paint_py_badge(
-                painter, QRect(r.right() - bw, r.top(), bw, r.height()),
-                self._py_loops.get(key))
+            from .py_look import chip_kind, paint_chip, paint_py_tag, \
+                tag_width
+            loop = self._py_loops.get(key)
+            paint_py_tag(painter, QRectF(option.rect), loop)
+            text = index.data(Qt.DisplayRole)
+            kind = chip_kind(text)
+            if kind:
+                from .py_look import chip_width
+                font = index.data(Qt.FontRole) or option.font
+                area = QRectF(option.rect).adjusted(
+                    tag_width(loop), 0, -2, 0)
+                need = chip_width(str(text), kind, font)
+                if need > area.width():
+                    # Like long text: run on over empty cells to the right.
+                    area.setRight(area.right() + self._free_right(
+                        index, need - area.width()))
+                    painter.save()
+                    painter.fillRect(QRectF(option.rect.right() + 1,
+                                            option.rect.top(),
+                                            area.right() - option.rect.right(),
+                                            option.rect.height()),
+                                     QColor("#ffffff"))
+                    painter.restore()
+                paint_chip(painter, area, str(text), kind, font)
 
         # Formula references are outlined as whole ranges by the
         # selection overlay (excel_grid.paint_ref_ranges).
@@ -573,6 +611,22 @@ class CellFormatDelegate(QStyledItemDelegate):
             x = x_next
         painter.drawPath(path)
 
+    def _free_right(self, index, need) -> int:
+        """Up to *need* pixels of empty cells right of *index*."""
+        table = self.parent()
+        if not isinstance(table, QTableWidget):
+            return 0
+        row, col = index.row(), index.column()
+        got = 0
+        for nc in range(col + 1, table.columnCount()):
+            item = table.item(row, nc)
+            if (item and item.text()) or (row, nc) in self._cell_formulas:
+                break
+            got += table.columnWidth(nc)
+            if got >= need:
+                break
+        return int(min(got, need + 2))
+
     def _paint_overflow(self, painter, option, index):
         """If this cell's text is wider than the column, paint the
         overflow portion across empty cells to the right."""
@@ -589,6 +643,10 @@ class CellFormatDelegate(QStyledItemDelegate):
         text = index.data(Qt.DisplayRole)
         if not text:
             return
+        if self._is_py((row, col)):
+            from .py_look import chip_kind
+            if chip_kind(text):
+                return               # the chip is elided in the cell
 
         # Measure text width.
         font = index.data(Qt.FontRole) or option.font

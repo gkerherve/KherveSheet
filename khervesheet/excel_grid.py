@@ -387,3 +387,30 @@ def style_cell_editor(editor) -> None:
         " border: none; padding: 0 2px;"
         " selection-background-color: #b4d5c3;"
         " selection-color: #000000; }")
+
+
+def paint_spill_range(p, sheet) -> None:
+    """Excel's blue border around a Python result spilled over several
+    cells, while the active cell is inside it."""
+    from PyQt5.QtGui import QPen
+    t = sheet.table
+    r, c = t.currentRow(), t.currentColumn()
+    for (ar, ac), cells in (getattr(sheet, "_py_spills", None) or {}).items():
+        if not cells or r < ar or c < ac:
+            continue
+        r2 = max(rr for rr, _ in cells)
+        c2 = max(max(cc for _, cc in cells), ac)
+        r2 = max(r2, ar)
+        if not (r <= r2 and c <= c2):
+            continue
+        m = t.model()
+        rect = t.visualRect(m.index(ar, ac)).united(
+            t.visualRect(m.index(r2, c2)))
+        if rect.isNull():
+            return
+        p.save()
+        p.setPen(QPen(QColor("#4472C4"), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawRect(rect.adjusted(0, 0, -1, -1))
+        p.restore()
+        return

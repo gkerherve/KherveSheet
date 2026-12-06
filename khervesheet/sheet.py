@@ -66,6 +66,7 @@ class _FormulaEdit(QPlainTextEdit):
     loopPeriodRequested = pyqtSignal() # loop-period button clicked
     loopPlayRequested = pyqtSignal()   # play/resume loop
     loopStopRequested = pyqtSignal()   # stop/pause loop
+    pythonModeChanged = pyqtSignal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -172,20 +173,18 @@ class _FormulaEdit(QPlainTextEdit):
             return
         self._python_mode = on
         if on:
-            mono = QFont("Consolas")
-            mono.setStyleHint(QFont.Monospace)
-            mono.setPointSize(10)
-            self.setFont(mono)
+            from .py_look import code_font
+            self.setFont(code_font(11))
             if self._highlighter is None:
                 self._highlighter = PythonHighlighter(self.document())
             # Grow to a few lines so multi-line code is comfortable.
             if self.maximumHeight() <= 22:
                 self.setMaximumHeight(96)
             self.setMinimumHeight(72)
-            # Very faint green background + PY strip, like a =PY grid cell.
-            self.setStyleSheet("QPlainTextEdit{background:#f5f9fc;}")
-            self._py_badge.show()
-            self._py_badge.raise_()
+            # A code look: faint background, Python-blue edge on the left
+            # (the PY tag replaces fx beside it).
+            from .py_look import BAR_STYLE
+            self.setStyleSheet(BAR_STYLE)
             self._pop_btn.show()
             self._pop_btn.raise_()
             self._loop_period_btn.show()
@@ -205,6 +204,7 @@ class _FormulaEdit(QPlainTextEdit):
             self._loop_period_btn.hide()
             self._loop_play_btn.hide()
             self._loop_stop_btn.hide()
+        self.pythonModeChanged.emit(on)
 
     def _update_loop_buttons(self):
         """Show play or stop based on whether the loop is active."""
@@ -229,8 +229,8 @@ class _FormulaEdit(QPlainTextEdit):
         loop/pop-out buttons just to its left, clear of the scrollbar."""
         sb = self.verticalScrollBar()
         margin = sb.width() if sb.isVisible() else 0
-        bw = 22
-        x = self.width() - bw - margin
+        bw = 0 if self._py_badge.isHidden() else 22
+        x = self.width() - bw - margin - 2
         self._py_badge.setGeometry(x, 0, bw, self.height())
         # Position buttons top-right, right to left: pop-out, play/stop, period.
         btn_size = 28
@@ -1166,6 +1166,8 @@ class _SelectionOverlay(QWidget):
             paint_fill_handle(painter, br_rect, border_color)
         # The references of the formula being typed, each in its colour.
         paint_ref_ranges(painter, self._sheet)
+        from .excel_grid import paint_spill_range
+        paint_spill_range(painter, self._sheet)
 
         painter.end()
 
@@ -1231,9 +1233,10 @@ class SheetWidget(CellValues, QWidget):
         self._formula_bar.loopPeriodRequested.connect(self._on_loop_period)
         self._formula_bar.loopPlayRequested.connect(self._on_loop_play)
         self._formula_bar.loopStopRequested.connect(self._on_loop_stop)
+        self._formula_bar.pythonModeChanged.connect(self._on_bar_python)
 
-        fbar.addWidget(self._cell_ref_label)
-        fbar.addWidget(self._fx_btn)
+        fbar.addWidget(self._cell_ref_label, 0, Qt.AlignTop)
+        fbar.addWidget(self._fx_btn, 0, Qt.AlignTop)
         fbar.addWidget(self._formula_bar, stretch=1)
         layout.addWidget(fbar_widget)
         self._fbar_grip = _FormulaBarGrip(self._formula_bar)
@@ -2355,9 +2358,29 @@ class SheetWidget(CellValues, QWidget):
             f"QToolButton:hover {{ background:{theme.c('fx_hover')}; "
             f"color:{theme.c('accent')}; }}")
 
+    def _on_bar_python(self, on: bool):
+        """In a Python cell the fx button becomes the PY tag (Excel)."""
+        from PyQt5.QtCore import QSize
+        btn = self._fx_btn
+        if on:
+            from .py_look import py_tag_icon
+            btn.setText("")
+            btn.setIcon(py_tag_icon())
+            btn.setIconSize(QSize(20, 16))
+            btn.setToolTip("Python cell: Enter adds a line, Ctrl+Enter "
+                           "runs it")
+        else:
+            from PyQt5.QtGui import QIcon
+            btn.setIcon(QIcon())
+            btn.setText("fx")
+            btn.setToolTip("Insert Function (Shift+F3)")
+
     def _open_insert_function(self):
         """Open the Insert Function dialog and insert the chosen
         function into the formula bar."""
+        if self._formula_bar._python_mode:
+            self._open_python_popout()       # the PY tag opens the editor
+            return
         from .formulas import InsertFunctionDialog
         dlg = InsertFunctionDialog(self)
         if dlg.exec_() == dlg.Accepted and dlg.selected_function:

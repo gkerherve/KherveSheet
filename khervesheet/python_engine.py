@@ -22,7 +22,7 @@ import re
 
 from PyQt5.QtCore import Qt, QSize, pyqtSignal
 from PyQt5.QtGui import (
-    QColor, QFont, QSyntaxHighlighter, QTextCharFormat,
+    QColor, QFont,
 )
 from PyQt5.QtWidgets import QPlainTextEdit, QDialog, QWidget
 
@@ -557,42 +557,8 @@ def resolve_ref(sheet, ref):
 
 # ── editor widgets ──────────────────────────────────────────────────
 
-class PythonHighlighter(QSyntaxHighlighter):
-    """Minimal Python syntax highlighting for the in-cell code editor."""
-
-    _KEYWORDS = (
-        "def class return if elif else for while in is and or not import "
-        "from as with try except finally raise lambda yield global nonlocal "
-        "pass break continue None True False assert del").split()
-
-    def __init__(self, document):
-        super().__init__(document)
-        self._rules = []
-
-        kw = QTextCharFormat()
-        kw.setForeground(QColor("#0000C0"))
-        kw.setFontWeight(QFont.Bold)
-        for word in self._KEYWORDS:
-            self._rules.append((re.compile(rf"\b{word}\b"), kw))
-
-        num = QTextCharFormat()
-        num.setForeground(QColor("#098658"))
-        self._rules.append((re.compile(r"\b\d+(\.\d+)?\b"), num))
-
-        self._str_fmt = QTextCharFormat()
-        self._str_fmt.setForeground(QColor("#A31515"))
-        self._rules.append(
-            (re.compile(r"'[^']*'|\"[^\"]*\""), self._str_fmt))
-
-        self._comment_fmt = QTextCharFormat()
-        self._comment_fmt.setForeground(QColor("#808080"))
-        self._comment_fmt.setFontItalic(True)
-        self._rules.append((re.compile(r"#.*$"), self._comment_fmt))
-
-    def highlightBlock(self, text):
-        for pattern, fmt in self._rules:
-            for m in pattern.finditer(text):
-                self.setFormat(m.start(), m.end() - m.start(), fmt)
+# The highlighter lives with the rest of the Python look.
+from .py_look import PythonHighlighter  # noqa: E402,F401
 
 
 # ── "PY" badge (Python brand colours) ────────────────────────────────
@@ -962,10 +928,13 @@ class _DialogCodeEditor(QPlainTextEdit):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        font = QFont("Consolas")
-        font.setStyleHint(QFont.Monospace)
-        font.setPointSize(11)
-        self.setFont(font)
+        from .py_look import code_font
+        self.setFont(code_font(12))
+        self.setStyleSheet(
+            "QPlainTextEdit{background:#ffffff;color:#1f2328;"
+            "border:1px solid #d0d7de;border-radius:6px;"
+            "selection-background-color:#cfe3ff;"
+            "selection-color:#1f2328;}")
         self.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.setTabStopDistance(
             4 * self.fontMetrics().horizontalAdvance(" "))
@@ -978,6 +947,7 @@ class _DialogCodeEditor(QPlainTextEdit):
             lambda _=0: self._update_lna_width())
         self.updateRequest.connect(self._update_lna)
         self.cursorPositionChanged.connect(self._highlight_current_line)
+        self.cursorPositionChanged.connect(lambda: self._lna.update())
         self._update_lna_width()
         self._highlight_current_line()
 
@@ -993,7 +963,7 @@ class _DialogCodeEditor(QPlainTextEdit):
     # ── line-number gutter ───────────────────────────────────────────
     def line_number_area_width(self):
         digits = max(2, len(str(max(1, self.blockCount()))))
-        return 10 + self.fontMetrics().horizontalAdvance("9") * digits
+        return 18 + self.fontMetrics().horizontalAdvance("9") * digits
 
     def _update_lna_width(self):
         self.setViewportMargins(self.line_number_area_width(), 0, 0, 0)
@@ -1015,17 +985,25 @@ class _DialogCodeEditor(QPlainTextEdit):
     def paint_line_numbers(self, event):
         from PyQt5.QtGui import QPainter, QColor
         painter = QPainter(self._lna)
-        painter.fillRect(event.rect(), QColor("#f0f0f0"))
+        painter.fillRect(event.rect(), QColor("#f6f8fa"))
+        painter.setPen(QColor("#e1e4e8"))
+        painter.drawLine(self._lna.width() - 1, event.rect().top(),
+                         self._lna.width() - 1, event.rect().bottom())
         block = self.firstVisibleBlock()
         num = block.blockNumber()
         top = self.blockBoundingGeometry(block).translated(
             self.contentOffset()).top()
         bottom = top + self.blockBoundingRect(block).height()
-        painter.setPen(QColor("#808080"))
+        current = self.textCursor().blockNumber()
+        bold = QFont(self.font())
+        bold.setBold(True)
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
+                here = num == current
+                painter.setFont(bold if here else self.font())
+                painter.setPen(QColor("#1f2328" if here else "#8c959f"))
                 painter.drawText(
-                    0, int(top), self._lna.width() - 4,
+                    0, int(top), self._lna.width() - 8,
                     self.fontMetrics().height(),
                     Qt.AlignRight, str(num + 1))
             block = block.next()
@@ -1040,7 +1018,7 @@ class _DialogCodeEditor(QPlainTextEdit):
         sels = []
         if not self.isReadOnly():
             sel = QTextEdit.ExtraSelection()
-            sel.format.setBackground(QColor("#eef5ff"))
+            sel.format.setBackground(QColor("#f3f7fd"))
             sel.format.setProperty(QTextFormat.FullWidthSelection, True)
             sel.cursor = self.textCursor()
             sel.cursor.clearSelection()
@@ -1311,7 +1289,12 @@ class PythonCellDialog(QDialog):
         # ── Toolbar ──────────────────────────────────────────────────
         tb = QToolBar()
         tb.setIconSize(QSize(20, 20))
-        tb.setStyleSheet("QToolBar{border:0;padding:3px;spacing:3px;}")
+        tb.setStyleSheet(
+            "QToolBar{border:0;border-bottom:1px solid #d0d7de;"
+            "padding:4px;spacing:4px;background:#f6f8fa;}"
+            "QToolButton{padding:3px 6px;border-radius:5px;}"
+            "QToolButton:hover{background:#e7ecf2;}")
+        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         run_act = QAction(_icon("mdi.play", "#27ae60"), "Run", self)
         run_act.setShortcut("Ctrl+Return")
         run_act.setToolTip("Run and apply to the cell (Ctrl+Enter)")
@@ -1395,9 +1378,11 @@ class PythonCellDialog(QDialog):
         self.output.setReadOnly(True)
         self.output.setMaximumHeight(150)
         self.output.setPlaceholderText("Output appears here after you Run.")
-        of = QFont("Consolas")
-        of.setStyleHint(QFont.Monospace)
-        self.output.setFont(of)
+        from .py_look import code_font
+        self.output.setFont(code_font(11))
+        self.output.setStyleSheet(
+            "QPlainTextEdit{background:#f6f8fa;color:#1f2328;"
+            "border:1px solid #d0d7de;border-radius:6px;}")
         split.addWidget(self.output)
         split.setStretchFactor(0, 4)
         split.setStretchFactor(1, 1)
