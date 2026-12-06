@@ -286,6 +286,9 @@ def build_ribbon(win) -> Ribbon:
 
     from . import tooltips
     tooltips.apply(rb)
+    # Icons drawn for a white ribbon turn light on the dark one.
+    from . import theme
+    theme.follow_theme(rb)
     return rb
 
 

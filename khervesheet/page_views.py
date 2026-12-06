@@ -38,6 +38,12 @@ MODES = (NORMAL, PAGE_LAYOUT, PAGE_BREAK)
 TITLES = {NORMAL: "Normal", PAGE_LAYOUT: "Page Layout",
           PAGE_BREAK: "Page Break Preview"}
 GREY = QColor("#605e5c")
+
+
+def _grey() -> QColor:
+    """Icon grey: Excel's dark grey, or a light grey on the dark theme."""
+    from . import theme
+    return QColor("#c8c8c8") if theme.is_dark() else GREY
 BLUE = QColor("#2b58d6")
 _MM = 96.0 / 25.4
 
@@ -59,8 +65,8 @@ def _icon(draw, size: int = 16) -> QIcon:
     return icon
 
 
-def _pen(w=1.0, color=GREY, style=Qt.SolidLine):
-    pen = QPen(color, w, style)
+def _pen(w=1.0, color=None, style=Qt.SolidLine):
+    pen = QPen(color if color is not None else _grey(), w, style)
     pen.setJoinStyle(Qt.MiterJoin)
     return pen
 
@@ -69,7 +75,7 @@ def normal_icon(size: int = 16) -> QIcon:
     """Excel's Normal view: a 3 × 3 block of cells."""
     def draw(p):
         p.setPen(Qt.NoPen)
-        p.setBrush(GREY)
+        p.setBrush(_grey())
         for i in range(3):
             for j in range(3):
                 p.drawRect(QRectF(1.5 + i * 4.5, 2 + j * 4, 3.8, 3.3))
@@ -100,7 +106,7 @@ def page_break_icon(size: int = 16) -> QIcon:
                        QPointF(13.5, 0.5), QPointF(13.5, 6))
         p.drawPolyline(QPointF(2.5, 10), QPointF(2.5, 15.5),
                        QPointF(13.5, 15.5), QPointF(13.5, 10))
-        p.setPen(_pen(1.2, GREY, Qt.DashLine))
+        p.setPen(_pen(1.2, None, Qt.DashLine))
         p.drawLine(QPointF(0.5, 8), QPointF(15.5, 8))
     return _icon(draw, size)
 
@@ -470,15 +476,18 @@ class ZoomSlider(QSlider):
         p.setRenderHint(QPainter.Antialiasing)
         cy = self.height() / 2.0
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#a19f9d"))
+        from . import theme
+        dark = theme.is_dark()
+        track = QColor("#8a8a8a" if dark else "#a19f9d")
+        p.setBrush(track)
         p.drawRoundedRect(QRectF(9, cy - 1.25, self.width() - 18, 2.5),
                           1.25, 1.25)
         mid = self._x_of(100)
-        p.setPen(QPen(QColor("#a19f9d"), 1.2))
+        p.setPen(QPen(track, 1.2))
         p.drawLine(QPointF(mid, cy - 5), QPointF(mid, cy + 5))
         x = self._x_of(self.value())
         p.setPen(QPen(QColor("#8a8886"), 1))
-        p.setBrush(QColor("#ffffff"))
+        p.setBrush(QColor("#d9d9d9" if dark else "#ffffff"))
         p.drawEllipse(QPointF(x, cy), 7.5, 7.5)
 
 
@@ -489,9 +498,7 @@ def _flat(text: str, tip: str) -> QToolButton:
     b.setAutoRaise(True)
     b.setFocusPolicy(Qt.NoFocus)
     b.setFixedSize(22, 22)
-    b.setStyleSheet("QToolButton{border:none;border-radius:4px;"
-                    "color:#444;font-size:15px;}"
-                    "QToolButton:hover{background:#e1e1e1;}")
+    b.setProperty("status_flat", True)
     return b
 
 
@@ -504,7 +511,6 @@ def build_status_right(win, sb) -> None:
     h.setSpacing(2)
 
     win._page_label = QLabel("")
-    win._page_label.setStyleSheet("color:#444; padding: 0 10px;")
     win._page_label.hide()
     h.addWidget(win._page_label)
 
@@ -520,9 +526,6 @@ def build_status_right(win, sb) -> None:
         b.setFocusPolicy(Qt.NoFocus)
         b.setFixedSize(36, 24)
         b.setToolTip(tip_for(TITLES[mode]) or TITLES[mode])
-        b.setStyleSheet("QToolButton{border:none;border-radius:4px;}"
-                        "QToolButton:hover{background:#e8e8e8;}"
-                        "QToolButton:checked{background:#dcdcdc;}")
         b.clicked.connect(lambda _=False, m=mode: set_view(win, m))
         group.addButton(b)
         win._view_buttons[mode] = b
@@ -545,13 +548,40 @@ def build_status_right(win, sb) -> None:
     win._zoom_label.setAutoRaise(True)
     win._zoom_label.setFocusPolicy(Qt.NoFocus)
     win._zoom_label.setFixedWidth(48)
-    win._zoom_label.setStyleSheet("QToolButton{border:none;color:#444;"
-                                  "border-radius:4px;}"
-                                  "QToolButton:hover{background:#e1e1e1;}")
     win._zoom_label.setToolTip("Zoom level: click to choose a "
                                "magnification")
     from .ribbon_more import _zoom_dialog
     win._zoom_label.clicked.connect(lambda: _zoom_dialog(win))
     for x in (minus, win._zoom_slider, plus, win._zoom_label):
         h.addWidget(x)
+    win._zoom_flat = (minus, plus)
+    # Light / dark switch, at the very right as in Excel's status bar.
+    from .theme import ThemeSwitch
+    h.addSpacing(8)
+    win._theme_switch = ThemeSwitch(win)
+    h.addWidget(win._theme_switch)
     sb.addPermanentWidget(w)
+    restyle(win)
+
+
+def restyle(win) -> None:
+    """Status-bar buttons in the light or dark theme's colours."""
+    from . import theme
+    text, hover, checked = theme.c("text"), theme.c("hover"), \
+        theme.c("checked")
+    if getattr(win, "_page_label", None) is None:
+        return
+    win._page_label.setStyleSheet(f"color:{text}; padding: 0 10px;")
+    for mode, b in win._view_buttons.items():
+        b.setIcon(ICONS[mode]())
+        b.setStyleSheet("QToolButton{border:none;border-radius:4px;}"
+                        f"QToolButton:hover{{background:{hover};}}"
+                        f"QToolButton:checked{{background:{checked};}}")
+    for b in getattr(win, "_zoom_flat", ()):
+        b.setStyleSheet("QToolButton{border:none;border-radius:4px;"
+                        f"color:{text};font-size:15px;}}"
+                        f"QToolButton:hover{{background:{hover};}}")
+    win._zoom_label.setStyleSheet(f"QToolButton{{border:none;color:{text};"
+                                  "border-radius:4px;}"
+                                  f"QToolButton:hover{{background:{hover};}}")
+    win._zoom_slider.update()

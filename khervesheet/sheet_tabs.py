@@ -18,10 +18,6 @@ from PyQt5.QtGui import (
 )
 from PyQt5.QtWidgets import QTabBar, QToolButton
 
-GREEN = QColor("#217346")
-BAR = QColor("#f3f3f3")
-LINE = QColor("#d1d1d1")
-TEXT = QColor("#444444")
 HEIGHT = 30
 
 
@@ -66,20 +62,23 @@ class SheetTabBar(QTabBar):
     def paintEvent(self, _ev):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), BAR)
+        from . import theme
+        p.fillRect(self.rect(), theme.qc("bar"))
+        line, text, green = (theme.qc("line"), theme.qc("text"),
+                             theme.qc("accent"))
         cur = self.currentIndex()
         for i in range(self.count()):
             r = QRectF(self.tabRect(i))
             if i == cur:
                 continue
             if i == self._hover:
-                p.fillRect(r.adjusted(1, 3, -1, -4), QColor("#e6e6e6"))
+                p.fillRect(r.adjusted(1, 3, -1, -4), theme.qc("tab_hover"))
             p.setFont(_font(False))
-            p.setPen(TEXT)
+            p.setPen(text)
             p.drawText(r, Qt.AlignCenter, self.tabText(i))
             # Thin divider between two inactive tabs.
             if i + 1 < self.count() and i + 1 != cur:
-                p.setPen(QPen(LINE, 1))
+                p.setPen(QPen(line, 1))
                 x = r.right() + 0.5
                 p.drawLine(QPointF(x, r.top() + 8), QPointF(x, r.bottom() - 8))
         if 0 <= cur < self.count():
@@ -92,17 +91,17 @@ class SheetTabBar(QTabBar):
             path.lineTo(r.right() - rad, r.bottom())
             path.quadTo(r.right(), r.bottom(), r.right(), r.bottom() - rad)
             path.lineTo(r.right(), r.top())
-            p.setPen(QPen(LINE, 1))
-            p.setBrush(QColor("#ffffff"))
+            p.setPen(QPen(line, 1))
+            p.setBrush(theme.qc("tab"))
             p.drawPath(path)
             p.setFont(_font(True))
-            p.setPen(GREEN)
+            p.setPen(green)
             text = self.tabText(cur)
             p.drawText(r, Qt.AlignCenter, text)
             tw = QFontMetrics(_font(True)).horizontalAdvance(text)
             cx = r.center().x()
             p.setPen(Qt.NoPen)
-            p.setBrush(GREEN)
+            p.setBrush(green)
             p.drawRoundedRect(QRectF(cx - tw / 2 - 2, r.bottom() - 5,
                                      tw + 4, 2.5), 1, 1)
 
@@ -136,16 +135,25 @@ def _glyph(kind: str, color: str = "#7a7a7a") -> QIcon:
     return icon
 
 
+def style_nav(b: QToolButton) -> None:
+    """Colour a ◀ ▶ + button for the light or dark theme."""
+    from . import theme
+    kind = b.property("nav_kind")
+    b.setIcon(_glyph(kind, theme.c("text") if kind == "plus"
+                     else theme.c("dim")))
+    b.setStyleSheet("QToolButton{border:none;border-radius:4px;}"
+                    f"QToolButton:hover{{background:{theme.c('hover')};}}")
+
+
 def nav_button(kind: str, tip: str) -> QToolButton:
     b = QToolButton()
-    b.setIcon(_glyph(kind, "#444444" if kind == "plus" else "#7a7a7a"))
+    b.setProperty("nav_kind", kind)
     b.setIconSize(QSize(14, 14) if kind != "plus" else QSize(16, 16))
     b.setToolTip(tip)
     b.setAutoRaise(True)
     b.setFocusPolicy(Qt.NoFocus)
     b.setFixedSize(26 if kind != "plus" else 30, 26)
-    b.setStyleSheet("QToolButton{border:none;border-radius:4px;}"
-                    "QToolButton:hover{background:#e1e1e1;}")
+    style_nav(b)
     return b
 
 

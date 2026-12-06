@@ -1218,20 +1218,13 @@ class SheetWidget(CellValues, QWidget):
         self._cell_ref_label.setToolTip(
             "Name Box: the active cell. Type a reference such as B12 or "
             "A1:D20 and press Enter to go there.")
-        self._cell_ref_label.setStyleSheet(
-            "QLineEdit { background:#ffffff; border:1px solid #c6c6c6; "
-            "padding:1px 4px; }")
         self._cell_ref_label.returnPressed.connect(self._name_box_go)
         from PyQt5.QtWidgets import QToolButton
         self._fx_btn = QToolButton()
         self._fx_btn.setText("fx")
-        self._fx_btn.setStyleSheet(
-            "QToolButton { color:#404040; font-weight:bold; "
-            "font-style:italic; border:none; "
-            "padding:1px 6px; background:transparent; }"
-            "QToolButton:hover { background:#e1efe6; color:#217346; }")
         self._fx_btn.setToolTip("Insert Function (Shift+F3)")
         self._fx_btn.clicked.connect(self._open_insert_function)
+        self.restyle_formula_bar()
         self._formula_bar = _FormulaEdit()
         self._formula_bar.returnPressed.connect(self._apply_formula_bar)
         self._formula_bar.textEdited.connect(self._on_formula_bar_text)
@@ -1249,6 +1242,7 @@ class SheetWidget(CellValues, QWidget):
 
         # ── Table ────────────────────────────────────────────────────
         self.table = QTableWidget(rows, cols)
+        self.table.setObjectName("SheetGrid")   # stays white when dark
         self.table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
 
@@ -2326,6 +2320,20 @@ class SheetWidget(CellValues, QWidget):
                 it.setText(old_text)
             self.table.blockSignals(False)
         self.table.setFocus()
+
+    def restyle_formula_bar(self):
+        """Name box and fx in the light or dark theme's colours."""
+        from . import theme
+        self._cell_ref_label.setStyleSheet(
+            f"QLineEdit {{ background:{theme.c('field')}; "
+            f"color:{theme.c('text')}; "
+            f"border:1px solid {theme.c('field_line')}; padding:1px 4px; }}")
+        self._fx_btn.setStyleSheet(
+            f"QToolButton {{ color:{theme.c('text')}; font-weight:bold; "
+            "font-style:italic; border:none; "
+            "padding:1px 6px; background:transparent; }"
+            f"QToolButton:hover {{ background:{theme.c('fx_hover')}; "
+            f"color:{theme.c('accent')}; }}")
 
     def _open_insert_function(self):
         """Open the Insert Function dialog and insert the chosen

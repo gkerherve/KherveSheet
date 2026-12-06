@@ -63,8 +63,9 @@ class RecentBar(QWidget):
             self.hide()
             return
         self.show()
+        from . import theme
         cap = QLabel("Recent:")
-        cap.setStyleSheet("color:#666; padding-right:2px;")
+        cap.setStyleSheet(f"color:{theme.c('dim')}; padding-right:2px;")
         self._lay.addWidget(cap)
         current = os.path.abspath(self.win._current_file) \
             if getattr(self.win, "_current_file", None) else ""
@@ -93,7 +94,9 @@ class RecentBar(QWidget):
         name = os.path.basename(path)
         b.setText(_short(os.path.splitext(name)[0]))
         missing = not os.path.exists(path)
-        color = "#217346" if is_open else "#9a9a9a" if missing else "#444"
+        from . import theme
+        color = (theme.c("accent") if is_open else
+                 "#9a9a9a" if missing else theme.c("text"))
         b.setIcon(icons.themed_icon("mdi.file-table-outline", color=color))
         b.setIconSize(QSize(14, 14))
         b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -103,7 +106,7 @@ class RecentBar(QWidget):
         b.setStyleSheet(
             f"QToolButton{{border:none;border-radius:4px;padding:1px 6px;"
             f"color:{color};{'font-weight:600;' if is_open else ''}}}"
-            "QToolButton:hover{background:#e1e1e1;}")
+            f"QToolButton:hover{{background:{theme.c('hover')};}}")
         state = ("open now" if is_open else
                  "missing: it was moved or deleted" if missing else
                  f"last changed {_when(path)}")

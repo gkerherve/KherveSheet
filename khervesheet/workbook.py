@@ -23,9 +23,9 @@ from .sheet import SheetWidget
 
 
 _SHEET_TABS_QSS = """
-QTabWidget#SheetTabs { background: #f3f3f3; }
-QTabWidget#SheetTabs > QWidget#SheetTabsCorner {
-    background: #f3f3f3; border-right: 1px solid #d1d1d1; }
+QTabWidget#SheetTabs {{ background: {bar}; }}
+QTabWidget#SheetTabs > QWidget#SheetTabsCorner {{
+    background: {bar}; border-right: 1px solid {line}; }}
 """
 
 
@@ -121,8 +121,18 @@ class WorkbookWidget(QWidget):
         self.tabs.currentChanged.connect(self._on_current_changed)
 
     def apply_accent(self):
-        """Excel's grey tab strip (the tab bar paints itself)."""
-        self.tabs.setStyleSheet(_SHEET_TABS_QSS)
+        """Excel's grey tab strip (the tab bar paints itself), light or
+        dark with the theme."""
+        from . import theme
+        from .sheet_tabs import style_nav
+        self.tabs.setStyleSheet(_SHEET_TABS_QSS.format(
+            bar=theme.c("bar"), line=theme.c("line")))
+        for b in (getattr(self, "_btn_prev", None),
+                  getattr(self, "_btn_next", None),
+                  getattr(self, "_btn_add", None)):
+            if b is not None:
+                style_nav(b)
+        self.tabs.tabBar().update()
 
     # ── Publication layout tab (always pinned rightmost) ─────────────
     def ensure_layout_tabs(self):

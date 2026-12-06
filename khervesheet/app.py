@@ -289,13 +289,31 @@ QScrollBar::handle:hover {{ background: {accent}; }}
         "Text": fg, "Button": btn,
         "ButtonText": fg, "Highlight": accent,
         "HighlightedText": "#ffffff", "Link": link,
+        # The ribbon draws its separators, captions and tab hover with
+        # these; left alone Qt derives them from a light palette.
+        "Midlight": "#3d3d3d" if is_dark else "#e1e1e1",
+        "Mid": "#555555" if is_dark else "#c8c8c8",
+        "Dark": "#a8a8a8" if is_dark else "#605e5c",
+        "PlaceholderText": "#8a8a8a" if is_dark else "#8a8886",
+        "Disabled": "#6e6e6e" if is_dark else "#a19f9d",
     }
+    if is_dark:
+        # Excel's dark mode darkens the chrome and keeps the cells white,
+        # so a workbook's own colours (black text, fills) read the same.
+        qss += """
+QTableWidget#SheetGrid {
+    background: #ffffff; color: #000000;
+    alternate-background-color: #ffffff; gridline-color: #e1e1e1;
+    border: none;
+}
+QToolTip { background: #2f2f2f; color: #f0f0f0; border: 1px solid #555555; }
+"""
     return qss, pal
 
 
 # ── Theme registry ───────────────────────────────────────────────
-# One theme: Excel's. White chrome, Excel's green (#217346) as the only
-# accent — selection, active tab, File button, accent icons.
+# Excel's two looks: light (white chrome, Excel's green #217346 as the
+# one accent) and dark (theme.py has the chrome colours of both).
 EXCEL_GREEN = "#217346"
 DEFAULT_THEME = "Excel"
 THEMES = {
@@ -303,6 +321,12 @@ THEMES = {
         "#ffffff", "#f3f3f3", "#252423", "#605e5c", EXCEL_GREEN,
         "#d1d1d1", "#ffffff", "#f6f6f6", "#ffffff",
         "#e1efe6", "#cfe7d7", EXCEL_GREEN),
+    # Excel's dark mode: dark chrome, white cells, a lighter green so the
+    # accent still reads on the dark ribbon.
+    "Excel Dark": _gen_theme(
+        "#262626", "#1f1f1f", "#f0f0f0", "#c8c8c8", "#3a9b68",
+        "#454545", "#2f2f2f", "#333333", "#3a3a3a",
+        "#454545", "#2e5940", "#7cc49b", is_dark=True),
 }
 
 
@@ -316,10 +340,16 @@ def _apply_palette(app, palette_dict=None):
         "Text": QPalette.Text, "Button": QPalette.Button,
         "ButtonText": QPalette.ButtonText, "Highlight": QPalette.Highlight,
         "HighlightedText": QPalette.HighlightedText, "Link": QPalette.Link,
+        "Midlight": QPalette.Midlight, "Mid": QPalette.Mid,
+        "Dark": QPalette.Dark, "PlaceholderText": QPalette.PlaceholderText,
     }
     for key, role in _role_map.items():
         if key in pd:
             pal.setColor(role, QColor(pd[key]))
+    if "Disabled" in pd:
+        for role in (QPalette.Text, QPalette.ButtonText,
+                     QPalette.WindowText):
+            pal.setColor(QPalette.Disabled, role, QColor(pd["Disabled"]))
     app.setPalette(pal)
 
 

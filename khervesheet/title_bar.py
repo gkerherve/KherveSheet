@@ -67,7 +67,8 @@ class _Switch(QAbstractButton):
         d = r.height() - 6
         x = r.right() - d - 3 if on else r.left() + 3
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(GREEN) if on else QColor("#ffffff"))
+        from . import theme
+        p.setBrush(QColor(theme.c("title")) if on else QColor("#ffffff"))
         p.drawEllipse(QRectF(x, r.top() + 3, d, d))
 
 
@@ -78,26 +79,7 @@ class ExcelTitleBar(QWidget):
         self.setObjectName("ExcelTitleBar")
         self.setFixedHeight(_H)
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            QWidget#ExcelTitleBar {{ background: {GREEN}; }}
-            QLabel {{ color: #ffffff; background: transparent; }}
-            QToolButton {{ border: none; padding: 3px; border-radius: 4px;
-                           color: #ffffff; background: transparent; }}
-            QToolButton:hover {{ background: rgba(255,255,255,0.18); }}
-            QToolButton:disabled {{ color: rgba(255,255,255,0.5); }}
-            QToolButton::menu-indicator {{ image: none; }}
-            QToolButton#TitleShare {{ background: #d4e6da;
-                color: #1f1f1f; font-size: 14px;
-                border: 1px solid rgba(255,255,255,0.9);
-                padding: 2px 6px 2px 10px; border-radius: 15px; }}
-            QToolButton#TitleShare:hover {{ background: #e6f1ea; }}
-            QToolButton#TitleShare::menu-indicator {{ image: none; }}
-            QToolButton#TitleSearchButton {{ border-radius: 16px;
-                border: 1px solid rgba(255,255,255,0.35);
-                background: rgba(0,0,0,0.06); }}
-            QToolButton#TitleSearchButton:hover {{
-                background: rgba(255,255,255,0.18); }}
-        """)
+        self._style()
         h = QHBoxLayout(self)
         h.setContentsMargins(_MAC_LIGHTS if sys.platform == "darwin" else 8,
                              0, 8, 0)
@@ -166,7 +148,10 @@ class ExcelTitleBar(QWidget):
         self.share = QToolButton()
         self.share.setObjectName("TitleShare")
         self.share.setText("Share  \u2304")
-        self.share.setIcon(_icon("mdi.export-variant", "#1f1f1f"))
+        from . import theme
+        self.share.setIcon(_icon("mdi.export-variant",
+                                 "#f0f0f0" if theme.is_dark()
+                                 else "#1f1f1f"))
         self.share.setIconSize(QSize(20, 20))
         self.share.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.share.setFocusPolicy(Qt.NoFocus)
@@ -200,6 +185,54 @@ class ExcelTitleBar(QWidget):
         stack.indexChanged.connect(lambda _i: self._changed())
 
     # ── widgets ─────────────────────────────────────────────────────
+    def _style(self) -> None:
+        from . import theme
+        dark = theme.is_dark()
+        title = theme.c("title")
+        pill = "#3c3c3c" if dark else "#d4e6da"
+        pill_hover = "#4a4a4a" if dark else "#e6f1ea"
+        pill_text = "#f0f0f0" if dark else "#1f1f1f"
+        pill_edge = "rgba(255,255,255,0.3)" if dark else \
+            "rgba(255,255,255,0.9)"
+        self.setStyleSheet(f"""
+            QWidget#ExcelTitleBar {{ background: {title}; }}
+            QLabel {{ color: #ffffff; background: transparent; }}
+            QToolButton {{ border: none; padding: 3px; border-radius: 4px;
+                           color: #ffffff; background: transparent; }}
+            QToolButton:hover {{ background: rgba(255,255,255,0.18); }}
+            QToolButton:disabled {{ color: rgba(255,255,255,0.5); }}
+            QToolButton::menu-indicator {{ image: none; }}
+            QToolButton#TitleShare {{ background: {pill};
+                color: {pill_text}; font-size: 14px;
+                border: 1px solid {pill_edge};
+                padding: 2px 6px 2px 10px; border-radius: 15px; }}
+            QToolButton#TitleShare:hover {{ background: {pill_hover}; }}
+            QToolButton#TitleShare::menu-indicator {{ image: none; }}
+            QToolButton#TitleSearchButton {{ border-radius: 16px;
+                border: 1px solid rgba(255,255,255,0.35);
+                background: rgba(0,0,0,0.06); }}
+            QToolButton#TitleSearchButton:hover {{
+                background: rgba(255,255,255,0.18); }}
+        """)
+
+    def restyle(self) -> None:
+        """Follow a switch between the light and dark themes."""
+        from . import theme
+        self._style()
+        self.share.setIcon(_icon("mdi.export-variant",
+                                 "#f0f0f0" if theme.is_dark()
+                                 else "#1f1f1f"))
+        self.autosave.update()
+        tb = getattr(self, "_toolbar", None)
+        if tb is not None:
+            tb.setStyleSheet(_toolbar_qss())
+        # Recolour the native bar only once the window has one (a window
+        # still being built, or the offscreen test platform, has none).
+        from PyQt5.QtGui import QGuiApplication
+        if (sys.platform == "darwin" and self.win.isVisible()
+                and QGuiApplication.platformName() == "cocoa"):
+            _mac_unified_title(self.win)
+
     def _help_tips(self) -> None:
         """The same long hover help as the ribbon buttons."""
         from .tooltips import tip_for
@@ -328,6 +361,12 @@ def _find_menu(win, *path):
     return m
 
 
+def _toolbar_qss() -> str:
+    from . import theme
+    return ("QToolBar#ExcelTitleToolBar { padding: 0; margin: 0;"
+            f" border: none; spacing: 0; background: {theme.c('title')}; }}")
+
+
 def install(win) -> ExcelTitleBar:
     """Put the strip above the ribbon; on macOS, under the window's own
     buttons in place of its title bar."""
@@ -336,9 +375,9 @@ def install(win) -> ExcelTitleBar:
     tb.setObjectName("ExcelTitleToolBar")
     tb.setMovable(False)
     tb.setFloatable(False)
-    tb.setStyleSheet("QToolBar#ExcelTitleToolBar { padding: 0; margin: 0;"
-                     f" border: none; spacing: 0; background: {GREEN}; }}")
+    tb.setStyleSheet(_toolbar_qss())
     tb.addWidget(bar)
+    bar._toolbar = tb
     win.addToolBar(Qt.TopToolBarArea, tb)
     win.addToolBarBreak(Qt.TopToolBarArea)
     win._title_bar = bar
@@ -440,7 +479,8 @@ def _mac_unified_title(win) -> None:
         mask = fn(ctypes.c_ulong)(window, sel("styleMask"))
         fn(None, ctypes.c_ulong)(window, sel("setStyleMask:"),
                                  mask | (1 << 15))   # full-size content
-        c = QColor(GREEN)
+        from . import theme
+        c = QColor(theme.c("title"))
         ns_color = fn(ctypes.c_void_p, ctypes.c_double, ctypes.c_double,
                       ctypes.c_double, ctypes.c_double)(
             objc.objc_getClass(b"NSColor"),
