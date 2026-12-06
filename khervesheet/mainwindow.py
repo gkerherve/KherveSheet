@@ -963,11 +963,18 @@ class MainWindow(QMainWindow):
         # View buttons, zoom slider and zoom % (far right), as in Excel.
         from . import page_views
         page_views.build_status_right(self, sb)
-        self._workbook.tabs.currentChanged.connect(
-            lambda _i: page_views.sync(self))
-        from . import chart_ribbon
-        self._workbook.tabs.currentChanged.connect(
-            lambda _i: chart_ribbon.update(self))
+        self._watch_tabs(self._workbook)
+
+    def _watch_tabs(self, wb):
+        """Keep the page view, the chart tabs and the Layout tab of the
+        ribbon in step with the sheet tab that is open."""
+        from . import chart_ribbon, layout_ribbon, page_views
+        tabs = wb.tabs
+        # Layout first, so leaving it for a sheet with a chart selected
+        # still lands on Chart Design.
+        tabs.currentChanged.connect(lambda _i: layout_ribbon.update(self))
+        tabs.currentChanged.connect(lambda _i: chart_ribbon.update(self))
+        tabs.currentChanged.connect(lambda _i: page_views.sync(self))
 
     # ── Active sheet helper ──────────────────────────────────────────
     def _active_sheet(self) -> SheetWidget:
@@ -1016,6 +1023,10 @@ class MainWindow(QMainWindow):
                 sheet._stop_py_loops()
         self.setCentralWidget(wb)
         self._workbook = wb
+        self._watch_tabs(wb)
+        from . import chart_ribbon, layout_ribbon
+        layout_ribbon.update(self)
+        chart_ribbon.update(self)
 
     def _new_workbook(self):
         if not self._maybe_save_changes():

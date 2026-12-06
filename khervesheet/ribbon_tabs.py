@@ -280,6 +280,9 @@ def build_ribbon(win) -> Ribbon:
     # Chart Design and Format: shown only while a chart is selected.
     from . import chart_ribbon
     chart_ribbon.build(rb, b, w)
+    # Layout: shown only while the Layout sheet tab is open.
+    from . import layout_ribbon
+    layout_ribbon.build(rb, b, w)
 
     from . import tooltips
     tooltips.apply(rb)

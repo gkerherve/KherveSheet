@@ -472,12 +472,15 @@ class _BaseLayoutTab(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
-        row.addWidget(self._build_controls())
+        strip = self._build_controls()
+        row.addWidget(strip)
         row.addWidget(self._build_content(), stretch=1)
 
-        # Pin all panels by default — done after the content exists so the
-        # cards stack above it (and get raised on show).
-        self._pin_btn.setChecked(True)
+        # The ribbon's Layout tab carries every control now; the strip
+        # and its cards stay hidden, their widgets holding the settings
+        # the panel renders from and saves.
+        strip.hide()
+        self._STRIP_W = 0
 
     # "Show all" mode pins cards in two stacked columns: the left column
     # runs top-to-bottom, the right column holds Plots then Insert.
@@ -845,6 +848,7 @@ class _BaseLayoutTab(QWidget):
         self._pending_plots = st.get("plots", [])
         self._apply_pending_plots()
         self._render()
+        _notify_ribbon(self)
 
     def _restore_shapes(self, shape_dicts):
         from .shapes import EmbeddedShape
@@ -907,6 +911,7 @@ class _BaseLayoutTab(QWidget):
         self._apply_pending_plots()
         self._repopulate_list()
         self._render()
+        _notify_ribbon(self)
 
     def _repopulate_list(self):
         self._suspend = True
@@ -1008,11 +1013,16 @@ class CombinedLayoutTab(_BaseLayoutTab):
         return scroll
 
     def _on_plot_click(self, event):
-        if not getattr(event, "dblclick", False):
-            return
         it = self._ax_items.get(event.inaxes)
-        if it is not None:
+        if it is None:
+            return
+        if getattr(event, "dblclick", False):
             self._open_source_plot(it)
+            return
+        # A click picks the plot for the ribbon's Earlier / Later.
+        if it in self._items:
+            self._list.setCurrentRow(self._items.index(it))
+            _notify_ribbon(self)
 
     def _open_source_plot(self, item):
         """Switch to the chart's source sheet and select it."""
@@ -1207,6 +1217,11 @@ def _bake_shapes(fig, canvas, shapes):
             added.append(t)
 
     return added
+
+
+def _notify_ribbon(tab):
+    from . import layout_ribbon
+    layout_ribbon.notify(tab)
 
 
 def is_layout_tab(widget):
