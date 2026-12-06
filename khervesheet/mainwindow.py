@@ -928,7 +928,12 @@ class MainWindow(QMainWindow):
         self.setStatusBar(sb)
 
         self._status_label = QLabel("Ready")
-        sb.addWidget(self._status_label, stretch=1)
+        self._status_label.setMinimumWidth(70)
+        sb.addWidget(self._status_label)
+        # Recently opened workbooks, one click away (left side).
+        from .recent_bar import RecentBar
+        self._recent_bar = RecentBar(self)
+        sb.addWidget(self._recent_bar, stretch=1)
         if getattr(self, "_live", None) is not None:
             sb.addPermanentWidget(self._live)
 
@@ -1013,6 +1018,8 @@ class MainWindow(QMainWindow):
         if not self._maybe_save_changes():
             return
         self._current_file = None
+        if getattr(self, "_recent_bar", None) is not None:
+            self._recent_bar.refresh()
         # Reset workbook
         wb = WorkbookWidget()
         self._replace_workbook(wb)
@@ -2587,6 +2594,9 @@ class MainWindow(QMainWindow):
                 lambda _, path=p: self._open_recent(path))
         if not self._recent_files:
             self._recent_menu.addAction("(none)").setEnabled(False)
+        bar = getattr(self, "_recent_bar", None)
+        if bar is not None:
+            bar.refresh()
 
     def _open_recent(self, path: str):
         if not os.path.exists(path):
