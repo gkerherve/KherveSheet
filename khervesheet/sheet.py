@@ -4274,19 +4274,10 @@ class SheetWidget(CellValues, QWidget):
             self.table.setColumnWidth(col, w)
 
     def _sort_column(self, col: int, order):
-        # Snapshot all data for undo.
-        old_data = []
-        for r in range(self.table.rowCount()):
-            cells = []
-            for c in range(self.table.columnCount()):
-                it = self.table.item(r, c)
-                text = it.text() if it else ""
-                formula = self._cell_formulas.get((r, c))
-                cells.append((c, text, formula))
-            old_data.append((r, cells))
-        self.table.sortItems(col, order)
-        if self._undo_stack is not None:
-            self._undo_stack.push(SortColumnCmd(self, old_data, "Sort"))
+        """Sort the selection, or the data around the active cell, by
+        *col* (see sort_ops for Excel's rules)."""
+        from .sort_ops import sort_rows
+        sort_rows(self, col, order == Qt.DescendingOrder)
 
     # ── Drag-fill (Excel-style auto-fill) ────────────────────────────
     _HANDLE_PX = 6

@@ -308,7 +308,7 @@ def _autosum_menu(w) -> QMenu:
     for fn, label in (("SUM", "Sum"), ("AVERAGE", "Average"),
                       ("COUNT", "Count Numbers"), ("MAX", "Max"),
                       ("MIN", "Min")):
-        m.addAction(label, lambda f=fn: w._insert_function(f))
+        m.addAction(label, lambda f=fn: w._autosum(f))
     m.addSeparator()
     m.addAction("More Functions…", w._open_insert_function_dialog)
     return m

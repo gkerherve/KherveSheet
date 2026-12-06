@@ -90,7 +90,7 @@ def formulas(rb, b, w, ic, accent) -> None:
         b.act("Insert\nFunction", xi.insert_function(),
               w._open_insert_function_dialog,
               tip="Insert Function (Shift+F3)"),
-        b.act("AutoSum", xi.autosum(), lambda: w._insert_function("SUM"),
+        b.act("AutoSum", xi.autosum(), lambda: w._autosum("SUM"),
               menu=_autosum_menu(w)),
         b.menu_act("Recently\nUsed", xi.recently_used(), recent)]
     glyph = {"Financ": xi.financial, "Logic": xi.logical,

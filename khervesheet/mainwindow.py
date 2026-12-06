@@ -4501,6 +4501,13 @@ class MainWindow(QMainWindow):
         # Place cursor between the parentheses.
         bar.setCursorPosition(len(bar.text()) - 1)
 
+    def _autosum(self, func_name: str = "SUM"):
+        """Excel's AutoSum: propose the range, or total a selection."""
+        s = self._active_sheet()
+        if s is not None:
+            from .autosum import autosum
+            autosum(s, func_name)
+
     def _insert_python_cell(self):
         """Switch the active sheet's formula bar into Python (=PY) mode."""
         s = self._active_sheet()

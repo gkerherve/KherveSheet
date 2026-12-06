@@ -284,7 +284,7 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
         b.menu_act("Find &&\nSelect", xh.find_select(),
                    find_menu)], rows=[
         [b.act("AutoSum", xh.autosum_small(),
-               lambda: w._insert_function("SUM"), menu=_autosum_menu(w))],
+               lambda: w._autosum("SUM"), menu=_autosum_menu(w))],
         [b.menu_act("Fill", xh.fill_down(), fill_menu)],
         [b.menu_act("Clear", xh.clear(), clear_menu)]], text=False)
 
