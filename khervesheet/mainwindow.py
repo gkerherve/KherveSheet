@@ -163,11 +163,14 @@ class MainWindow(QMainWindow):
         name = self._current_file or "Untitled"
         if self._current_file:
             name = os.path.basename(self._current_file)
-        self.setWindowTitle(f"{DISPLAY_NAME} v{__version__} \u2014 {name}")
+        from ._version import display_version
+        ver = display_version()
+        self.setWindowTitle(f"{DISPLAY_NAME} {ver} \u2014 {name}")
         tb = getattr(self, "_title_bar", None)
         if tb is not None:
-            tb.set_title(os.path.splitext(name)[0] if self._current_file
-                         else "Book1")
+            doc = (os.path.splitext(name)[0] if self._current_file
+                   else "Book1")
+            tb.set_title(f"{doc}  \u2014  {DISPLAY_NAME} {ver}")
 
     # ── Menu bar ─────────────────────────────────────────────────────
     def _build_menu_bar(self):
@@ -4714,6 +4717,7 @@ class MainWindow(QMainWindow):
 
     def _show_about(self):
         import sys
+        from ._version import display_version
         import matplotlib
         import numpy
         try:
@@ -4752,7 +4756,8 @@ class MainWindow(QMainWindow):
         QMessageBox.about(
             self, f"About {DISPLAY_NAME}",
             f"<h2>{DISPLAY_NAME}</h2><p>formerly KherveSheet</p>"
-            f"<p><b>Version {__version__}</b></p>"
+            f"<p><b>Version {display_version()}</b> "
+            f"({__version__})</p>"
             f"<hr>"
             f"<p>{DISPLAY_NAME} is a spreadsheet application with the familiar "
             f"look and feel of Microsoft Excel, built specifically for "
