@@ -15,6 +15,7 @@ the Free Software Foundation, either version 3 of the License, or
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import sys
 
@@ -347,17 +348,74 @@ def install(win) -> ExcelTitleBar:
 
 
 class _ShowHook(QObject):
-    """Merge into the native title bar just after the window's first
-    real show: earlier AppKit keeps the bar opaque, and a window that is
-    never shown (tests) must not be touched at all."""
+    """Keep the native title bar merged with the green one.
+
+    The first merge waits for the window's first real show (earlier,
+    AppKit keeps the bar opaque; a window never shown, as in tests, is
+    not touched). After that Qt turns the bar opaque white again each
+    time the main window re-lays itself out (its unified-toolbar code
+    resets ``titlebarAppearsTransparent``) — opening a file, New, leaving
+    full screen — so after those events the bar is checked and merged
+    again if needed."""
+
+    _EVENTS = (QEvent.Show, QEvent.LayoutRequest, QEvent.Resize,
+               QEvent.WindowStateChange, QEvent.WindowActivate)
+
+    def __init__(self, win):
+        super().__init__(win)
+        self._pending = False
 
     def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.Show and obj.isWindow():
-            obj.removeEventFilter(self)
+        if obj.isWindow() and ev.type() in self._EVENTS \
+                and not self._pending:
             from PyQt5.QtGui import QGuiApplication
             if QGuiApplication.platformName() == "cocoa":
-                QTimer.singleShot(0, lambda: _merge_if_alive(obj))
+                self._pending = True
+                QTimer.singleShot(0, lambda: self._check(obj))
         return False
+
+    def _check(self, win):
+        self._pending = False
+        try:
+            if _is_transparent(win) is not True:
+                _merge_if_alive(win)
+        except RuntimeError:              # window gone
+            pass
+
+
+def _is_transparent(win):
+    """Whether the native title bar is see-through (None if unknown)."""
+    from PyQt5 import sip
+    if sip.isdeleted(win) or not win.isVisible():
+        return None
+    try:
+        objc, fn, sel = _objc()
+        view = ctypes.c_void_p(int(win.winId()))
+        window = fn(ctypes.c_void_p)(view, sel("window"))
+        if not window:
+            return None
+        return bool(fn(ctypes.c_bool)(window,
+                                      sel("titlebarAppearsTransparent")))
+    except Exception:
+        return None
+
+
+def _objc():
+    import ctypes.util
+    objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+    objc.objc_getClass.restype = ctypes.c_void_p
+    objc.objc_getClass.argtypes = [ctypes.c_char_p]
+    objc.sel_registerName.restype = ctypes.c_void_p
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+
+    def fn(res, *args):
+        return ctypes.CFUNCTYPE(res, ctypes.c_void_p, ctypes.c_void_p,
+                                *args)(send)
+
+    def sel(n):
+        return objc.sel_registerName(n.encode())
+    return objc, fn, sel
 
 
 def _merge_if_alive(win) -> None:
@@ -371,22 +429,7 @@ def _mac_unified_title(win) -> None:
     """Transparent, title-less native bar with the content beneath it,
     and the window background in Excel green."""
     try:
-        import ctypes
-        import ctypes.util
-        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
-        objc.objc_getClass.restype = ctypes.c_void_p
-        objc.objc_getClass.argtypes = [ctypes.c_char_p]
-        objc.sel_registerName.restype = ctypes.c_void_p
-        objc.sel_registerName.argtypes = [ctypes.c_char_p]
-        send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
-
-        def fn(res, *args):
-            return ctypes.CFUNCTYPE(res, ctypes.c_void_p, ctypes.c_void_p,
-                                    *args)(send)
-
-        def sel(n):
-            return objc.sel_registerName(n.encode())
-
+        objc, fn, sel = _objc()
         view = ctypes.c_void_p(int(win.winId()))
         window = fn(ctypes.c_void_p)(view, sel("window"))
         if not window:
