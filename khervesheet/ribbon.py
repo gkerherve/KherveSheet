@@ -64,7 +64,13 @@ QWidget#RibbonPage QToolButton::menu-arrow,
 QWidget#RibbonPage QToolButton::menu-indicator {{
     width: 7px; height: 7px;
 }}
-QWidget#RibbonPage QToolButton[popupMode="2"] {{ padding-right: 9px; }}
+QWidget#RibbonPage QToolButton[popupMode="2"] {{ padding-right: 13px; }}
+/* A small menu button's arrow sits beside its label, not in the bottom
+   corner where it runs into the row below. */
+QWidget#RibbonPage QToolButton[popupMode="2"]::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: center right;
+    right: 2px;
+}}
 QWidget#RibbonPage QToolButton[ribbonLarge="true"][popupMode="2"]
     {{ padding-right: 12px; }}
 QWidget#RibbonPage QToolButton[ribbonLarge="true"]::menu-indicator {{
