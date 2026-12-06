@@ -29,7 +29,20 @@ def test_column_letters_round_trip(index, letters):
 
 def test_copied_formulas_shift_relative_references_only():
     assert shift_formula("=A1+$B$2+C$3+$D4", 2, 1) == "=B3+$B$2+D$3+$D6"
-    assert shift_formula("=A1", -5, -5) == "=A1"      # clamped at A1
+    # Pushed off the sheet: #REF!, as in Excel.
+    assert shift_formula("=A1", -5, -5) == "=#REF!"
+    # Function names and quoted text are not references.
+    assert shift_formula("=LOG10(A1)+ATAN2(B2,1)", 1, 0) == \
+        "=LOG10(A2)+ATAN2(B3,1)"
+    assert shift_formula('="A1"&A1', 0, 1) == '="A1"&B1'
+    assert shift_formula("=Sheet2!B3", 1, 1) == "=Sheet2!C4"
+
+
+def test_circular_reference_reads_zero():
+    from khervesheet.core.engine import Workbook
+    sheet = Workbook().add_sheet()
+    sheet.set_cell(0, 0, "=A1*10")
+    assert sheet.text(0, 0) in ("0", "0.00")
 
 
 def test_references_a_formula_reads():

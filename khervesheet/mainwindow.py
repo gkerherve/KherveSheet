@@ -2660,6 +2660,10 @@ class MainWindow(QMainWindow):
             sel._close_chart()
             s._selected_chart = None
         else:
+            from . import graph as _g
+            _sh._shape_clipboard = None
+            _eq._equation_clipboard = None
+            _g._chart_clipboard = None
             s._cut_selection()
 
     def _copy(self):
@@ -2689,7 +2693,11 @@ class MainWindow(QMainWindow):
             _sh._shape_clipboard = None
             self._status_msg("Chart copied", 2000)
         else:
+            # Copying cells replaces whatever object was copied before.
+            from . import graph as _g
             _sh._shape_clipboard = None
+            _eq._equation_clipboard = None
+            _g._chart_clipboard = None
             s._copy_selection()
 
     def _paste(self):

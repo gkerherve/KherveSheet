@@ -37,7 +37,19 @@ class InlineEditorKeys(QObject):
         self.sheet._cell_edit_mode = False
         editor.installEventFilter(self)
         self._mode(editor)
-        editor.destroyed.connect(lambda *_: self._show("Ready"))
+        sheet = self.sheet
+        t = sheet.table
+        cell = (t.currentRow(), t.currentColumn())
+        # What is typed shows in the formula bar as well (Excel).
+        editor.textChanged.connect(sheet._on_inline_editor_text)
+
+        def closed(*_):
+            self._show("Ready")
+            try:
+                sheet._on_inline_editor_closed(cell)
+            except RuntimeError:          # sheet closing
+                pass
+        editor.destroyed.connect(closed)
 
     # Excel's status-bar mode: Ready, Enter, Edit or Point.
     def _show(self, text: str) -> None:

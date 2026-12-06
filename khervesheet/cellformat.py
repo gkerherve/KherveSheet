@@ -177,11 +177,30 @@ class CellFormatDelegate(QStyledItemDelegate):
     # Called with each new in-cell editor (the sheet's Excel key modes).
     editor_hook = None
 
+    #: Called as ``hook(editor, event)`` when an editor loses focus;
+    #: returning True stops the default commit-and-close.
+    focus_out_hook = None
+
     def createEditor(self, parent, option, index):
         ed = super().createEditor(parent, option, index)
+        from PyQt5.QtWidgets import QLineEdit
+        if isinstance(ed, QLineEdit):
+            from .excel_grid import style_cell_editor
+            style_cell_editor(ed)
         if self.editor_hook is not None and ed is not None:
             self.editor_hook(ed)
         return ed
+
+    def eventFilter(self, editor, event):
+        from PyQt5.QtCore import QEvent
+        if (event.type() == QEvent.FocusOut
+                and self.focus_out_hook is not None):
+            try:
+                if self.focus_out_hook(editor, event):
+                    return False      # the editor still sees its focus-out
+            except RuntimeError:
+                pass
+        return super().eventFilter(editor, event)
 
     # Cycling colours for formula reference highlights (Excel-like).
     REF_COLORS = [
@@ -249,14 +268,7 @@ class CellFormatDelegate(QStyledItemDelegate):
         is_py = isinstance(fm, str) and fm.lstrip().upper().startswith("=PY")
         py_tint = QColor(55, 118, 171, 12) if is_py else None
 
-        # Draw formula reference background tint before default paint.
-        ref_color = self._ref_highlights.get(key)
-        if ref_color:
-            painter.save()
-            bg = QColor(ref_color)
-            bg.setAlpha(30)
-            painter.fillRect(option.rect, bg)
-            painter.restore()
+        # Formula reference tints and outlines: the selection overlay.
 
         # Green tint for Python cells (under the text, like a fill).
         if py_tint is not None:
@@ -310,10 +322,13 @@ class CellFormatDelegate(QStyledItemDelegate):
             # 1b) Re-apply the Python green tint over the base fill.
             if py_tint is not None:
                 painter.fillRect(option.rect, py_tint)
-            # 2) Light selection tint (10 % opacity ≈ alpha 25).
-            hl = option.palette.highlight().color()
-            hl.setAlpha(25)
-            painter.fillRect(option.rect, hl)
+            # 2) Excel's grey selection tint; the active cell stays clear.
+            view = self.parent()
+            is_current = (view is not None and hasattr(view, "currentIndex")
+                          and view.currentIndex() == index)
+            if not is_current:
+                from .excel_grid import SELECTION_TINT
+                painter.fillRect(option.rect, SELECTION_TINT)
             painter.restore()
             # 3) Draw text/decoration without any selection styling.
             opt2 = QStyleOptionViewItem(option)
@@ -389,13 +404,8 @@ class CellFormatDelegate(QStyledItemDelegate):
                 painter, QRect(r.right() - bw, r.top(), bw, r.height()),
                 self._py_loops.get(key))
 
-        # Draw formula reference border on top.
-        if ref_color:
-            painter.save()
-            pen = QPen(QColor(ref_color), 2.0)
-            painter.setPen(pen)
-            painter.drawRect(option.rect.adjusted(1, 1, -1, -1))
-            painter.restore()
+        # Formula references are outlined as whole ranges by the
+        # selection overlay (excel_grid.paint_ref_ranges).
 
     def _paint_sparkline(self, painter: QPainter, rect, spark: dict):
         """Render a tiny chart inside the cell rect."""

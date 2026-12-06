@@ -69,6 +69,8 @@ def shift_formula(formula: str, d_row: int, d_col: int) -> str:
     Handles Excel-style absolute references:
       $A$1 — both fixed    $A1 — column fixed    A$1 — row fixed
       A1   — both relative
+    A reference pushed off the sheet becomes #REF! (Excel). Function
+    names such as LOG10( and text in quotes are not references.
     """
     import re
 
@@ -81,19 +83,22 @@ def shift_formula(formula: str, d_row: int, d_col: int) -> str:
         if not dollar_col:
             new_col = letter_to_col_index(letters) + d_col
             if new_col < 0:
-                new_col = 0
+                return "#REF!"
             letters = col_index_to_letter(new_col)
         if not dollar_row:
             row_num += d_row
             if row_num < 1:
-                row_num = 1
+                return "#REF!"
 
         return f"{dollar_col}{letters}{dollar_row}{row_num}"
 
-    # Match optional $ before letters and optional $ before digits.
-    return re.sub(
-        r'(\$?)([A-Z]+)(\$?)(\d+)',
-        _shift, formula, flags=re.IGNORECASE)
+    pattern = re.compile(
+        r'(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])',
+        re.IGNORECASE)
+    # Text in quotes stays as it is.
+    parts = re.split(r'("[^"]*")', formula)
+    return "".join(p if p.startswith('"') else pattern.sub(_shift, p)
+                   for p in parts)
 
 
 RANGE_PATTERN = re.compile(

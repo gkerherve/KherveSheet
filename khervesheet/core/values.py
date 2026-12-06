@@ -102,6 +102,10 @@ class CellValues:
         t = self._cell_text(r, c)
         if not t:
             return BLANK
+        if t[0] == "=" and len(t) > 1:
+            # A formula read before it has a value: only a formula that
+            # depends on itself does that. Excel's circular reference: 0.
+            return 0.0
         known = self._precise.get((r, c))
         if known is not None and known[0] == t:
             return known[1]

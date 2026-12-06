@@ -1158,16 +1158,14 @@ class _SelectionOverlay(QWidget):
             painter.drawRect(x, y, w, h)
 
         # Draw fill handle on last (primary) selection range.
+        from .excel_grid import paint_fill_handle, paint_ref_ranges
         s = sel[0]
         br_rect = table.visualRect(
             table.model().index(s.bottomRow(), s.rightColumn()))
         if not br_rect.isNull():
-            hp = self._HANDLE_PX
-            hx = br_rect.right() - hp
-            hy = br_rect.bottom() - hp
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(border_color)
-            painter.drawRect(hx, hy, hp * 2, hp * 2)
+            paint_fill_handle(painter, br_rect, border_color)
+        # The references of the formula being typed, each in its colour.
+        paint_ref_ranges(painter, self._sheet)
 
         painter.end()
 
@@ -1244,6 +1242,11 @@ class SheetWidget(CellValues, QWidget):
         # ── Table ────────────────────────────────────────────────────
         self.table = QTableWidget(rows, cols)
         self.table.setObjectName("SheetGrid")   # stays white when dark
+        from .excel_grid import ExcelHeaderView
+        self.table.setHorizontalHeader(
+            ExcelHeaderView(Qt.Horizontal, self.table))
+        self.table.setVerticalHeader(
+            ExcelHeaderView(Qt.Vertical, self.table))
         self.table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
 
@@ -1407,12 +1410,23 @@ class SheetWidget(CellValues, QWidget):
 
         self.table.setMouseTracking(True)
         self.table.viewport().setMouseTracking(True)
+        from .excel_grid import cell_cursor
+        self.table.viewport().setCursor(cell_cursor())
         self.table.viewport().installEventFilter(self)
         self.table.installEventFilter(self)
         self._formula_bar.installEventFilter(self)
         from .excel_keys import InlineEditorKeys
         self._editor_keys = InlineEditorKeys(self)
         self._fmt_delegate.editor_hook = self._editor_keys.attach
+        self._fmt_delegate.focus_out_hook = self._inline_editor_focus_out
+        # Typing in the formula bar shows in the cell too, and the
+        # references of a formula are coloured in both.
+        from .excel_grid import CellEditMirror, FormulaRefHighlighter
+        self._cell_mirror = CellEditMirror(self)
+        self._bar_ref_hl = FormulaRefHighlighter(
+            self, self._formula_bar.document())
+        self._formula_bar.cursorPositionChanged.connect(
+            self._cell_mirror.sync)
         from .cond_format import attach as _cond_attach
         _cond_attach(self)
         from .auto_filter import attach as _filter_attach
@@ -2256,6 +2270,7 @@ class SheetWidget(CellValues, QWidget):
     # ── Formula entry mode ─────────────────────────────────────────
     def _on_formula_bar_text(self, text):
         """Enter formula mode when the bar text starts with '='."""
+        QTimer.singleShot(0, self._cell_mirror.sync)
         if text.startswith("=") and self._formula_bar.hasFocus():
             if self._formula_entry_cell is None:
                 r = self.table.currentRow()
@@ -2282,6 +2297,7 @@ class SheetWidget(CellValues, QWidget):
     def _exit_formula_mode(self):
         if self._formula_entry_cell is not None:
             self._status_mode("Ready")
+        self._cell_mirror.stop()
         self._formula_entry_cell = None
         self._inline_formula_text = None
         self._inline_formula_cell = None
@@ -2611,6 +2627,7 @@ class SheetWidget(CellValues, QWidget):
         self._apply_formula_bar_text()
 
     def _apply_formula_bar_text(self):
+        self._cell_mirror.stop()
         self._formula_entry_cell = None
         self._inline_formula_text = None
         self._inline_formula_cell = None
@@ -2700,12 +2717,16 @@ class SheetWidget(CellValues, QWidget):
         """Parse cell refs from *text* and highlight them on the grid."""
         from .cellformat import CellFormatDelegate
         delegate = self._fmt_delegate
-        refs = self._parse_cell_refs(text)
+        from .excel_grid import ref_color
         self._ref_tokens = self._parse_ref_tokens(text)
-        colors = CellFormatDelegate.REF_COLORS
         new_highlights = {}
-        for i, key in enumerate(refs):
-            new_highlights[key] = colors[i % len(colors)]
+        # One colour per reference (Excel), every cell of a range in it.
+        for i, tok in enumerate(self._ref_tokens):
+            tok["color"] = ref_color(i)
+            for r in range(tok["r1"], min(tok["r2"], tok["r1"] + 400) + 1):
+                for c in range(tok["c1"],
+                               min(tok["c2"], tok["c1"] + 100) + 1):
+                    new_highlights.setdefault((r, c), tok["color"])
         old = set(delegate._ref_highlights.keys())
         delegate._ref_highlights = new_highlights
         self._ref_highlight_active = bool(new_highlights)
@@ -2714,6 +2735,122 @@ class SheetWidget(CellValues, QWidget):
         for (r, c) in dirty:
             idx = self.table.model().index(r, c)
             self.table.update(idx)
+        self._after_ref_update(text)
+
+    def _after_ref_update(self, text):
+        """Keep the cell editor, the formula bar and the cell mirror
+        showing the same formula, references coloured."""
+        self._sel_overlay.update()
+        editor = self._find_inline_editor()
+        if editor is not None and editor.text() == text:
+            bar = self._formula_bar
+            if bar.text() != text:
+                bar.blockSignals(True)
+                bar.setText(text)
+                bar.blockSignals(False)
+            from .excel_grid import color_line_edit, grow_editor, token_spans
+            grow_editor(self, editor)
+            color_line_edit(editor, token_spans(self, text))
+            self._inline_formula_cell = (self.table.currentRow(),
+                                         self.table.currentColumn())
+            self._inline_formula_text = text
+            self._inline_formula_pos = editor.cursorPosition()
+        mirror = getattr(self, "_cell_mirror", None)
+        if mirror is not None:
+            mirror.sync()
+
+    def _on_inline_editor_closed(self, cell):
+        """The in-cell editor went away (committed or cancelled)."""
+        if self._formula_entry_cell == cell and not (
+                self._formula_bar.hasFocus()):
+            self._formula_entry_cell = None
+        self._inline_formula_cell = None
+        self._inline_formula_text = None
+        self._inline_formula_pos = None
+        self._arrow_nav_active = False
+        self._arrow_nav_pos = None
+        self._arrow_nav_ref_span = None
+        if self._formula_entry_cell is None:
+            self._clear_ref_highlights()
+            self._sel_overlay.update()
+            r, c = self.table.currentRow(), self.table.currentColumn()
+            if r >= 0 and c >= 0 and not self._formula_bar.hasFocus():
+                src = self._cell_formulas.get((r, c))
+                if src is None:
+                    it = self.table.item(r, c)
+                    src = it.text() if it is not None else ""
+                bar = self._formula_bar
+                bar.blockSignals(True)
+                bar.set_python_mode(is_python_source(src))
+                bar.setText(src)
+                bar.blockSignals(False)
+
+    def _click_inserts_ref(self, editor) -> bool:
+        """Excel's Point mode for a click: after an operator, a comma or
+        an opening bracket (or replacing the reference just pointed at)."""
+        text = editor.text()
+        cp = editor.cursorPosition()
+        span = self._arrow_nav_ref_span
+        if self._arrow_nav_active and span and span[1] == cp:
+            return True
+        before = text[:cp].rstrip()
+        return bool(before) and before[-1] in "=+-*/^&,(<>:;%!"
+
+    def _inline_editor_focus_out(self, editor, event) -> bool:
+        """The in-cell editor is losing focus. Returning True keeps the
+        delegate from committing it there and then: the decision waits
+        until the new focus is known (see _after_editor_focus_out)."""
+        if event.reason() == Qt.PopupFocusReason:
+            return False
+        QTimer.singleShot(0, lambda: self._after_editor_focus_out(editor))
+        return True
+
+    def _after_editor_focus_out(self, editor):
+        try:
+            import sip
+        except ImportError:
+            from PyQt5 import sip
+        if sip.isdeleted(editor) or not editor.isVisible():
+            return
+        fw = QApplication.focusWidget()
+        if fw is editor or fw is None:
+            return                     # another app took focus: keep going
+        text = editor.text()
+        r, c = self.table.currentRow(), self.table.currentColumn()
+        in_grid = fw is self.table or self.table.isAncestorOf(fw)
+        wb = self._workbook()
+        # A formula in progress follows the user onto another sheet.
+        other_sheet = (text.startswith("=") and not in_grid
+                       and wb is not None and wb.isAncestorOf(fw))
+        if fw is self._formula_bar or other_sheet:
+            # Clicked into the formula bar (or onto another sheet while
+            # typing a formula): carry on editing there.
+            pos = editor.cursorPosition()
+            self.table.closeEditor(editor,
+                                   QAbstractItemDelegate.RevertModelData)
+            self._inline_formula_cell = None
+            self._inline_formula_text = None
+            bar = self._formula_bar
+            bar.blockSignals(True)
+            bar.setText(text)
+            bar.blockSignals(False)
+            if text.startswith("=") and r >= 0 and c >= 0:
+                self._formula_entry_cell = (r, c)
+                wb = self._workbook()
+                if wb is not None:
+                    wb.set_active_formula(self)
+                self._update_ref_highlights(text)
+            if fw is not bar:
+                return
+            bar.setFocus()
+            bar.setCursorPosition(pos)
+            self._cell_mirror.sync()
+            return
+        if in_grid and text.startswith("="):
+            editor.setFocus()          # still pointing at cells
+            return
+        self.table.commitData(editor)
+        self.table.closeEditor(editor, QAbstractItemDelegate.NoHint)
 
     def _clear_ref_highlights(self):
         """Remove all formula reference highlights."""
@@ -3595,8 +3732,8 @@ class SheetWidget(CellValues, QWidget):
 
     # ── Clipboard operations ─────────────────────────────────────────
     def _cut_selection(self):
-        self._copy_selection()
-        self._clear_selection()
+        from .clipboard_ops import cut_selection
+        cut_selection(self)
 
     def _copy_selection(self):
         sel = self.table.selectedRanges()
@@ -3676,6 +3813,7 @@ class SheetWidget(CellValues, QWidget):
         global _CELL_CLIPBOARD
         _CELL_CLIPBOARD = {
             "text": clip_text, "meta": meta, "charts": charts_data,
+            "origin": (top, left), "sheet": self, "cut": False,
         }
         # Start marching ants around the full bounding box.
         from PyQt5.QtWidgets import QTableWidgetSelectionRange
@@ -3811,155 +3949,8 @@ class SheetWidget(CellValues, QWidget):
         self._clear_marching_ants()
 
     def _paste_clipboard(self):
-        clipboard = QApplication.clipboard()
-        text = clipboard.text()
-        if not text:
-            # If no text but clipboard has an image, paste as embedded
-            mime = clipboard.mimeData()
-            if mime and mime.hasImage():
-                from PyQt5.QtGui import QPixmap
-                pm = QPixmap(mime.imageData())
-                if not pm.isNull():
-                    # Delegate to MainWindow's _place_image via window()
-                    win = self.window()
-                    if hasattr(win, '_place_image'):
-                        win._place_image(pm, "Paste Image")
-            return
-        row = self.table.currentRow()
-        col = self.table.currentColumn()
-        if row < 0 or col < 0:
-            return
-        self._grow_for_paste(row, col, text)
-        # Use the shared in-app metadata only if it matches the clipboard
-        # text (so it follows a copy across sheets, but an external paste
-        # doesn't pick up stale formatting).
-        meta = {}
-        if _CELL_CLIPBOARD and _CELL_CLIPBOARD.get("text") == text:
-            meta = _CELL_CLIPBOARD.get("meta") or {}
-        changes = []
-        old_fmts = {}
-        new_fmts = {}
-        formula_cells = []  # cells that need formula evaluation
-        self.table.blockSignals(True)
-        try:
-            for dr, line in enumerate(text.split("\n")):
-                if not line:
-                    continue
-                for dc, val in enumerate(line.split("\t")):
-                    r, c = row + dr, col + dc
-                    if r >= self.row_count() or c >= self.column_count():
-                        continue
-                    it = self.table.item(r, c)
-                    old = it.text() if it else ""
-                    if val.startswith("="):
-                        # Store formula, register deps, evaluate.
-                        self._cell_formulas[(r, c)] = val
-                        self._register_deps(r, c, val)
-                        dec = self._cell_decimals(r, c)
-                        result = self._evaluate_formula(val, r, c, dec)
-                        display = str(result)
-                        display = self._apply_cell_number_format(
-                            display, r, c)
-                        if it is None:
-                            it = QTableWidgetItem(display)
-                            self.table.setItem(r, c, it)
-                        else:
-                            it.setText(display)
-                        self._shadow[(r, c)] = display
-                        if old != display:
-                            changes.append((r, c, old, display))
-                        formula_cells.append((r, c))
-                    else:
-                        self._cell_formulas.pop((r, c), None)
-                        self._unregister_deps(r, c)
-                        if it is None:
-                            it = QTableWidgetItem(val)
-                            self.table.setItem(r, c, it)
-                        else:
-                            it.setText(val)
-                        self._shadow[(r, c)] = val
-                        if old != val:
-                            changes.append((r, c, old, val))
-                    # Restore metadata from copy
-                    if meta:
-                        dm = meta.get((dr, dc))
-                        if dm:
-                            # =PY cells: the multi-line source was stored in
-                            # metadata to avoid breaking TSV row format.
-                            if "py_formula" in dm:
-                                py_src = dm["py_formula"]
-                                self._cell_formulas[(r, c)] = py_src
-                                self._register_py_deps(r, c, py_src)
-                                try:
-                                    dec = self._cell_decimals(r, c)
-                                    disp = self._evaluate_python(
-                                        py_src, r, c, dec)
-                                except Exception:
-                                    import traceback
-                                    disp = "#PYERR"
-                                    self._py_errors[(r, c)] = \
-                                        traceback.format_exc()
-                                it.setText(disp)
-                                self._shadow[(r, c)] = disp
-                                formula_cells.append((r, c))
-                            if "checkbox" in dm:
-                                it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-                                it.setCheckState(
-                                    Qt.Checked if dm["checkbox"] else Qt.Unchecked)
-                                # Files written before checkboxes had a
-                                # readable value carry empty text.
-                                val = "TRUE" if dm["checkbox"] else "FALSE"
-                                it.setText(val)
-                                self._shadow[(r, c)] = val
-                            if "dropdown" in dm:
-                                self._cell_dropdowns[(r, c)] = dm["dropdown"]
-                                it.setFlags(
-                                    it.flags() & ~Qt.ItemIsEditable)
-                            if "note" in dm:
-                                self._cell_notes[(r, c)] = dm["note"]
-                            if "sparkline" in dm:
-                                self._cell_sparklines[(r, c)] = dm["sparkline"]
-                                self._fmt_delegate._sparklines[(r, c)] = dm["sparkline"]
-                            if "format" in dm:
-                                old_fmts[(r, c)] = _snapshot_format(
-                                    self._cell_formats.get((r, c)))
-                                cf = _snapshot_format(dm["format"])
-                                new_fmts[(r, c)] = cf
-                                self._cell_formats[(r, c)] = cf
-                                self._apply_format_to_item(it, cf)
-        finally:
-            self.table.blockSignals(False)
-        if (changes or old_fmts) and self._undo_stack is not None:
-            self._undo_stack.beginMacro("Paste")
-            if changes:
-                self._undo_stack.push(
-                    BulkCellEditCmd(self, changes, "Paste"))
-            if old_fmts:
-                self._undo_stack.push(
-                    FormatCellsCmd(self, old_fmts, new_fmts, "Paste Format"))
-            self._undo_stack.endMacro()
-        # Recalculate dependents of pasted formula cells.
-        for r, c in formula_cells:
-            self.data_changed.emit(c)
-            self._recalc_dependents(r, c)
-        self._refresh_cross_sheet()
-        # Paste any charts that were inside the copied range.
-        charts_list = (_CELL_CLIPBOARD or {}).get("charts") or []
-        if charts_list and _CELL_CLIPBOARD.get("text") == text:
-            from .graph import EmbeddedChart
-            if not hasattr(self, '_charts'):
-                self._charts = []
-            viewport = self.table.viewport()
-            for cd in charts_list:
-                try:
-                    ch = EmbeddedChart.from_dict(cd, self, viewport)
-                    ch.show()
-                    ch.raise_()
-                    self._charts.append(ch)
-                except Exception:
-                    pass
-        # Clear marching ants after paste.
-        self._clear_marching_ants()
+        from .clipboard_ops import paste_clipboard
+        paste_clipboard(self)
 
     def _clear_selection(self):
         sel = self.table.selectedRanges()
@@ -4533,6 +4524,8 @@ class SheetWidget(CellValues, QWidget):
         w.setCursorPosition(s + len(ref))
         w.blockSignals(False)
         d["ref_len"] = len(ref)
+        if self._arrow_nav_active:
+            self._arrow_nav_ref_span = (s, s + len(ref))
         self._update_ref_highlights(new_text)
 
     def _end_pick_drag(self):
@@ -4737,16 +4730,36 @@ class SheetWidget(CellValues, QWidget):
         """
         r = self.table.currentRow()
         c = self.table.currentColumn()
+        self._inline_formula_cell = None
+        self._inline_formula_text = None
+        self._inline_formula_pos = None
+        # Typing ends Point mode (the next click inserts, not replaces).
+        self._arrow_nav_active = False
+        self._arrow_nav_pos = None
+        self._arrow_nav_ref_span = None
+        # Excel shows what is typed in the cell in the formula bar too.
+        bar = self._formula_bar
+        if bar.text() != text:
+            bar.blockSignals(True)
+            bar.set_python_mode(False)
+            bar.setText(text)
+            bar.blockSignals(False)
+        editor = self._find_inline_editor()
+        if editor is not None:
+            from .excel_grid import grow_editor
+            grow_editor(self, editor)
         if r >= 0 and c >= 0 and text.startswith("="):
-            self._inline_formula_cell = None
-            self._inline_formula_text = None
-            self._inline_formula_pos = None
-            QTimer.singleShot(0, lambda: self._redirect_to_formula_bar(
-                r, c, text))
+            # The formula stays in the cell: references are coloured and
+            # clicking or arrowing to a cell inserts it (Point mode).
+            self._inline_formula_cell = (r, c)
+            self._inline_formula_text = text
+            if editor is not None:
+                self._inline_formula_pos = editor.cursorPosition()
+            self._update_ref_highlights(text)
+            if editor is not None:
+                from .excel_grid import color_line_edit, token_spans
+                color_line_edit(editor, token_spans(self, text))
         else:
-            self._inline_formula_cell = None
-            self._inline_formula_text = None
-            self._inline_formula_pos = None
             self._clear_ref_highlights()
 
     def _redirect_to_formula_bar(self, row, col, text):
@@ -4785,16 +4798,9 @@ class SheetWidget(CellValues, QWidget):
         # Python's sip wrapper, so defer the isinstance check.
         if (obj is self.table.viewport()
                 and event.type() == QEvent.ChildAdded):
-            try:
-                child = event.child()
-                def _try_connect(w=child):
-                    if (isinstance(w, QLineEdit)
-                            and w is not self._formula_bar):
-                        w.textChanged.connect(
-                            self._on_inline_editor_text)
-                QTimer.singleShot(0, _try_connect)
-            except Exception:
-                pass
+            # (The in-cell editor's signals are connected when the
+            # delegate creates it: InlineEditorKeys.attach.)
+            pass
 
         # ── F2 / double-click open the editor in Excel's Edit mode ──
         if ((obj is self.table and event.type() == QEvent.KeyPress
@@ -4808,6 +4814,9 @@ class SheetWidget(CellValues, QWidget):
             text = self._formula_bar.text()
             if text.startswith("="):
                 self._update_ref_highlights(text)
+        if obj is self._formula_bar and event.type() in (
+                QEvent.FocusIn, QEvent.FocusOut):
+            QTimer.singleShot(0, self._cell_mirror.sync)
 
         # ── Formula bar arrow key interception ───────────────────
         if obj is self._formula_bar and event.type() == QEvent.KeyPress:
@@ -4839,42 +4848,6 @@ class SheetWidget(CellValues, QWidget):
         if obj is self.table and event.type() == QEvent.KeyPress:
             key = event.key()
             editor = self._find_inline_editor()
-
-            # ── '=' with no editor → redirect straight to formula bar ──
-            if (key == Qt.Key_Equal and editor is None
-                    and self._formula_entry_cell is None):
-                r = self.table.currentRow()
-                c = self.table.currentColumn()
-                if r >= 0 and c >= 0:
-                    self._formula_entry_cell = (r, c)
-                    self._formula_bar.setText("=")
-                    self._formula_bar.setFocus()
-                    self._formula_bar.setCursorPosition(1)
-                    self._status_mode("Enter")
-                    wb = self._workbook()
-                    if wb is not None:
-                        wb.set_active_formula(self)
-                    return True          # eat the key
-
-            # ── '=' typed into an existing inline editor → redirect ──
-            if (key == Qt.Key_Equal and editor is not None
-                    and not editor.text()):
-                r = self.table.currentRow()
-                c = self.table.currentColumn()
-                if r >= 0 and c >= 0:
-                    self.table.closeEditor(
-                        editor, QAbstractItemDelegate.RevertModelData)
-                    self._inline_formula_cell = None
-                    self._inline_formula_text = None
-                    self._formula_entry_cell = (r, c)
-                    self._formula_bar.setText("=")
-                    self._formula_bar.setFocus()
-                    self._formula_bar.setCursorPosition(1)
-                    self._status_mode("Enter")
-                    wb = self._workbook()
-                    if wb is not None:
-                        wb.set_active_formula(self)
-                    return True          # eat the key
 
             # ── Ctrl+Arrow / Ctrl+Shift+Arrow: jump to data boundary ──
             if (key in (Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right)
@@ -4908,6 +4881,15 @@ class SheetWidget(CellValues, QWidget):
                     self._exit_formula_mode()
                     return True
             elif key in (Qt.Key_Return, Qt.Key_Enter):
+                if editor is None and self._marching_range is not None:
+                    # Excel: Enter pastes the copied cells here, once.
+                    win = self.window()
+                    if hasattr(win, "_paste"):
+                        win._paste()
+                    else:
+                        self._paste_clipboard()
+                    self._clear_marching_ants()
+                    return True
                 # Commit inline edit and move to next row (Excel behavior).
                 r = self.table.currentRow()
                 c = self.table.currentColumn()
@@ -4998,11 +4980,12 @@ class SheetWidget(CellValues, QWidget):
                     and self._ref_token_at(event.pos()) is not None):
                 self.table.viewport().setCursor(Qt.SizeAllCursor)
             else:
+                from .excel_grid import cell_cursor, fill_cursor
                 hr = self._fill_handle_rect()
-                if hr and hr.contains(event.pos()):
-                    self.table.viewport().setCursor(Qt.CrossCursor)
+                if hr and hr.adjusted(-2, -2, 2, 2).contains(event.pos()):
+                    self.table.viewport().setCursor(fill_cursor())
                 else:
-                    self.table.viewport().unsetCursor()
+                    self.table.viewport().setCursor(cell_cursor())
             # Note / comment hover popup
             pos = event.pos()
             idx = self.table.indexAt(pos)
@@ -5059,7 +5042,20 @@ class SheetWidget(CellValues, QWidget):
             inline_editor = None
             saved_text = None
             saved_pos = 0
-            if formula_cell is None:
+            _ed = self._find_inline_editor()
+            skip_insert = False
+            if _ed is not None and _ed.text().startswith("="):
+                # Typing a formula in the cell: the cell editor wins
+                # over any stale formula-bar state.
+                formula_cell = None
+                if not self._click_inserts_ref(_ed):
+                    # "=5" then a click: Excel commits and moves on.
+                    self._inline_formula_cell = None
+                    self._inline_formula_text = None
+                    skip_insert = True
+            if skip_insert:
+                pass
+            elif formula_cell is None:
                 # Check for active inline cell editor with "=" text.
                 editor = self._find_inline_editor()
                 if editor and editor.text().startswith("="):
@@ -5090,8 +5086,17 @@ class SheetWidget(CellValues, QWidget):
                         if inline_editor:
                             cp = inline_editor.cursorPosition()
                             text = inline_editor.text()
+                            span = self._arrow_nav_ref_span
+                            if (self._arrow_nav_active and span
+                                    and span[1] == cp):
+                                # Still pointing: the click replaces the
+                                # reference just inserted (Excel).
+                                cp, text = span[0], text[:span[0]] + \
+                                    text[span[1]:]
+                            inline_editor.blockSignals(True)
                             inline_editor.setText(text[:cp] + ref + text[cp:])
                             inline_editor.setCursorPosition(cp + len(ref))
+                            inline_editor.blockSignals(False)
                             inline_editor.setFocus()
                             self._update_ref_highlights(inline_editor.text())
                             where, ins_start = "editor", cp
@@ -5109,6 +5114,11 @@ class SheetWidget(CellValues, QWidget):
                         else:
                             cp = self._formula_bar.cursorPosition()
                             text = self._formula_bar.text()
+                            span = self._arrow_nav_ref_span
+                            if (self._arrow_nav_active and span
+                                    and span[1] == cp):
+                                cp, text = span[0], text[:span[0]] + \
+                                    text[span[1]:]
                             self._formula_bar.setText(
                                 text[:cp] + ref + text[cp:])
                             self._formula_bar.setCursorPosition(cp + len(ref))
@@ -5116,10 +5126,15 @@ class SheetWidget(CellValues, QWidget):
                             self._update_ref_highlights(
                                 self._formula_bar.text())
                             where, ins_start = "bar", cp
-                        self._arrow_nav_active = False
-                        self._arrow_nav_pos = None
-                        self._arrow_nav_ref_span = None
+                        # Point mode: arrows move on from the clicked
+                        # cell, another click replaces this reference.
+                        self._arrow_nav_active = where is not None
+                        self._arrow_nav_pos = (r, c)
+                        self._arrow_nav_ref_span = (
+                            (ins_start, ins_start + len(ref))
+                            if where is not None else None)
                         if where is not None:
+                            self._status_mode("Point")
                             self._pick_drag = {
                                 "where": where, "anchor": (r, c),
                                 "ins_start": ins_start, "ref_len": len(ref)}
