@@ -390,11 +390,40 @@ def _apply_preset(chart, name: str):
     """Apply a named look to the live axes."""
     fig, ax = chart._figure, chart._ax
     # Start from a plain state so presets don't accumulate.
+    # Everything a preset may change goes back to matplotlib's defaults,
+    # so e.g. Dark then Default leaves no grey labels behind.
+    import matplotlib as mpl
+    rc = mpl.rcParams
     for side in ("top", "right", "bottom", "left"):
         ax.spines[side].set_visible(True)
-        ax.spines[side].set_color("black")
+        ax.spines[side].set_color(rc["axes.edgecolor"])
+        ax.spines[side].set_linewidth(rc["axes.linewidth"])
     ax.grid(False)
-    ax.tick_params(direction="out", labelsize=None)
+    ax.tick_params(direction="out", top=False, right=False,
+                   length=rc["xtick.major.size"],
+                   labelsize=rc["xtick.labelsize"],
+                   colors=rc["xtick.color"],
+                   labelcolor=rc["xtick.labelcolor"]
+                   if rc["xtick.labelcolor"] != "inherit"
+                   else rc["xtick.color"])
+    family = rc["font.family"]
+    for lbl in (ax.title, ax.xaxis.label, ax.yaxis.label,
+                *ax.get_xticklabels(), *ax.get_yticklabels()):
+        lbl.set_fontfamily(family)
+    for lbl in (ax.title, ax.xaxis.label, ax.yaxis.label):
+        lbl.set_color(rc["text.color"])
+    leg = ax.get_legend()
+    if leg is not None:
+        frame = leg.get_frame()
+        if frame is not None:
+            frame.set_facecolor(rc["legend.facecolor"]
+                                if rc["legend.facecolor"] != "inherit"
+                                else "white")
+            frame.set_edgecolor(rc["legend.edgecolor"]
+                                if rc["legend.edgecolor"] != "inherit"
+                                else "0.8")
+        for t in leg.get_texts():
+            t.set_color(rc["text.color"])
     if name == "default":
         fig.set_facecolor("white")
         ax.set_facecolor("white")
