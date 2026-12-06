@@ -10,8 +10,12 @@ name: Release build
 # Asset names are what khervesheet/updater.py looks for:
 #   KherveSheet-<ver>-arm64.dmg / -x86_64.dmg, Setup_KherveSheet_<ver>.exe
 
+# Start it by pushing the commit to release:  git push origin dev:release
+# (workflow_dispatch only works for workflows on the default branch).
 on:
   workflow_dispatch:
+  push:
+    branches: [release]
 
 jobs:
   build:
