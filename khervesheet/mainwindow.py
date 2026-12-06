@@ -1686,6 +1686,11 @@ class MainWindow(QMainWindow):
         return done
 
     def _save_to_excel(self, path: str):
+        from .overlay_scroll import at_origin
+        with at_origin(self._workbook):
+            return self._save_to_excel_now(path)
+
+    def _save_to_excel_now(self, path: str):
         try:
             import openpyxl  # noqa: F401
         except ImportError:
@@ -1709,6 +1714,11 @@ class MainWindow(QMainWindow):
 
     # ── KherveSheet native HDF5 I/O ────────────────────────────────
     def _save_to_ksheet(self, path: str):
+        from .overlay_scroll import at_origin
+        with at_origin(self._workbook):
+            return self._save_to_ksheet_now(path)
+
+    def _save_to_ksheet_now(self, path: str):
         h5py = _import_h5py(self)
         if h5py is None:
             return
@@ -2735,6 +2745,9 @@ class MainWindow(QMainWindow):
                 s._shapes = []
             viewport = s.table.viewport()
             shape = EmbeddedShape.from_dict(sc, viewport)
+            from .shapes import new_uid
+            shape._uid = new_uid()
+            shape._glue = [None, None]
             shape.move(int(sc.get("pos_x", 60)) + 20,
                        int(sc.get("pos_y", 60)) + 20)
             shape.show()
@@ -4072,7 +4085,20 @@ class MainWindow(QMainWindow):
         """A drop-down gallery of every shape, grouped by category in a
         multi-column icon grid (Excel-style)."""
         from .shape_gallery import ShapeGalleryMenu
-        return ShapeGalleryMenu(self._insert_shape, self)
+        return ShapeGalleryMenu(self._draw_shape, self)
+
+    def _draw_shape(self, shape_type="rectangle"):
+        """Excel's way: pick a shape, then drag it out on the grid (a
+        click gives the default size)."""
+        from .plot_layout import is_layout_tab
+        host = self._active_shape_host()
+        if host is None:
+            return
+        if is_layout_tab(host) or not hasattr(host, "table"):
+            self._insert_shape(shape_type)
+            return
+        from . import drawing
+        drawing.start(host, shape_type)
 
     def _insert_shape(self, shape_type="rectangle"):
         """Create an EmbeddedShape on the active sheet (undoable)."""

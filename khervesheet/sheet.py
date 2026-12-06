@@ -1407,6 +1407,9 @@ class SheetWidget(CellValues, QWidget):
         # Grow columns to keep the viewport filled when scrolling right.
         self.table.horizontalScrollBar().valueChanged.connect(
             self._on_hscroll)
+        # Charts, pictures and drawings scroll with the cells.
+        from .overlay_scroll import follow_scroll
+        follow_scroll(self)
 
         self.table.setMouseTracking(True)
         self.table.viewport().setMouseTracking(True)

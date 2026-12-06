@@ -40,7 +40,19 @@ _EP_R = 5       # endpoint-handle radius for line/arrow objects
 
 # Line/arrow types drawn as free two-endpoint segments (drag each end to
 # set angle + length), rather than boxed shapes.
-_SEGMENT_TYPES = ("line", "arrow", "double_arrow")
+_SEGMENT_TYPES = ("line", "arrow", "double_arrow", "elbow", "elbow_arrow",
+                  "curve", "curve_arrow")
+# Segment types whose end carries an arrowhead (and the start, for "both").
+_HEAD_END = ("arrow", "double_arrow", "elbow_arrow", "curve_arrow")
+_HEAD_START = ("double_arrow",)
+# Pen dash styles a shape's outline can take.
+DASHES = {"solid": Qt.SolidLine, "dash": Qt.DashLine, "dot": Qt.DotLine,
+          "dashdot": Qt.DashDotLine}
+
+
+def new_uid() -> str:
+    import uuid
+    return uuid.uuid4().hex[:12]
 
 
 def _is_closed(shape_type) -> bool:
@@ -111,12 +123,14 @@ class DeleteShapeCmd(QUndoCommand):
         super().__init__("Delete Shape")
         self._sheet = sheet
         self._shape = shape
-        self._pos = shape.pos()
+        from .overlay_scroll import content_pos
+        self._pos = content_pos(sheet, shape.pos())   # scroll-proof
         self._size = shape.size()
 
     def undo(self):
+        from .overlay_scroll import view_pos
         self._shape.setParent(_overlay_parent(self._sheet))
-        self._shape.move(self._pos)
+        self._shape.move(view_pos(self._sheet, self._pos))
         self._shape.resize(self._size)
         if self._shape not in self._sheet._shapes:
             self._sheet._shapes.append(self._shape)
@@ -213,6 +227,14 @@ class EmbeddedShape(QWidget):
         self._selected = False
         self._group_id = None
         self._group_drag = None
+        # Identity that connectors glue to, kept in the file.
+        self._uid = new_uid()
+        # Each end of a connector: None, or [uid of a shape, site n/e/s/w].
+        self._glue = [None, None]
+        # Freeform ink: points in 0..1 of the content rect.
+        self._points = []
+        self._dash = "solid"
+        self._geo_before = None
         self._inline_editor = None
 
         # Dragging / resizing / rotating state.
@@ -244,8 +266,25 @@ class EmbeddedShape(QWidget):
 
     def _default_segment_endpoints(self):
         m = _SEG_MARGIN
-        self._lp1 = QPointF(m, self.height() / 2)
-        self._lp2 = QPointF(self.width() - m, self.height() / 2)
+        if self._shape_type in ("elbow", "elbow_arrow"):
+            self._lp1 = QPointF(m, m)
+            self._lp2 = QPointF(self.width() - m, self.height() - m)
+        elif self._shape_type in ("curve", "curve_arrow"):
+            self._lp1 = QPointF(m, self.height() - m)
+            self._lp2 = QPointF(self.width() - m, m)
+        else:
+            self._lp1 = QPointF(m, self.height() / 2)
+            self._lp2 = QPointF(self.width() - m, self.height() / 2)
+
+    def _sites(self):
+        """The shape sites the two ends leave from (None when free)."""
+        return tuple(g[1] if g else None for g in self._glue)
+
+    def _route(self, a, b):
+        """The connector's path from *a* to *b* and the two segments its
+        arrowheads point along: (path, (from, to) at start, at end)."""
+        from .drawing import route_path
+        return route_path(self._shape_type, a, b, self._sites())
 
     # ── Segment (line/arrow) endpoint geometry ────────────────────────
     def _endpoint_parent(self, i):
@@ -258,10 +297,12 @@ class EmbeddedShape(QWidget):
         """Resize/move the widget to bound parent-coord endpoints *p1*,*p2*
         (with margin) and store their widget-local positions."""
         m = _SEG_MARGIN
-        x0 = min(p1.x(), p2.x()) - m
-        y0 = min(p1.y(), p2.y()) - m
-        x1 = max(p1.x(), p2.x()) + m
-        y1 = max(p1.y(), p2.y()) + m
+        p1, p2 = QPointF(p1), QPointF(p2)
+        box = self._route(p1, p2)[0].boundingRect()
+        x0 = min(p1.x(), p2.x(), box.left()) - m
+        y0 = min(p1.y(), p2.y(), box.top()) - m
+        x1 = max(p1.x(), p2.x(), box.right()) + m
+        y1 = max(p1.y(), p2.y(), box.bottom()) + m
         w = max(int(x1 - x0), 2 * m)
         h = max(int(y1 - y0), 2 * m)
         self.setGeometry(int(x0), int(y0), w, h)
@@ -295,6 +336,7 @@ class EmbeddedShape(QWidget):
             "underline": self._underline,
             "text_align": self._text_align,
             "rotation": self._rotation,
+            "dash": self._dash,
         }
 
     def _apply_style(self, d):
@@ -311,6 +353,7 @@ class EmbeddedShape(QWidget):
         self._underline = bool(d.get("underline", self._underline))
         self._text_align = int(d.get("text_align", self._text_align))
         self._rotation = float(d.get("rotation", self._rotation))
+        self._dash = d.get("dash", self._dash) or "solid"
         self.update()
 
     # ── Painting ──────────────────────────────────────────────────────
@@ -354,6 +397,10 @@ class EmbeddedShape(QWidget):
         pen = QPen(QColor(self._outline_color),
                    max(0.0, float(self._outline_width)))
         pen.setJoinStyle(Qt.MiterJoin)
+        pen.setStyle(DASHES.get(self._dash, Qt.SolidLine))
+        if self._shape_type == "freeform":
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
         p.setPen(pen if self._outline_width > 0 else Qt.NoPen)
         st = self._shape_type
         closed = _is_closed(st)
@@ -362,7 +409,11 @@ class EmbeddedShape(QWidget):
         else:
             p.setBrush(Qt.NoBrush)
 
-        shape_defs.draw_shape(p, inner, st)
+        if st == "freeform" and self._points:
+            from .drawing import ink_path
+            p.drawPath(ink_path(self._points, inner))
+        else:
+            shape_defs.draw_shape(p, inner, st)
 
         # Text (all shapes), hidden while the inline editor is open.
         if (self._html or self._text) and self._inline_editor is None:
@@ -394,6 +445,8 @@ class EmbeddedShape(QWidget):
             p.setPen(QPen(QColor("#ffffff"), 1))
             p.setBrush(QColor("#2d8a4e"))
             p.drawEllipse(QPoint(rx, ry), _ROT_R, _ROT_R)
+        from .drawing import paint_sites
+        paint_sites(self, p)
         p.end()
 
     def _endpoint_positions(self):
@@ -411,14 +464,18 @@ class EmbeddedShape(QWidget):
         lp1, lp2 = self._lp1, self._lp2
         lw = float(self._outline_width) if self._outline_width else 1.6
         pen = QPen(QColor(self._outline_color), max(0.6, lw),
-                   Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+                   DASHES.get(self._dash, Qt.SolidLine), Qt.RoundCap,
+                   Qt.RoundJoin)
         p.setPen(pen)
-        p.drawLine(lp1, lp2)
+        path, start, end = self._route(lp1, lp2)
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
         head = 9 + lw * 2
-        if self._shape_type in ("arrow", "double_arrow"):
-            shape_defs._draw_arrowhead(p, lp1, lp2, head)
-        if self._shape_type == "double_arrow":
-            shape_defs._draw_arrowhead(p, lp2, lp1, head)
+        p.setPen(QPen(QColor(self._outline_color), max(0.6, lw)))
+        if self._shape_type in _HEAD_END:
+            shape_defs._draw_arrowhead(p, end[0], end[1], head)
+        if self._shape_type in _HEAD_START:
+            shape_defs._draw_arrowhead(p, start[0], start[1], head)
         # Optional text near the midpoint.
         if (self._html or self._text) and self._inline_editor is None:
             mid = QRectF((lp1.x() + lp2.x()) / 2 - 40,
@@ -426,9 +483,11 @@ class EmbeddedShape(QWidget):
             self._draw_text(p, mid, False)
         # Endpoint handles (hollow circles) when selected.
         if self._selected:
-            p.setPen(QPen(QColor("#3078c6"), 1.4))
-            p.setBrush(QColor("#ffffff"))
-            for lp in (lp1, lp2):
+            for lp, glued in ((lp1, self._glue[0]), (lp2, self._glue[1])):
+                # A glued end is green, as in Office; a free one white.
+                p.setPen(QPen(QColor("#2d8a4e" if glued else "#3078c6"),
+                              1.4))
+                p.setBrush(QColor("#2d8a4e" if glued else "#ffffff"))
                 p.drawEllipse(lp, _EP_R, _EP_R)
         p.end()
 
@@ -466,7 +525,9 @@ class EmbeddedShape(QWidget):
         # Vertical placement: closed shapes anchor text at the top,
         # open shapes (lines/arrows) centre it.
         th = doc.size().height()
-        ty = rect.top() if closed else rect.center().y() - th / 2
+        middle = (not closed
+                  or int(self._text_align) & int(Qt.AlignVCenter))
+        ty = rect.center().y() - th / 2 if middle else rect.top()
         p.save()
         p.translate(rect.left(), ty)
         ctx = QAbstractTextDocumentLayout.PaintContext()
@@ -523,6 +584,8 @@ class EmbeddedShape(QWidget):
         overlay.handle_select_on_press(
             self, bool(ev.modifiers() & Qt.ControlModifier))
         self.update()
+        from .drawing import geometry_snapshot
+        self._geo_before = geometry_snapshot(self)
         if self._is_segment():
             self._drag_ep = self._endpoint_hit(ev.pos())
             self._drag_origin = ev.globalPos()
@@ -593,6 +656,8 @@ class EmbeddedShape(QWidget):
             parent = self.parentWidget()
             new_pt = (parent.mapFromGlobal(ev.globalPos()) if parent
                       else ev.globalPos())
+            from .drawing import snap_end
+            new_pt = snap_end(self, new_pt, ev.modifiers())
             other = self._endpoint_parent(1 - self._drag_ep)
             if self._drag_ep == 0:
                 self._set_endpoints_parent(new_pt, other)
@@ -616,6 +681,10 @@ class EmbeddedShape(QWidget):
             self._rotating = False
             self._push_change(getattr(self, "_rot_before",
                                       self._style_dict()), "Rotate Shape")
+        elif self._geo_before is not None:
+            from .drawing import finish_drag
+            finish_drag(self, self._geo_before, self._drag_ep)
+        self._geo_before = None
         self._drag_origin = None
         self._drag_widget_pos = None
         self._group_drag = None
@@ -625,6 +694,16 @@ class EmbeddedShape(QWidget):
 
     def mouseDoubleClickEvent(self, ev):
         self._begin_inline_edit()
+
+    def moveEvent(self, ev):
+        super().moveEvent(ev)
+        from .drawing import shape_moved
+        shape_moved(self)
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        from .drawing import shape_moved
+        shape_moved(self)
 
     def _deselect_siblings(self):
         sw = _find_sheet_widget(self.parent())
@@ -791,10 +870,15 @@ class EmbeddedShape(QWidget):
             "pos_x": self.pos().x(), "pos_y": self.pos().y(),
             "width": self.width(), "height": self.height(),
             "group_id": self._group_id,
+            "uid": self._uid,
         })
         if self._is_segment():
             d["lp1"] = [self._lp1.x(), self._lp1.y()]
             d["lp2"] = [self._lp2.x(), self._lp2.y()]
+            d["glue"] = [list(g) if g else None for g in self._glue]
+        if self._points:
+            d["points"] = [[round(x, 4), round(y, 4)]
+                           for x, y in self._points]
         return d
 
     @classmethod
@@ -804,6 +888,10 @@ class EmbeddedShape(QWidget):
         sh.move(int(d.get("pos_x", 40)), int(d.get("pos_y", 40)))
         sh.resize(int(d.get("width", 160)), int(d.get("height", 90)))
         sh._group_id = d.get("group_id")
+        sh._uid = d.get("uid") or sh._uid
+        glue = d.get("glue") or [None, None]
+        sh._glue = [list(g) if g else None for g in glue[:2]]
+        sh._points = [tuple(pt) for pt in d.get("points") or []]
         if sh._is_segment():
             if "lp1" in d and "lp2" in d:
                 sh._lp1 = QPointF(*d["lp1"])
@@ -883,6 +971,14 @@ class ShapePropertiesDialog(QDialog):
         self._width.setRange(0, 20)
         self._width.setValue(int(shape._outline_width))
         form.addRow("Line width:", self._width)
+        from PyQt5.QtWidgets import QComboBox
+        self._dash = QComboBox()
+        for key, label in (("solid", "Solid"), ("dash", "Dash"),
+                           ("dot", "Dot"), ("dashdot", "Dash Dot")):
+            self._dash.addItem(label, key)
+        self._dash.setCurrentIndex(max(0, self._dash.findData(
+            shape._dash)))
+        form.addRow("Dash type:", self._dash)
 
         # Rotation (all shapes).
         self._rotation = QSpinBox()
@@ -910,6 +1006,7 @@ class ShapePropertiesDialog(QDialog):
                                  else self._fill_btn.color())
         shape._outline_color = self._outline_btn.color() or "#000000"
         shape._outline_width = float(self._width.value())
+        shape._dash = self._dash.currentData() or "solid"
         shape._rotation = float(self._rotation.value())
         shape._text_color = self._text_btn.color() or "#000000"
         shape._font_size = int(self._font_size.value())

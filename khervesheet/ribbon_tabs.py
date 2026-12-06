@@ -189,6 +189,10 @@ def build_ribbon(win) -> Ribbon:
         b.menu_act("Emoji", xh.emoji(), b.menu("Insert",
                                                           "Emoji"))])
 
+    # ── Draw ────────────────────────────────────────────────────────
+    from .ribbon_draw import build_draw
+    build_draw(rb, b, w, _ic, ACCENT)
+
     # ── Page Layout ─────────────────────────────────────────────────
     grid = b.find("View", "Gridlines", icon=_ic("mdi.grid"))
     heads = b.find("View", "Headings", icon=_ic("mdi.format-header-pound"))

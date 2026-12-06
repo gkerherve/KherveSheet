@@ -158,6 +158,26 @@ _reg("curve", "Curve", "Lines", _curved, line=True)
 _reg("curve_arrow", "Curved Arrow", "Lines", _curved_arrow, line=True)
 
 
+def _scribble(p, r):
+    """Gallery icon for the freeform pen (a stroke is drawn from its own
+    points, not from this)."""
+    path = QPainterPath()
+    path.moveTo(r.left(), r.center().y())
+    path.cubicTo(r.left() + r.width() * 0.3, r.top(),
+                 r.left() + r.width() * 0.4, r.bottom(),
+                 r.center().x(), r.center().y())
+    path.cubicTo(r.left() + r.width() * 0.65, r.top(),
+                 r.left() + r.width() * 0.8, r.bottom(),
+                 r.right(), r.center().y())
+    p.save()
+    p.setBrush(Qt.NoBrush)
+    p.drawPath(path)
+    p.restore()
+
+
+_reg("freeform", "Freeform: Scribble", "Lines", _scribble)
+
+
 # ── Rectangles ──────────────────────────────────────────────────────
 
 def _round_radius(r):
