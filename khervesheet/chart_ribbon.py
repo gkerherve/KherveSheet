@@ -416,6 +416,8 @@ def apply_look(ch, lk: dict) -> None:
             leg.set_loc(lk["legend_loc"])
         except (AttributeError, ValueError):
             pass
+    from .chart_ribbon_more import apply_text_look
+    apply_text_look(ch, lk)
 
 
 def refresh_look(ch) -> None:
@@ -479,14 +481,14 @@ def _axis_title(win, axis, on):
 def _gridlines(win, axis):
     def fn(ch):
         ax = ch._ax
+        from .chart_ribbon_more import axis_state, set_axis
         if axis == "none":
-            ax.grid(False)
+            for d in ("x", "y"):
+                set_axis(ch, d, grid_major_show=False, grid_minor_show=False)
         else:
-            lines = (ax.yaxis if axis == "y" else ax.xaxis).get_gridlines()
-            on = not (lines and lines[0].get_visible())
-            ax.grid(on, axis=axis)
-            ax.set_axisbelow(True)
-        look(ch)["grid"] = _grid_state(ax)
+            on = not axis_state(ch, axis).get("grid_major_show")
+            set_axis(ch, axis, grid_major_show=on)
+        ax.set_axisbelow(True)
     edit(win, "Gridlines", fn)
 
 
@@ -533,8 +535,12 @@ def _quick_layout(win, n):
             ch.set_axis_options(title="")
             _apply_legend(ch, {"visible": False})
             ax.grid(False)
+        from .chart_ribbon_more import set_axis
+        gx = _grid_state(ax) in ("x", "both")
+        gy = _grid_state(ax) in ("y", "both")
+        set_axis(ch, "x", grid_major_show=gx)
+        set_axis(ch, "y", grid_major_show=gy)
         ax.set_axisbelow(True)
-        look(ch)["grid"] = _grid_state(ax)
     edit(win, f"Quick Layout {n}", fn)
 
 
@@ -543,8 +549,12 @@ def _style(win, preset):
         lk = look(ch)
         for k in ("axes_face", "fig_face", "outline", "grid"):
             lk.pop(k, None)
+        for k in ("title_size", "title_bold", "font"):
+            lk.pop(k, None)
         lk["preset"] = preset
         apply_look(ch, lk)
+        from .chart_ribbon_more import recapture_axes
+        recapture_axes(ch)
     edit(win, "Chart Style", fn)
 
 
@@ -586,6 +596,26 @@ def _pick_color(win, title, getter, key, what):
             look(ch)[key] = c.name()
             apply_look(ch, {key: c.name()})
     edit(win, what, fn)
+
+
+def _outline_all(win):
+    _sheet, ch = selected_chart(win)
+    if ch is None:
+        return
+    from matplotlib.colors import to_hex
+    c = QColorDialog.getColor(
+        QColor(to_hex(ch._ax.spines["left"].get_edgecolor())), win,
+        "Axis Outline")
+    if not c.isValid():
+        return
+    from .chart_ribbon_more import set_axis
+
+    def fn(ch):
+        look(ch).pop("outline", None)
+        for d in ("x", "y"):
+            set_axis(ch, d, spine_color=c.name(), sec_spine_color=c.name(),
+                     major_color=c.name(), minor_color=c.name())
+    edit(win, "Outline", fn)
 
 
 def _outline(ch, color):
@@ -656,26 +686,35 @@ def build(rb, b, win) -> None:
     for name, cols in PALETTES.items():
         colors.addAction(_swatch(cols), name,
                          lambda c=cols: _colors(w, c))
+    styles = QMenu(w)
+    styles.setStyleSheet("QMenu { icon-size: 32px; }")
+    for name, key in STYLES:
+        styles.addAction(style_icon(key), name, lambda k=key: _style(w, k))
     design.add_group("Chart Styles", large=[
-        b.menu_act("Change\nColors", colors_icon(), colors)] + [
-        _key(b.act(name, style_icon(key), lambda k=key: _style(w, k)),
-             "Chart Default" if key == "default" else name)
-        for name, key in STYLES])
-    design.add_group("Data", large=[
-        b.act("Select\nData", select_data_icon(),
-              lambda: _call(w, "_open_plot_details", label="Select Data")),
-        b.act("Refresh\nData", refresh_icon(),
-              lambda: _call(w, "_refresh_data", label="Refresh Data"))])
+        b.menu_act("Change\nColors", colors_icon(), colors),
+        _key(b.menu_act("Quick\nStyles", style_icon("clean"), styles),
+             "Quick Styles")])
+    from . import chart_ribbon_more as more
+    w._chart_pick = more._Pick(w)
+    more.axes_group(design, b, w, w._chart_pick)
+    more.grid_group(design, b, w, w._chart_pick)
+    more.legend_group(design, b, w)
     types = QMenu(w)
     for t in CHART_TYPES:
         types.addAction(t, lambda t=t: _chart_type(w, t))
-    design.add_group("Type", large=[
-        b.menu_act("Change\nChart Type", change_type_icon(), types)])
-    design.add_group("Templates", large=[
-        b.act("Save as\nTemplate", template_icon(True),
-              lambda: _call(w, "_save_as_template", label="Save Template")),
-        b.act("Apply\nTemplate", template_icon(False),
-              lambda: _call(w, "_apply_template", label="Apply Template"))])
+    design.add_group("Data", large=[
+        b.act("Select\nData", select_data_icon(),
+              lambda: _call(w, "_open_plot_details", label="Select Data")),
+        b.menu_act("Change\nChart Type", change_type_icon(), types)],
+        rows=[[b.act("Refresh Data", refresh_icon(),
+                     lambda: _call(w, "_refresh_data",
+                                   label="Refresh Data"))],
+              [b.act("Save as Template", template_icon(True),
+                     lambda: _call(w, "_save_as_template",
+                                   label="Save Template"))],
+              [b.act("Apply Template", template_icon(False),
+                     lambda: _call(w, "_apply_template",
+                                   label="Apply Template"))]])
 
     fmt = rb.add_tab("Format")
     fmt.add_group("Current Selection", large=[
@@ -687,34 +726,36 @@ def build(rb, b, win) -> None:
             w, "_open_plot_details"))],
         [b.act("Legend…", xi_legend(), lambda: _call(
             w, "_open_legend_editor"))]])
-    fmt.add_group("Insert Shapes", large=[
-        _key(b.act("Text", annotation_icon("text"),
+    more.series_group(fmt, b, w, w._chart_pick)
+    more.text_group(fmt, b, w)
+    fmt.add_group("Shape Styles", rows=[
+        [b.act("Chart Fill", fill_icon("chart"), lambda: _pick_color(
+            w, "Chart Area Fill", lambda ch: ch._figure.get_facecolor(),
+            "fig_face", "Chart Fill"))],
+        [b.act("Plot Area Fill", fill_icon("plot"), lambda: _pick_color(
+            w, "Plot Area Fill", lambda ch: ch._ax.get_facecolor(),
+            "axes_face", "Plot Area Fill"))],
+        [_key(b.act("Outline", fill_icon("outline"), lambda: _outline_all(w)),
+              "Chart Outline")]])
+    more.chart_group(fmt, b, w)
+    fmt.add_group("Insert Shapes", rows=[
+        [_key(b.act("Text", annotation_icon("text"),
               lambda: _call(w, "_add_text_annotation", label="Add Text")),
              "Chart Text"),
-        _key(b.act("Arrow", annotation_icon("arrow"),
+         _key(b.act("Arrow", annotation_icon("arrow"),
               lambda: _call(w, "_add_arrow_annotation", label="Add Arrow")),
-             "Chart Arrow"),
-        _key(b.act("Line", annotation_icon("line"),
+             "Chart Arrow")],
+        [_key(b.act("Line", annotation_icon("line"),
               lambda: _call(w, "_add_line_annotation", label="Add Line")),
-             "Chart Line"),
-        _key(b.act("Manage", annotation_icon("manage"),
+             "Chart Line")],
+        [_key(b.act("Manage", annotation_icon("manage"),
               lambda: _call(w, "_open_annotations_manager",
-                            label="Annotations")), "Chart Manage")])
-    fmt.add_group("Shape Styles", large=[
-        b.act("Chart\nFill", fill_icon("chart"), lambda: _pick_color(
-            w, "Chart Area Fill", lambda ch: ch._figure.get_facecolor(),
-            "fig_face", "Chart Fill")),
-        b.act("Plot Area\nFill", fill_icon("plot"), lambda: _pick_color(
-            w, "Plot Area Fill", lambda ch: ch._ax.get_facecolor(),
-            "axes_face", "Plot Area Fill")),
-        _key(b.act("Outline", fill_icon("outline"), lambda: _pick_color(
-            w, "Axis Outline", lambda ch: ch._ax.spines["left"].get_edgecolor(),
-            "outline", "Outline")), "Chart Outline")])
+                            label="Annotations")), "Chart Manage")]])
     from . import excel_icons as xi
-    fmt.add_group("Arrange", large=[
-        b.act("Bring\nForward", xi.bring_forward(), lambda: _raise(w, True)),
-        b.act("Send\nBackward", xi.send_backward(),
-              lambda: _raise(w, False))])
+    fmt.add_group("Arrange", rows=[
+        [b.act("Bring Forward", xi.bring_forward(), lambda: _raise(w, True))],
+        [b.act("Send Backward", xi.send_backward(),
+               lambda: _raise(w, False))]])
     sizes = QMenu(w)
     for label, sw, sh in (("Small (320×240)", 320, 240),
                           ("Medium (480×320)", 480, 320),
@@ -727,15 +768,16 @@ def build(rb, b, win) -> None:
     w._chart_lock = QCheckBox("Lock Aspect Ratio")
     w._chart_lock.setFocusPolicy(Qt.NoFocus)
     w._chart_lock.toggled.connect(lambda on: _lock(w, on))
-    fmt.add_group("Size", large=[
-        b.menu_act("Size", xi.size(), sizes)],
-        rows=[[w._chart_h], [w._chart_w], [w._chart_lock]])
     export = QMenu(w)
     for ext in ("png", "pdf", "svg"):
         export.addAction(f"Save as {ext.upper()}…", lambda e=ext: (
             selected_chart(w)[1] and selected_chart(w)[1]._export_image(e)))
-    fmt.add_group("Export", large=[
-        b.menu_act("Export\nImage", export_icon(), export)])
+    fmt.add_group("Size", rows=[
+        [w._chart_h, _key(b.menu_act("Presets", xi.size(), sizes),
+                          "Chart Size Presets")],
+        [w._chart_w, _key(b.menu_act("Export", export_icon(), export),
+                          "Chart Export")],
+        [w._chart_lock]])
 
     w._chart_tabs = (design, fmt)
     for t in w._chart_tabs:
@@ -812,6 +854,8 @@ def sync_size(win) -> None:
     _sheet, ch = selected_chart(win)
     if ch is None or not hasattr(win, "_chart_h"):
         return
+    if getattr(win, "_chart_pick", None) is not None:
+        win._chart_pick.refresh(ch)
     for box, v in ((win._chart_h, ch.height()), (win._chart_w, ch.width())):
         box.spin.blockSignals(True)
         box.spin.setValue(v)

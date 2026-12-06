@@ -1644,6 +1644,10 @@ class EmbeddedChart(QWidget):
             from .chart_ribbon import apply_look
             chart._look = dict(look)
             apply_look(chart, chart._look)
+            # Axis settings made after a style preset win over it.
+            from .axis_dialog import AxisPropertiesDialog
+            for direction, st in (chart._axis_props or {}).items():
+                AxisPropertiesDialog._apply_dir_static(chart, direction, st)
         # Restore annotations.
         for ad in d.get("annotations", []):
             atype = ad.get("type")

@@ -337,6 +337,13 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "Colour behind the plotted data only, inside the axes.", ""),
     "Chart Outline": ("Axis Outline",
         "Colour of the axis lines framing the plot.", ""),
+    "Quick Styles": ("Chart Quick Styles",
+        "Ready-made looks for the whole chart: Default, Clean, Minimal, "
+        "Publication, Dark and more.", "Undo brings the old look back."),
+    "Chart Size Presets": ("Chart Size Presets",
+        "Common chart sizes: slide, half page, journal column.", ""),
+    "Chart Export": ("Export Chart",
+        "Saves the selected chart as a PNG, PDF or SVG file.", ""),
     "Export Image": ("Export Image",
         "Saves the selected chart as a PNG, PDF or SVG file.",
         "SVG and PDF stay sharp at any size."),

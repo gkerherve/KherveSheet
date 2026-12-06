@@ -115,6 +115,15 @@ _FONTS = ["Default", "Arial", "Times New Roman", "Courier New",
           "Helvetica"]
 
 
+def _minor_locator(mpl_axis, count):
+    """Minor ticks that suit the axis scale (AutoMinorLocator only
+    works on linear axes; a log axis gets 2…9 between decades)."""
+    import matplotlib.ticker as mticker
+    if mpl_axis.get_scale() in ("log", "symlog", "logit"):
+        return mticker.LogLocator(subs="auto")
+    return mticker.AutoMinorLocator(count)
+
+
 class AxisPropertiesDialog(QDialog):
     """Two-tab axis dialog: Bottom (X) and Left (Y).
 
@@ -1239,7 +1248,7 @@ class AxisPropertiesDialog(QDialog):
         minor_dir = _TICK_DIRECTIONS[st["minor_dir"]][1]
         if st["minor_show"]:
             mpl_axis.set_minor_locator(
-                mticker.AutoMinorLocator(st["minor_count"]))
+                _minor_locator(mpl_axis, st["minor_count"]))
             ax.tick_params(
                 axis=ax_str, which='minor',
                 direction=minor_dir,
@@ -1521,7 +1530,7 @@ class AxisPropertiesDialog(QDialog):
         minor_dir = _TICK_DIRECTIONS[st.get("minor_dir", 0)][1]
         if st.get("minor_show", False):
             mpl_axis.set_minor_locator(
-                mticker.AutoMinorLocator(st.get("minor_count", 5)))
+                _minor_locator(mpl_axis, st.get("minor_count", 5)))
             ax.tick_params(
                 axis=ax_str, which='minor',
                 direction=minor_dir,
