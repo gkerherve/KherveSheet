@@ -31,6 +31,7 @@ fi
 VERSION="0.1.0"
 if [[ -f "$ROOT/khervesheet/VERSION" ]]; then
   VERSION="$(tr -d '[:space:]' < "$ROOT/khervesheet/VERSION")"
+  VERSION="${VERSION%%+*}"     # the updater matches digits and dots only
 fi
 ARCH="$(uname -m)"
 DMG="$OUT_DIR/KherveSheet-${VERSION}-${ARCH}.dmg"

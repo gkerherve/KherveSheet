@@ -1,0 +1,154 @@
+name: Release build
+
+# Builds every download from one commit, so all four carry the same
+# 0.1.<n>: macOS Apple Silicon and Intel DMGs, the Windows installer and
+# portable zip, and a Linux AppImage and tar.gz. Uploads workflow
+# artifacts only. Publishing goes to the shared gkerherve/Kherve-Downloads
+# repo under a khervesheet-v<ver> tag, which this repo's token cannot
+# write, so it is done afterwards, deliberately, with gh.
+#
+# Asset names are what khervesheet/updater.py looks for:
+#   KherveSheet-<ver>-arm64.dmg / -x86_64.dmg, Setup_KherveSheet_<ver>.exe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15,       target: macos-arm64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+          - { os: windows-latest, target: windows }
+          - { os: ubuntu-22.04,   target: linux-x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      QT_QPA_PLATFORM: offscreen      # icon generation and launch checks
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # version = commit count
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Linux system libraries (Qt xcb, FUSE for AppImages)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libegl1 libgl1 \
+            libopengl0 libnss3 libxcomposite1 libxdamage1 libxrandr2 \
+            libxtst6 libasound2 file
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Freeze the version string
+        # The bundle ships no .git; without this file the app reports 0.1.0.
+        run: |
+          COUNT=$(git rev-list --count HEAD)
+          SHA=$(git rev-parse --short HEAD)
+          printf '0.1.%s+%s' "$COUNT" "$SHA" > khervesheet/VERSION
+          echo "VERSION=0.1.$COUNT" >> "$GITHUB_ENV"
+          cat khervesheet/VERSION
+
+      - name: Freeze with PyInstaller
+        run: pyinstaller KherveSheet.spec --noconfirm
+
+      # ── macOS ────────────────────────────────────────────────────
+      - name: Check the .app and build the DMG
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          test -x dist/kSheet.app/Contents/MacOS/KherveSheet
+          plutil -p dist/kSheet.app/Contents/Info.plist \
+            | grep -E 'CFBundleIdentifier|CFBundleShortVersionString'
+          find dist/kSheet.app -name 'libhdf5*' | grep -q . \
+            || { echo "h5py missing from the bundle" >&2; exit 1; }
+          chmod +x tools/make_dmg.sh
+          tools/make_dmg.sh
+          ls -lh installer/
+          test -f "installer/KherveSheet-$VERSION-$(uname -m).dmg"
+
+      # ── Windows ──────────────────────────────────────────────────
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Installer and portable zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          test-path dist\KherveSheet\KherveSheet.exe | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" KherveSheet_setup.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path dist\KherveSheet -DestinationPath "installer\KherveSheet_$env:VERSION.zip" -Force
+          Copy-Item "installer\Setup_KherveSheet_$env:VERSION.exe" installer\KherveSheet-Setup.exe
+          Get-ChildItem installer | Format-Table Name, Length
+
+      # ── Linux ────────────────────────────────────────────────────
+      - name: AppImage and tar.gz
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          test -x dist/KherveSheet/KherveSheet
+          mkdir -p installer
+          tar -C dist -czf "installer/KherveSheet-$VERSION-linux-x86_64.tar.gz" KherveSheet
+          A=AppDir; mkdir -p $A/usr/lib
+          cp -a dist/KherveSheet $A/usr/lib/KherveSheet
+          printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/lib/KherveSheet/KherveSheet" "$@"\n' > $A/AppRun
+          chmod +x $A/AppRun
+          python -c "from PIL import Image; im=Image.open('build/KherveSheet.ico'); im.size=max(im.info.get('sizes',[im.size])); im.save('$A/khervesheet.png')"
+          printf '[Desktop Entry]\nType=Application\nName=kSheet\nExec=KherveSheet %%F\nIcon=khervesheet\nCategories=Office;Spreadsheet;Science;\n' > $A/khervesheet.desktop
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool $A "installer/KherveSheet-$VERSION-x86_64.AppImage"
+          ls -lh installer/
+
+      - name: Launch check (headless, 20 s)
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then B=dist/kSheet.app/Contents/MacOS/KherveSheet; else B=dist/KherveSheet/KherveSheet; fi
+          "$B" > launch.log 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "still running after 20 s: ok"
+          else wait $pid; echo "exited early with $?"; cat launch.log; exit 1; fi
+
+      - name: Launch check (Windows, 20 s)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\KherveSheet\KherveSheet.exe -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { Write-Error "exited early with $($p.ExitCode)"; exit 1 }
+          Stop-Process $p -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KherveSheet-${{ env.VERSION }}-${{ matrix.target }}
+          path: |
+            installer/*.dmg
+            installer/*.exe
+            installer/*.zip
+            installer/*.AppImage
+            installer/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
