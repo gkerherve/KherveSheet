@@ -116,13 +116,17 @@ def stamp(w, text: str) -> None:
 
 class _GridKeys(QObject):
     """Keys that only mean something while the grid itself has focus
-    (in a cell editor they type): Ctrl+Space, Shift+Space, Ctrl+End."""
+    (in a cell editor they type): Ctrl+Space, Shift+Space, Ctrl+End.
+    Also: Delete, Backspace or ⌘/Ctrl+Backspace delete a selected chart
+    (undoably) instead of clearing the cells under it."""
 
     def __init__(self, w):
         super().__init__(w)
         self.w = w
 
     def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.KeyPress and self._delete_chart(obj, ev):
+            return True
         if ev.type() != QEvent.KeyPress or not isinstance(obj, QTableWidget):
             return False
         s = self.w._active_sheet()
@@ -150,6 +154,41 @@ class _GridKeys(QObject):
                 t.setCurrentCell(lr, lc)
             return True
         return False
+
+
+    def _delete_chart(self, obj, ev) -> bool:
+        if ev.key() not in (Qt.Key_Delete, Qt.Key_Backspace):
+            return False
+        mods = ev.modifiers() & ~(Qt.KeypadModifier | Qt.ControlModifier
+                                  | Qt.MetaModifier)
+        if mods:                          # Shift / Alt + Delete: not ours
+            return False
+        try:
+            if obj.window() is not self.w:
+                return False
+        except (AttributeError, RuntimeError):
+            return False
+        from PyQt5.QtWidgets import (QAbstractSpinBox, QComboBox,
+                                     QLineEdit, QPlainTextEdit, QTextEdit)
+        if isinstance(obj, (QLineEdit, QTextEdit, QPlainTextEdit,
+                            QAbstractSpinBox, QComboBox)):
+            return False                  # typing somewhere
+        s = self.w._active_sheet()
+        ch = getattr(s, "_selected_chart", None) if s else None
+        try:
+            if ch is None or not ch.isVisible():
+                return False
+        except RuntimeError:
+            return False
+        if getattr(ch, "_selected_ann_idx", -1) >= 0:
+            ch._delete_selected_annotation()   # an annotation goes first
+            return True
+        ch._close_chart()
+        s._selected_chart = None
+        from . import chart_ribbon
+        chart_ribbon.update(self.w)
+        self.w._status_msg("Chart deleted (Ctrl+Z to undo)", 2500)
+        return True
 
 
 def last_used(s) -> tuple:
