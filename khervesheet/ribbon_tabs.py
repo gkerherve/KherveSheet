@@ -119,7 +119,13 @@ def build_ribbon(win) -> Ribbon:
 
     # File button → the File menu; Excel has no menu bar, so on Windows
     # and Linux the bar goes (macOS keeps its global one).
-    rb.set_file_menu(b.menu("File"))
+    # File opens the backstage over the window, as in Excel and kSlide.
+    from . import backstage
+    file_btn = rb.set_file_menu(b.menu("File"))
+    file_btn.setMenu(None)
+    file_btn.setPopupMode(QToolButton.DelayedPopup)
+    file_btn.setToolTip("File: new, open, save, share and export")
+    file_btn.clicked.connect(lambda: backstage.show(w))
 
     collapse = b.act("Collapse the Ribbon", _ic("mdi.chevron-up"),
                      lambda: rb.set_collapsed(not rb.is_collapsed()),
