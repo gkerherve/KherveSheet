@@ -41,7 +41,7 @@ def sine_cosine():
     for i, a in enumerate(angles):
         sr = TS + 2 + i
         rows.append([a, f"=RADIANS(A{sr})", f"=SIN(RADIANS(A{sr}))",
-                     f"=COS(RADIANS(A{sr}))", f"=TAN(RADIANS(A{sr}))"])
+                     f"=COS(RADIANS(A{sr}))", f"=IF(MOD(A{sr},180)=90,\"undefined\",TAN(RADIANS(A{sr})))"])
     s.table(TS, 0, headers=["Angle°", "Radians", "sin", "cos", "tan"],
             rows=rows, number_format="0.0000", banded=True, align_data="center")
     r0, r1 = TS + 1, TS + len(angles)

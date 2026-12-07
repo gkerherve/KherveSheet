@@ -260,7 +260,7 @@ def build() -> str:
     s.set(PROG_START + 2, COL_D, "Done")
     s.fmt(PROG_START + 2, COL_D, bold=True, align="right",
           font_color="#217346")
-    s.set(PROG_START + 2, COL_E, "0")
+    s.set(PROG_START + 2, COL_E, "4")
     s.fmt(PROG_START + 2, COL_E, bold=True, align="center",
           bg=PALETTE["good"], number_format="0")
 
@@ -306,31 +306,15 @@ def build() -> str:
     # But the library requires ALL series be bound or none.
     # We'll use 1-row binding for each series.
 
-    done_row_0based = PROG_START + 2     # 0-based
-    remaining_row_0based = PROG_START + 3  # 0-based
-
+    # One series over the Done and Remaining cells (E43:E44), so the
+    # two bars follow those cells as they change.
     s.chart(
-        [
-            Series(
-                x=[0], y=[0.0],
-                label="Done", plot_type="Bar",
-                color=PALETTE["good"],
-                y_col=COL_E, x_col=None,
-                row_start=done_row_0based,
-                row_end=done_row_0based,
-            ),
-            Series(
-                x=[1], y=[0.0],
-                label="Remaining", plot_type="Bar",
-                color=PALETTE["warn"],
-                y_col=COL_E, x_col=None,
-                row_start=remaining_row_0based,
-                row_end=remaining_row_0based,
-            ),
-        ],
+        [Series(x=[0, 1], y=[4.0, 6.0], label="Tasks", plot_type="Bar",
+                color=PALETTE["header"], y_col=COL_E,
+                row_start=PROG_START + 2, row_end=PROG_START + 3)],
         at=(540, 330), size=(280, 200),
         title="Tasks Progress", xlabel="", ylabel="Tasks",
-        grid=True, legend=True,
+        grid=True, legend=False, categories=["Done", "Remaining"],
     )
 
     # ════════════════════════════════════════════════════════════════

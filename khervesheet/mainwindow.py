@@ -166,6 +166,11 @@ class MainWindow(QMainWindow):
         ct = getattr(self._workbook, '_combined_tab', None)
         if ct is not None:
             ct._undo_stack = self._undo_stack
+        # Charts come and go through the undo stack: follow them.
+        if not getattr(self, '_layout_sync_wired', False):
+            self._layout_sync_wired = True
+            self._undo_stack.indexChanged.connect(
+                lambda _i: self._workbook.sync_layout_tab())
         for s in self._workbook.all_sheets():
             s._undo_stack = self._undo_stack
             self._apply_live_spell_to(s)
@@ -2525,6 +2530,7 @@ class MainWindow(QMainWindow):
             wb.ensure_layout_tabs()
             if layout_settings:
                 wb._combined_tab.apply_settings(layout_settings)
+            wb.sync_layout_tab()
 
             # Now that every sheet exists, resolve cross-sheet formulas
             # (a Sheet2!… formula may have loaded before its source sheet).

@@ -167,6 +167,17 @@ class Series:
         return props
 
 
+#: The look every authored chart gets unless ``chart(look=...)`` says
+#: otherwise: kSheet's Clean preset (no top/right frame, soft grey axes)
+#: with a light grid both ways, a bold title and readable labels.  It is
+#: stored as the chart's saved look, so kSheet applies it on open.
+DEFAULT_LOOK = {"preset": "clean", "grid": "both", "title_size": 12,
+                "title_bold": True, "label_size": 10, "tick_size": 9}
+#: Look for spectra and other plots meant for a paper.
+PUBLICATION_LOOK = {"preset": "publication", "title_size": 12,
+                    "title_bold": True, "label_size": 10, "tick_size": 9}
+
+
 # ── Sheet ────────────────────────────────────────────────────────────
 
 class Sheet:
@@ -377,8 +388,13 @@ class Sheet:
     def chart(self, series: Sequence[Series], *, at=(480, 40),
               size=(420, 300), title="", xlabel="X", ylabel="Y",
               grid=True, legend=True, xscale="linear",
-              yscale="linear") -> "Sheet":
+              yscale="linear", look: Optional[dict] = None,
+              categories: Optional[Sequence[str]] = None) -> "Sheet":
         """Add a matplotlib chart overlay built from *series*.
+
+        *categories* labels the X ticks (bar charts of named items).
+        *look* is the chart's saved look (``DEFAULT_LOOK`` when omitted;
+        ``PUBLICATION_LOOK``, or ``{}`` for plain matplotlib).
 
         If **every** series sets ``y_col`` (see :class:`Series`), the
         chart is bound to the sheet and updates live when those columns
@@ -387,12 +403,17 @@ class Sheet:
         """
         ser_dicts = []
         for s in series:
+            props = s._props()
+            # Lines a little heavier than matplotlib's 1.5 by default.
+            if s.plot_type in ("Line", "Line+Symbol", "Step") and \
+                    "linewidth" not in props:
+                props["linewidth"] = 2.0
             ser_dicts.append({
                 "x": np.asarray(s.x, dtype=float),
                 "y": np.asarray(s.y, dtype=float),
                 "label": s.label,
                 "plot_type": s.plot_type,
-                "props": s._props(),
+                "props": props,
             })
         ch = {
             "series": ser_dicts,
@@ -401,7 +422,10 @@ class Sheet:
             "title": title, "xlabel": xlabel, "ylabel": ylabel,
             "xscale": xscale, "yscale": yscale, "grid": bool(grid),
             "legend_visible": bool(legend),
+            "look": dict(DEFAULT_LOOK if look is None else look),
         }
+        if not grid and ch["look"].get("grid"):
+            ch["look"]["grid"] = "none"
         bound = [s for s in series if s.y_col is not None]
         if bound:
             if len(bound) != len(series):
@@ -412,8 +436,34 @@ class Sheet:
             xcols = {s.x_col for s in series if s.x_col is not None}
             if len(xcols) == 1:
                 ch["x_col"] = int(next(iter(xcols)))
+        if not categories and bound and all(
+                x.plot_type == "Bar" for x in series) and \
+                all(x.x_col is None for x in series):
+            categories = self._text_labels(series[0].row_start,
+                                           series[0].row_end)
+        if categories:
+            ch["cat_labels"] = [str(c) for c in categories]
         self._charts.append(ch)
         return self
+
+    def _text_labels(self, r0, r1):
+        """Column A of rows *r0*..*r1* when every one is plain text (the
+        names a bar chart's bars stand for), else None."""
+        if r0 is None or r1 is None:
+            return None
+        out = []
+        for r in range(int(r0), int(r1) + 1):
+            v = self._cells.get((r, 0), "")
+            v = "" if v is None else str(v)
+            try:
+                float(v)
+                return None
+            except ValueError:
+                pass
+            if not v or v.startswith("="):
+                return None
+            out.append(v)
+        return out
 
     def equation(self, latex: str, *, at=(480, 360), fontsize=20,
                  color="#000000", bg_color=None, border_color=None,
@@ -502,7 +552,11 @@ class Sheet:
             cg.attrs["yscale"] = ch["yscale"]
             cg.attrs["grid"] = ch["grid"]
             cg.attrs["legend_visible"] = ch["legend_visible"]
-            cg.attrs["legend_size"] = 8
+            cg.attrs["legend_size"] = 9
+            if ch.get("cat_labels"):
+                cg.attrs["cat_labels"] = json.dumps(ch["cat_labels"])
+            if ch.get("look"):
+                cg.attrs["rest"] = json.dumps({"look": ch["look"]})
             # Live data-binding to sheet columns.
             if ch.get("x_col") is not None:
                 cg.attrs["x_col"] = int(ch["x_col"])

@@ -161,6 +161,25 @@ class WorkbookWidget(QWidget):
             idx = self.tabs.indexOf(tab)
         bar.setTabButton(idx, QTabBar.RightSide, None)
         bar.setTabButton(idx, QTabBar.LeftSide, None)
+        self.sync_layout_tab()
+
+    def sync_layout_tab(self):
+        """Show the Layout tab only when it has something to lay out: a
+        chart in some sheet, or shapes drawn on the layout itself.  An
+        empty one only said "No plots yet"."""
+        tab = self._combined_tab
+        if tab is None:
+            return
+        idx = self.tabs.indexOf(tab)
+        if idx < 0:
+            return
+        show = bool(getattr(tab, "_shapes", None)) or any(
+            getattr(s, "_charts", None) for s in self.all_sheets())
+        if self.tabs.isTabVisible(idx) == show:
+            return
+        if not show and self.tabs.currentIndex() == idx:
+            self.tabs.setCurrentIndex(0)
+        self.tabs.setTabVisible(idx, show)
 
     def _on_current_changed(self, idx):
         w = self.tabs.widget(idx)

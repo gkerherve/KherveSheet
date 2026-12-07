@@ -113,13 +113,13 @@ def build() -> str:
         s.set(r, 9, round(float(weight[i]), 4))
 
     s.note(9, 8,
-           "Temperature vs weight% data.  The =PY cell in column L "
+           "Temperature vs weight% data.  The =PY cell in B15 "
            "computes the DTG and fills the result table above.",
            kind="note")
 
     # ── =PY cell: col 11 (L), row 10 (sheet row 11) ──────────────────
     # Reads: B4..B9 (region bounds), I11:I886 (T), J11:J886 (weight)
-    # Writes region results to D10:G12
+    # Writes region results to D11:G13
     last_row = 10 + N   # sheet row last_row+1
 
     py_code = "\n".join([
@@ -138,8 +138,11 @@ def build() -> str:
         "m = np.isfinite(T_arr) & np.isfinite(W_arr)",
         "T_arr, W_arr = T_arr[m], W_arr[m]",
         "",
-        "# DTG = -dW/dT  (positive for mass loss)",
-        "dtg = -np.gradient(W_arr, T_arr)",
+        "# DTG = -dW/dT  (positive for mass loss), from the weight",
+        "# smoothed over 21 points: a derivative magnifies the noise",
+        "k = np.ones(21) / 21",
+        "W_s = np.convolve(np.pad(W_arr, 10, mode='edge'), k, mode='valid')",
+        "dtg = -np.gradient(W_s, T_arr)",
         "",
         "# Per-region: mass loss % and peak DTG temperature",
         "regions = [('Region 1', r1s, r1e),",
@@ -157,9 +160,9 @@ def build() -> str:
         "    result_rows.append([name, f'{ts:.0f}-{te:.0f}',",
         "                        round(float(loss), 3), round(float(t_peak), 1)])",
         "",
-        "# Write results: D10:G12 -> rows 9..11, cols 3..6",
+        "# Write results: D11:G13, under the header row",
         "for i, row in enumerate(result_rows):",
-        "    base_row = f'{10 + i}'",
+        "    base_row = f'{11 + i}'",
         "    ks_set(f'D{base_row}', row[0])",
         "    ks_set(f'E{base_row}', row[1])",
         "    ks_set(f'F{base_row}', row[2])",
@@ -167,11 +170,11 @@ def build() -> str:
         "        ks_set(f'G{base_row}', row[3])",
         "",
         "# Plot: weight on left axis, DTG on right axis",
-        "fig, ax1 = plt.subplots(figsize=(7, 4.5))",
+        "fig, ax1 = plt.subplots(figsize=(6, 3.8))",
         "ax2 = ax1.twinx()",
         "",
         "ax1.plot(T_arr, W_arr, color='#4472c4', linewidth=2.0, label='Weight %')",
-        "ax2.plot(T_arr, dtg, color='#ed7d31', linewidth=1.5,",
+        "ax2.plot(T_arr, dtg, color='#ed7d31', linewidth=1.8,",
         "         linestyle='--', label='DTG')",
         "",
         "# Mark step temperatures",
@@ -194,15 +197,13 @@ def build() -> str:
         "h1, l1 = ax1.get_legend_handles_labels()",
         "h2, l2 = ax2.get_legend_handles_labels()",
         "ax1.legend(h1+h2, l1+l2, fontsize=9, loc='lower left')",
-        "ax1.grid(True, alpha=0.3)",
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(10, 11, py_code)
-    s.fmt(10, 11, italic=True, font_color="#555555")
-    s.col_width(11, 280)
-    s.set(10, 12, "Analysis cell (col L) — Ctrl+Enter to re-run")
-    s.fmt(10, 12, italic=True, font_color="#888888")
+    # Under the result table (B15), clear of the data in I:J.
+    s.formula(14, 1, py_code)
+    s.set(13, 1, "Analysis cell (B15) — Ctrl+Enter to re-run")
+    s.fmt(13, 1, italic=True, font_color="#888888")
 
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(

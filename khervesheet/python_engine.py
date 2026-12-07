@@ -441,6 +441,12 @@ class PythonRuntime:
     def _exec_with_value(code, g):
         """Exec all but a trailing expression, eval the trailing expr."""
         tree = ast.parse(code, "<py-cell>", "exec")
+        from .core.figure_style import figure_style
+        with figure_style():
+            return PythonRuntime._run_tree(tree, g)
+
+    @staticmethod
+    def _run_tree(tree, g):
         if tree.body and isinstance(tree.body[-1], ast.Expr):
             last = ast.Expression(tree.body[-1].value)
             head = ast.Module(body=tree.body[:-1], type_ignores=[])
