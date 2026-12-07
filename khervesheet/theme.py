@@ -19,7 +19,7 @@ the Free Software Foundation, either version 3 of the License, or
 """
 from __future__ import annotations
 
-from PyQt5.QtCore import QPointF, QRectF, QSettings, Qt
+from PyQt5.QtCore import QPointF, QRectF, QSettings, QSize, Qt
 from PyQt5.QtGui import (
     QColor, QIcon, QIconEngine, QImage, QPainter, QPainterPath, QPen,
     QPixmap,
@@ -233,6 +233,26 @@ def saved_is_dark() -> bool:
 
 # ── icons that follow the theme ─────────────────────────────────────
 
+def _exact_pixmap(icon: QIcon, size: QSize, mode, state) -> QPixmap:
+    """*size* device pixels of *icon*, as an icon engine must return.
+
+    With AA_UseHighDpiPixmaps, QIcon.pixmap(size) multiplies the size by
+    the application's ratio, which is that of its sharpest screen. On a
+    plain monitor beside a Retina one the window asked this engine for
+    32 pixels, got 64, and drew them as 64 points: every ribbon icon
+    doubled in size the moment the window reached the second screen."""
+    app = QApplication.instance()
+    ratio = max(1.0, float(app.devicePixelRatio())) if app else 1.0
+    ask = QSize(max(1, round(size.width() / ratio)),
+                max(1, round(size.height() / ratio)))
+    pm = icon.pixmap(ask, mode, state)
+    if not pm.isNull() and (pm.width() > size.width()
+                            or pm.height() > size.height()):
+        pm = pm.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    pm.setDevicePixelRatio(1.0)
+    return pm
+
+
 class _DarkAware(QIconEngine):
     """Paints the wrapped icon as is on the light theme; on the dark one,
     greys are flipped (dark strokes light, white paper dark) and colours
@@ -247,11 +267,11 @@ class _DarkAware(QIconEngine):
         return _DarkAware(self._icon)
 
     def pixmap(self, size, mode, state):
-        pm = self._icon.pixmap(size, mode, state)
+        pm = _exact_pixmap(self._icon, size, mode, state)
         if not is_dark() or pm.isNull():
             return pm
-        key = (pm.cacheKey(), size.width(), size.height(), int(mode),
-               int(state))
+        key = (self._icon.cacheKey(), size.width(), size.height(),
+               int(mode), int(state))
         out = self._cache.get(key)
         if out is None:
             out = _flip_greys(pm)
