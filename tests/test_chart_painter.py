@@ -1,5 +1,5 @@
 """Format Painter on charts: the next chart clicked takes the look of the
-selected one and keeps its own data, titles and size; Ctrl+Z undoes it.
+selected one and keeps its own data, titles and place; Ctrl+Z undoes it.
 
 Copyright (C) 2026 Gwilherm Kerherve
 
@@ -50,6 +50,8 @@ def win():
                                "series": [{"index": 0, "color": "#d62728",
                                            "marker": "s",
                                            "markersize": 9}]})
+    win_src = w._active_sheet()._charts[0]
+    win_src.resize(win_src.width() + 120, win_src.height() + 60)
     ex_ok("insert_chart", {
         "sheet_name": S, "chart_type": "Line", "x_range": "A2:A6",
         "y_range": "C2:C6", "title": "Target", "x_label": "Depth",
@@ -86,9 +88,10 @@ def test_target_takes_the_look_and_keeps_its_content(win):
     assert got["series"][0]["color"] == "#d62728"
     assert got["series"][0]["marker"] == "s"
     # Its own content.
-    for k in ("title", "xlabel", "ylabel", "pos_x", "pos_y", "width",
-              "height", "y_cols"):
+    for k in ("title", "xlabel", "ylabel", "pos_x", "pos_y", "y_cols"):
         assert got[k] == before[k], k
+    # The size is the source's.
+    assert (got["width"], got["height"]) == (want["width"], want["height"])
     assert got["series"][0]["plot_type"] == "Line"
     assert got["series"][0]["y"] == before["series"][0]["y"]
     # The source's fixed limits are not copied.

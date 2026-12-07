@@ -5,9 +5,9 @@ data.
 What is copied is everything about how a chart looks: the style preset
 and colours, each series' colour, line, marker and fill (series 1 to
 series 1, and so on), the axes (scale, reversed, fonts, ticks, spines,
-grid), the legend, the margins and the bar / pie / heatmap settings.
+grid), the legend, the size, the margins and the bar / pie / heatmap settings.
 What stays the target's own is what it shows: its data and columns,
-chart kind, title and axis titles, fixed axis limits, size and place,
+chart kind, title and axis titles, fixed axis limits, its place,
 trendlines and annotations.
 
 Copyright (C) 2026 Gwilherm Kerherve
@@ -25,7 +25,7 @@ from PyQt5.QtCore import QEvent, QObject, Qt, QTimer
 from PyQt5.QtWidgets import QApplication
 
 #: Saved chart keys that are content, not look: they stay the target's.
-CONTENT = {"series", "pos_x", "pos_y", "width", "height", "title",
+CONTENT = {"series", "pos_x", "pos_y", "title",
            "xlabel", "ylabel", "top_label", "right_label", "x_col",
            "y_cols", "cat_labels", "time_x", "header_row", "trendlines",
            "annotations"}
@@ -73,7 +73,8 @@ def painted(src: dict, dst: dict) -> dict:
                if k not in GENERAL_CONTENT}
         for k in ("title", "xlabel", "ylabel"):
             new[k] = dst.get(k, "")
-        new["fig_width"], new["fig_height"] = dst.get("width"), dst.get(
+        # The size is copied too, so the general settings follow it.
+        new["fig_width"], new["fig_height"] = src.get("width"), src.get(
             "height")
         out["general_props"] = new
     else:
