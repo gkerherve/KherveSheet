@@ -4104,13 +4104,14 @@ class MainWindow(QMainWindow):
         sheet = self._active_sheet()
         if not sheet:
             return
-        from .equation import (
-            EmbeddedEquation, EquationDialog, InsertEquationCmd)
+        from .equation import EmbeddedEquation, InsertEquationCmd
         if latex is None:
-            dlg = EquationDialog(parent=self)
-            if dlg.exec_() != QDialog.Accepted or not dlg.latex.strip():
+            # The Word-style editor shared with kSlide and kTeX.
+            from .mathedit.equation_editor import EquationEditorDialog
+            dlg = EquationEditorDialog(self, show_layout=False)
+            if dlg.exec_() != QDialog.Accepted or not dlg.latex().strip():
                 return
-            eq = EmbeddedEquation(dlg.latex, dlg.fontsize, dlg.color,
+            eq = EmbeddedEquation(dlg.latex(), 20, "#000000",
                                   sheet.table.viewport())
         else:
             eq = EmbeddedEquation(latex, 20, "#000000",

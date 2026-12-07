@@ -83,6 +83,19 @@ def render_latex(latex: str, fontsize: int = 20,
     body = (latex or "").strip()
     if not body:
         body = r"\ "
+    # The Word-style layout first, so the grid shows the equation exactly
+    # as the equation editor drew it (matrices and \text included).
+    # Same size as before: the widget shows the pixmap at half its pixels.
+    if not body.startswith("$"):
+        try:
+            from .mathedit import mathbox, mathlayout
+            img = mathlayout.render_image(
+                mathbox.parse_latex(body), fontsize * _RENDER_DPI / 144,
+                display=True, ink=QColor(color))
+            if not img.isNull():
+                return QPixmap.fromImage(img)
+        except Exception:
+            pass
     expr = body if body.startswith("$") else "$" + body + "$"
     prop = FontProperties(size=fontsize)
     try:
@@ -412,6 +425,7 @@ class EmbeddedEquation(QWidget):
     def contextMenuEvent(self, ev):
         menu = QMenu(self)
         menu.addAction("Edit Equation…", self._open_editor)
+        menu.addAction("Format Equation…", self._open_format)
         menu.addAction("Copy LaTeX", self._copy_latex)
         menu.addSeparator()
         overlay.add_arrange_actions(menu, self)
@@ -422,6 +436,20 @@ class EmbeddedEquation(QWidget):
     # ── Editing ───────────────────────────────────────────────────────
 
     def _open_editor(self):
+        """The Word-style equation editor (as in kSlide and kTeX) for the
+        maths; size, colour and frame stay as they are."""
+        from .mathedit.equation_editor import EquationEditorDialog
+        dlg = EquationEditorDialog(self.window(), initial_latex=self._latex,
+                                   show_layout=False)
+        if dlg.exec_() != QDialog.Accepted or not dlg.latex().strip():
+            return
+        old = self._state()
+        new = (dlg.latex(),) + tuple(old[1:])
+        if new != old:
+            self._push_edit(old, new)
+
+    def _open_format(self):
+        """Size, colour, background and border (the classic dialog)."""
         old = self._state()
         dlg = EquationDialog(self._latex, self._fontsize, self._color,
                              parent=self, bg_color=self._bg_color,
@@ -430,15 +458,18 @@ class EmbeddedEquation(QWidget):
         if dlg.exec_() == QDialog.Accepted:
             new = (dlg.latex, dlg.fontsize, dlg.color, dlg.bg_color,
                    dlg.border_color, dlg.border_width)
-            if new == old:
-                return
-            pos = self.pos()
-            self._apply_state(*new)
-            self._render()
-            self.move(pos)
-            stack = _find_undo_stack(self.parent())
-            if stack is not None:
-                stack.push(EditEquationCmd(self, old, new))
+            if new != old:
+                self._push_edit(old, new)
+
+    def _push_edit(self, old, new):
+        """Apply *new* in place, as one undoable step."""
+        pos = self.pos()
+        self._apply_state(*new)
+        self._render()
+        self.move(pos)
+        stack = _find_undo_stack(self.parent())
+        if stack is not None:
+            stack.push(EditEquationCmd(self, old, new))
 
     def _render_keep_pos(self):
         """Re-render but keep current top-left position."""

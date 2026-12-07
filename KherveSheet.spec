@@ -51,6 +51,7 @@ datas = [
     ("khervesheet/splash.jpg", "khervesheet"),         # the start-up picture
     ("khervesheet/app_icon.png", "khervesheet"),       # the app mark
     ("khervesheet/buymeacoffee_qr.png", "khervesheet"),  # Buy me a coffee
+    ("khervesheet/mathedit/fonts", "khervesheet/mathedit/fonts"),  # maths font
 ]
 
 # Bake the resolved version into the frozen build — a PyInstaller bundle
