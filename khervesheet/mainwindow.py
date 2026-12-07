@@ -1539,7 +1539,7 @@ class MainWindow(QMainWindow):
     # ── Excel I/O ────────────────────────────────────────────────────
     def _load_excel(self, path: str):
         try:
-            import openpyxl
+            import openpyxl  # noqa: F401
         except ImportError:
             QMessageBox.warning(
                 self, "Missing Library",
@@ -1548,142 +1548,15 @@ class MainWindow(QMainWindow):
             return
         self._show_progress(True)
         try:
-            # data_only=False keeps the formula text (=SUM(...)); a second
-            # pass with data_only=True provides Excel's last-computed values
-            # so cells display correctly the moment they load, before our
-            # own engine recalculates them.
-            wb_f = openpyxl.load_workbook(path, data_only=False)
-            try:
-                wb_v = openpyxl.load_workbook(path, data_only=True)
-            except Exception:
-                wb_v = None
-
-            wb = self._workbook
-            # Replace the existing sheet tabs with one tab per worksheet.
-            for s in wb.all_sheets():
-                idx = wb.tabs.indexOf(s)
-                if idx >= 0:
-                    wb.tabs.removeTab(idx)
-                    s.deleteLater()
-
-            from . import excel_import
-            theme_palette = excel_import.build_theme_palette(wb_f)
-
-            titles = wb_f.sheetnames
-            total = sum((wb_f[t].max_row or 0) for t in titles) or 1
-            done = 0
-            first = None
-            sheet_by_title = {}
-            for title in titles:
-                ws_f = wb_f[title]
-                ws_v = wb_v[title] if wb_v is not None else None
-                sheet = wb.add_sheet(title)
-                sheet_by_title[title] = sheet
-                if first is None:
-                    first = sheet
-                done = self._fill_sheet_from_excel(
-                    sheet, ws_f, ws_v, done, total, theme_palette)
-
-            wb.ensure_layout_tabs()
-            self._wire_undo_to_sheets()
-            if first is not None:
-                wb.tabs.setCurrentWidget(first)
-
-            # Reconstruct charts, pictures and floating text boxes now
-            # that the sheet viewports exist as valid parent widgets.
-            from . import excel_import
-            for title in titles:
-                try:
-                    excel_import.import_charts(
-                        sheet_by_title[title], wb_f[title], sheet_by_title)
-                except Exception:
-                    pass
-            excel_import.import_drawings(path, sheet_by_title)
-            self._status_msg(
-                f"Loaded {len(titles)} sheet(s) from {path}", 5000)
+            from .excel_import import load_xlsx
+            n = load_xlsx(self, path)
+            self._status_msg(f"Loaded {n} sheet(s) from {path}", 5000)
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             QMessageBox.warning(self, "Import Error", str(e))
         finally:
             self._show_progress(False)
-
-    @staticmethod
-    def _excel_value_str(v) -> str:
-        """Format an openpyxl cell value for grid display."""
-        if isinstance(v, bool):
-            return "TRUE" if v else "FALSE"
-        if isinstance(v, float) and v == int(v):
-            return str(int(v))
-        return str(v)
-
-    def _fill_sheet_from_excel(self, sheet, ws_f, ws_v, done, total,
-                               theme_palette=None):
-        """Populate one SheetWidget from a worksheet, preserving
-        formulas.  Returns the running progress counter."""
-        from PyQt5.QtWidgets import QTableWidgetItem
-        from . import excel_import
-        n_rows = ws_f.max_row or 0
-        n_cols = ws_f.max_column or 0
-        sheet.table.blockSignals(True)
-        sheet.table.setColumnCount(max(n_cols, 1))
-        sheet.table.setRowCount(max(n_rows, 1))
-        sheet._refresh_headers()
-        uncached = []
-        for r in range(n_rows):
-            done += 1
-            self._progress.setValue(int(100 * done / total))
-            QApplication.processEvents()
-            for c in range(n_cols):
-                xl_cell = ws_f.cell(r + 1, c + 1)
-                fv = xl_cell.value
-                cmt = getattr(xl_cell, "comment", None)
-                if cmt is not None and getattr(cmt, "text", None):
-                    sheet._cell_notes[(r, c)] = {
-                        "text": cmt.text, "kind": "comment"}
-                formula = None
-                if isinstance(fv, str) and fv.startswith("="):
-                    formula = fv
-                elif fv is not None:
-                    # Array/data-table formulas carry their text here.
-                    t = getattr(fv, "text", None)
-                    if isinstance(t, str) and t.startswith("="):
-                        formula = t
-                if formula is not None:
-                    sheet._cell_formulas[(r, c)] = formula
-                    sheet._register_deps(r, c, formula)
-                    cached = (ws_v.cell(r + 1, c + 1).value
-                              if ws_v is not None else None)
-                    if cached is not None:
-                        display = self._excel_value_str(cached)
-                    else:
-                        display = str(sheet._evaluate_formula(
-                            formula, r, c, sheet._cell_decimals(r, c)))
-                        uncached.append((r, c))
-                    sheet.table.setItem(r, c, QTableWidgetItem(display))
-                    sheet._shadow[(r, c)] = display
-                else:
-                    val = self._excel_value_str(fv) if fv is not None else ""
-                    sheet.table.setItem(r, c, QTableWidgetItem(val))
-                    sheet._shadow[(r, c)] = val
-                # Import visual formatting (fill, font, borders, align).
-                cf = excel_import.cell_format_from_xl(xl_cell, theme_palette)
-                if cf is not None:
-                    sheet._cell_formats[(r, c)] = cf
-                    it = sheet.table.item(r, c)
-                    if it is not None:
-                        sheet._apply_format_to_item(it, cf)
-        # If Excel never cached values, our engine must compute them; a
-        # second pass resolves simple forward references.
-        for _ in range(2 if uncached else 0):
-            for (r, c) in uncached:
-                fm = sheet._cell_formulas.get((r, c))
-                res = str(sheet._evaluate_formula(
-                    fm, r, c, sheet._cell_decimals(r, c)))
-                it = sheet.table.item(r, c)
-                if it is not None:
-                    it.setText(res)
-                sheet._shadow[(r, c)] = res
-        sheet.table.blockSignals(False)
-        return done
 
     def _save_to_excel(self, path: str):
         from .overlay_scroll import at_origin
@@ -1789,6 +1662,12 @@ class MainWindow(QMainWindow):
                         sg.attrs['col_designations'] = json.dumps(
                             {str(k): v
                              for k, v in sheet._col_designations.items()})
+
+                    # Column number formats.
+                    if sheet._col_formats:
+                        sg.attrs['col_formats'] = json.dumps(
+                            {str(k): v
+                             for k, v in sheet._col_formats.items()})
 
                     # Insert-ops metadata (notes, links, dropdowns).
                     from .insert_ops import save_insert_data
@@ -2186,6 +2065,15 @@ class MainWindow(QMainWindow):
                         sheet._col_designations = {
                             int(k): v for k, v in d.items()}
                         sheet._refresh_headers()
+
+                    # Column number formats.
+                    cf_json = sg.attrs.get('col_formats', '')
+                    if isinstance(cf_json, bytes):
+                        cf_json = cf_json.decode('utf-8')
+                    if cf_json:
+                        sheet._col_formats.update(
+                            {int(k): v
+                             for k, v in json.loads(cf_json).items()})
 
                     # Insert-ops metadata (notes, links, dropdowns).
                     iops_json = sg.attrs.get('insert_ops', '')

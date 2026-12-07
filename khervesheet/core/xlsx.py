@@ -204,6 +204,52 @@ _EXCEL_FUNCTIONS = {
     "SWITCH", "TAN", "TANH", "TEXT", "TIME", "TODAY", "TRIM", "TRUE",
     "TRUNC", "TYPE", "UPPER", "VALUE", "VLOOKUP", "WEEKDAY", "XOR",
     "YEAR",
+    # Excel functions the app also has (financial, engineering, stats).
+    "ACCRINT", "ACCRINTM", "ACOT", "ACOTH", "ADDRESS", "AREAS",
+    "AVERAGEA", "AVERAGEIF", "AVERAGEIFS", "BASE", "BIN2DEC", "BIN2HEX",
+    "BIN2OCT", "CEILING.MATH", "COMBINA", "COMPLEX", "CONVERT", "CORREL",
+    "COT", "COTH", "CSC", "CSCH", "DATEVALUE", "DAYS360", "DB", "DDB",
+    "DEC2BIN", "DEC2HEX", "DEC2OCT", "DECIMAL", "DELTA", "DISC", "DOLLAR",
+    "DOLLARDE", "DOLLARFR", "DURATION", "EDATE", "EFFECT", "EOMONTH",
+    "ERF", "ERFC", "ERROR.TYPE", "FACTDOUBLE", "FIXED", "FLOOR.MATH",
+    "FORECAST", "FREQUENCY", "FVSCHEDULE", "GEOMEAN", "GESTEP", "HARMEAN",
+    "HEX2BIN", "HEX2DEC", "HEX2OCT", "IMABS", "IMAGINARY", "IMARGUMENT",
+    "IMCONJUGATE", "IMCOS", "IMDIV", "IMEXP", "IMLN", "IMLOG10",
+    "IMLOG2", "IMPOWER", "IMPRODUCT", "IMREAL", "IMSIN", "IMSQRT",
+    "IMSUB", "IMSUM", "INDIRECT", "INTERCEPT", "INTRATE", "ISEVEN",
+    "ISODD", "ISOWEEKNUM", "ISPMT", "ISREF", "LINEST", "LOOKUP", "MAXA",
+    "MDETERM", "MDURATION", "MINA", "MINVERSE", "MIRR", "MMULT", "MODE",
+    "MROUND", "MULTINOMIAL", "N", "NA", "NETWORKDAYS", "NETWORKDAYS.INTL",
+    "NOMINAL", "NUMBERVALUE", "OCT2BIN", "OCT2DEC", "OCT2HEX", "OFFSET",
+    "PERCENTRANK", "PRICE", "PRICEDISC", "PRICEMAT", "QUARTILE",
+    "RECEIVED", "ROMAN", "RSQ", "SEC", "SECH", "SLN", "SLOPE", "SQRTPI",
+    "STDEVA", "STDEVP", "STDEVPA", "SUBTOTAL", "SUMX2MY2", "SUMX2PY2",
+    "SUMXMY2", "SYD", "T", "TEXTJOIN", "TIMEVALUE", "TRANSPOSE", "TREND",
+    "TRIMMEAN", "UNICHAR", "UNICODE", "VAR", "VARA", "VARP", "VARPA",
+    "WEEKNUM", "WORKDAY", "WORKDAY.INTL", "XIRR", "XLOOKUP", "XNPV",
+    "YEARFRAC", "YIELD", "YIELDDISC", "YIELDMAT", "MAXIFS", "MINIFS",
+    "XMATCH", "UNIQUE", "FILTER", "SEQUENCE", "SORTBY", "LET",
+    "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "NORM.DIST", "NORM.INV",
+    "NORM.S.DIST", "NORM.S.INV", "PERCENTILE.INC", "PERCENTILE.EXC",
+    "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL",
+    "CEILING.PRECISE", "FLOOR.PRECISE", "AGGREGATE", "DAYS", "CONCAT",
+    "TEXTBEFORE", "TEXTAFTER", "TEXTSPLIT", "VSTACK", "HSTACK",
+}
+
+#: Functions newer than Excel 2007: in the file they carry Excel's
+#: "_xlfn." prefix, or Excel shows #NAME? until each is re-entered.
+_XLFN = {
+    "ACOT", "ACOTH", "AGGREGATE", "BASE", "CEILING.MATH",
+    "CEILING.PRECISE", "COMBINA", "CONCAT", "COT", "COTH", "CSC", "CSCH",
+    "DAYS", "DECIMAL", "ERF.PRECISE", "FILTER", "FLOOR.MATH",
+    "FLOOR.PRECISE", "HSTACK", "IFNA", "IFS", "ISOWEEKNUM", "LET",
+    "MAXIFS", "MINIFS", "MODE.SNGL", "NETWORKDAYS.INTL", "NORM.DIST",
+    "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE",
+    "PERCENTILE.EXC", "PERCENTILE.INC", "QUARTILE.EXC", "QUARTILE.INC",
+    "RANK.AVG", "RANK.EQ", "SEC", "SECH", "SEQUENCE", "SORT", "SORTBY",
+    "STDEV.P", "STDEV.S", "SWITCH", "TEXTAFTER", "TEXTBEFORE",
+    "TEXTJOIN", "TEXTSPLIT", "UNICHAR", "UNICODE", "UNIQUE", "VAR.P",
+    "VAR.S", "VSTACK", "WORKDAY.INTL", "XLOOKUP", "XMATCH", "XOR",
 }
 
 # Pattern for function names in a formula (word before open-paren).
@@ -233,15 +279,24 @@ def _is_excel_compatible(formula: str) -> bool:
 
 
 def _formula_for_excel(formula: str) -> str:
-    """Prepare a KherveSheet formula for Excel.
+    """Prepare a KherveSheet formula for Excel: functions newer than
+    Excel 2007 get the "_xlfn." prefix the file format needs (text in
+    quotes is left alone).  The leading '=' is preserved."""
+    def fix(chunk):
+        return _FUNC_RE.sub(
+            lambda m: ("_xlfn." if m.group(1).upper() in _XLFN
+                       and not m.group(0).lower().startswith("_xlfn.")
+                       else "") + m.group(0), chunk)
+    parts = re.split(r'("(?:[^"]|"")*")', formula)
+    return "".join(p if i % 2 else fix(p) for i, p in enumerate(parts))
 
-    Replaces ^ (power) with Excel-compatible syntax and normalises
-    function names.  The leading '=' is preserved.
-    """
-    # KherveSheet uses ^ for power like Excel, but the internal compiler
-    # converts it to **.  The raw stored formula still has ^, so it's
-    # already Excel-compatible.  Just return it as-is.
-    return formula
+
+def formula_from_excel(formula: str) -> str:
+    """An Excel formula as typed: without the file's "_xlfn." /
+    "_xlws." prefixes."""
+    if not isinstance(formula, str) or "_xl" not in formula:
+        return formula
+    return re.sub(r"_xlfn\.(?:_xlws\.)?|_xlws\.", "", formula)
 
 
 # ── Chart references ─────────────────────────────────────────────────

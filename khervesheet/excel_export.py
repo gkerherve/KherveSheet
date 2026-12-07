@@ -1,4 +1,8 @@
-"""Rich Excel (.xlsx) export — formatting, merged cells, charts, images.
+"""Rich Excel (.xlsx) export: exact values and number formats, cell
+styles, merged cells, sizes, notes, links, dropdowns, conditional
+formats, native charts (pictures for the types Excel lacks), real Excel
+shapes and connectors, and a hidden kSheet layer for the rest
+(xlsx_layer), so the file opens in Excel and comes back whole.
 
 Copyright (C) 2026 Gwilherm Kerherve
 
@@ -8,19 +12,14 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 """
 
-import io
-import re
-from typing import TYPE_CHECKING
 
 from PyQt5.QtCore import Qt
 
-from .core.xlsx import (  # noqa: F401 (shared with KherveCELL)
-    _EXCEL_FUNCTIONS, _convert_number_format, _formula_for_excel,
-    _hex_to_argb, _is_excel_compatible,
+from .core.xlsx import (
+    _convert_number_format, _formula_for_excel, _hex_to_argb,
+    _is_excel_compatible,
 )
-
-if TYPE_CHECKING:
-    from .sheet import SheetWidget
+from .xlsx_charts import add_picture, png_hash
 
 
 # ── Pixel ↔ Excel unit conversions ───────────────────────────────────
@@ -89,11 +88,30 @@ def _qt_alignment_to_xl(qt_align: int):
     return horiz, vert
 
 
-def _apply_cell_format(ws_cell, cf):
+def xl_number_format(fmt: str) -> str:
+    """One of our number formats as an Excel format code."""
+    if not fmt:
+        return "General"
+    if fmt.startswith("Percent:"):
+        try:
+            n = int(fmt.split(":", 1)[1])
+        except ValueError:
+            n = 0
+        return "0" + ("." + "0" * n if n else "") + "%"
+    if fmt.startswith("Accounting"):
+        sym = fmt.split(":", 1)[1] if ":" in fmt else "$"
+        q = f'"{sym}" ' if sym else ""
+        return (f'_({q}* #,##0.00_);_({q}* (#,##0.00);'
+                f'_({q}* "-"??_);_(@_)')
+    if fmt == "Fraction":
+        return "# ?/?"
+    return _convert_number_format(fmt)
+
+
+def _apply_cell_format(ws_cell, cf, number_format=None):
     """Apply a CellFormat to an openpyxl cell."""
     from openpyxl.styles import Font, PatternFill, Border, Alignment
 
-    # Font
     font_kw = {}
     if cf.bold is not None:
         font_kw["bold"] = cf.bold
@@ -111,27 +129,20 @@ def _apply_cell_format(ws_cell, cf):
     if font_kw:
         ws_cell.font = Font(**font_kw)
 
-    # Fill
     if cf.bg_color:
         ws_cell.fill = PatternFill(
             start_color=_hex_to_argb(cf.bg_color),
             end_color=_hex_to_argb(cf.bg_color),
             fill_type="solid")
 
-    # Borders
     border_kw = {}
-    if cf.border_top is not None:
-        border_kw["top"] = _make_side(cf.border_top)
-    if cf.border_bottom is not None:
-        border_kw["bottom"] = _make_side(cf.border_bottom)
-    if cf.border_left is not None:
-        border_kw["left"] = _make_side(cf.border_left)
-    if cf.border_right is not None:
-        border_kw["right"] = _make_side(cf.border_right)
+    for side in ("top", "bottom", "left", "right"):
+        spec = getattr(cf, f"border_{side}")
+        if spec is not None:
+            border_kw[side] = _make_side(spec)
     if border_kw:
         ws_cell.border = Border(**border_kw)
 
-    # Alignment
     align_kw = {}
     if cf.alignment is not None:
         h, v = _qt_alignment_to_xl(cf.alignment)
@@ -139,25 +150,132 @@ def _apply_cell_format(ws_cell, cf):
         align_kw["vertical"] = v
     if cf.wrap_text is not None:
         align_kw["wrap_text"] = cf.wrap_text
+    if cf.indent:
+        align_kw["indent"] = int(cf.indent)
+        align_kw.setdefault("horizontal", "left")
+    if cf.rotation:
+        rot = int(cf.rotation)
+        # Excel: 1–90 counter-clockwise, 91–180 clockwise, 255 stacked.
+        align_kw["text_rotation"] = rot if rot >= 0 or rot == 255 \
+            else 90 - rot
     if align_kw:
         ws_cell.alignment = Alignment(**align_kw)
 
-    # Number format
-    if cf.number_format:
-        ws_cell.number_format = _convert_number_format(cf.number_format)
+    nf = cf.number_format or number_format
+    if nf:
+        ws_cell.number_format = xl_number_format(nf)
+
+
+# ── Cell values: the exact number behind the text ────────────────────
+def _parse_date(text, fmt):
+    import datetime
+    pattern = fmt.split(":", 1)[1] if ":" in fmt else (
+        "%Y-%m-%d" if fmt.startswith("Date") else "%H:%M:%S")
+    for pat in (pattern, "%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y",
+                "%H:%M:%S", "%H:%M"):
+        try:
+            dt = datetime.datetime.strptime(text, pat)
+        except ValueError:
+            continue
+        if fmt.startswith("Time") and dt.year == 1900:
+            return dt.time()
+        return dt
+    return None
+
+
+def _plain_number(text, fmt):
+    """The number a formatted text shows (12.50% → 0.125), or None."""
+    t = text.strip()
+    neg = t.startswith("(") and t.endswith(")")
+    t = t.strip("()").replace(",", "").replace("\u00a0", "").strip()
+    for sym in ("$", "€", "£", "¥", "₹"):
+        t = t.replace(sym, "")
+    t = t.strip()
+    pct = t.endswith("%")
+    t = t.rstrip("%").strip()
+    if t == "-" and fmt.startswith("Accounting"):
+        return 0.0
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    if pct:
+        v /= 100.0
+    return -v if neg else v
+
+
+def _number_out(v):
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        return int(v)
+    return v
+
+
+def cell_value(sheet, r, c, text, fmt, checkbox=False):
+    """What to write for a cell showing *text*: its exact number, a
+    date, TRUE/FALSE, or the text."""
+    if checkbox:
+        return text.strip().upper() == "TRUE"
+    if text == "":
+        return None
+    known = getattr(sheet, "_precise", {}).get((r, c))
+    if known is not None and known[0] == text:
+        return _number_out(float(known[1]))
+    fmt = fmt or ""
+    if fmt.startswith(("Date", "Time")):
+        try:
+            return _number_out(float(text))
+        except ValueError:
+            dt = _parse_date(text, fmt)
+            if dt is not None:
+                return dt
+    if fmt and fmt not in ("General", "Text"):
+        v = _plain_number(text, fmt)
+        if v is not None:
+            return _number_out(v)
+    if fmt != "Text":
+        try:
+            return _number_out(float(text))
+        except ValueError:
+            pass
+        up = text.strip().upper()
+        if up in ("TRUE", "FALSE"):
+            return up == "TRUE"
+    if text.startswith("\u25ae "):            # a =PY object chip
+        return text[2:]
+    return text
+
+
+def _safe_names(tabs, indices):
+    out, used = {}, set()
+    for i, si in enumerate(indices):
+        name = tabs.tabText(si)
+        safe = name[:31]
+        for a, b in (("/", "-"), ("\\", "-"), ("?", ""), ("*", ""),
+                     ("[", "("), ("]", ")"), (":", "-")):
+            safe = safe.replace(a, b)
+        safe = safe.strip("'") or f"Sheet{i + 1}"
+        base, n = safe, 2
+        while safe.lower() in used or safe == "kSheet_data":
+            safe = f"{base[:28]} ({n})"
+            n += 1
+        used.add(safe.lower())
+        out[si] = (name, safe)
+    return out
+
+
+def _rename_refs(formula, renames):
+    """Point sheet references at the names the sheets got in Excel."""
+    import re as _re
+    for old, new in renames:
+        q_new = "'" + new.replace("'", "''") + "'"
+        formula = formula.replace("'" + old.replace("'", "''") + "'!",
+                                  q_new + "!")
+        formula = _re.sub(r"(?<![\w'.])" + _re.escape(old) + "!",
+                          q_new + "!", formula)
+    return formula
 
 
 # ── Overlay → image helpers ──────────────────────────────────────────
-
-def _chart_to_png_bytes(chart) -> bytes:
-    """Render an EmbeddedChart's matplotlib figure to PNG bytes."""
-    buf = io.BytesIO()
-    fig = chart._figure
-    fig.savefig(buf, format="png", dpi=150,
-                bbox_inches="tight", pad_inches=0.05,
-                facecolor=fig.get_facecolor(), edgecolor="none")
-    return buf.getvalue()
-
 
 def _pixmap_to_png_bytes(pixmap) -> bytes:
     """Convert a QPixmap to PNG bytes."""
@@ -174,374 +292,170 @@ def _widget_grab_png(widget) -> bytes:
     return _pixmap_to_png_bytes(pixmap)
 
 
-def _pixel_to_cell_anchor(sheet: "SheetWidget", px_x: int, px_y: int):
-    """Convert pixel position to (col, row) in 0-based grid coords.
-
-    Returns the cell that contains the pixel position, clamped to grid
-    bounds.  Used for positioning overlay images in Excel.
-    """
-    # Find column
-    col = 0
-    accum = 0
-    for c in range(sheet.column_count()):
-        w = sheet.table.columnWidth(c)
-        if accum + w > px_x:
-            col = c
-            break
-        accum += w
-        col = c + 1
-
-    # Find row
-    row = 0
-    accum = 0
-    for r in range(sheet.row_count()):
-        h = sheet.table.rowHeight(r)
-        if accum + h > px_y:
-            row = r
-            break
-        accum += h
-        row = r + 1
-
-    return col, row
-
-
-def _add_image_to_ws(ws, png_bytes: bytes, col: int, row: int,
-                     width_px: int, height_px: int):
-    """Add a PNG image to an Excel worksheet at the given cell anchor."""
-    from openpyxl.drawing.image import Image as XlImage
-    from openpyxl.utils import get_column_letter
-    img = XlImage(io.BytesIO(png_bytes))
-    img.width = width_px
-    img.height = height_px
-    anchor = f"{get_column_letter(col + 1)}{row + 1}"
-    ws.add_image(img, anchor)
-
-
-# ── Formula export ───────────────────────────────────────────────────
-
-# ── Native Excel chart builder ───────────────────────────────────────
-
-def _build_excel_chart(ws, chart, sheet):
-    """Create a native openpyxl chart from an EmbeddedChart.
-
-    Writes series data into hidden helper columns if no cell references
-    are available, then builds a chart object referencing those cells.
-    """
-    from openpyxl.chart import (
-        ScatterChart, LineChart, BarChart, Reference,
-    )
-    from openpyxl.chart.series import DataPoint
-    from openpyxl.utils import get_column_letter
-
-    d = chart.to_dict()
-    series_list = d.get("series", [])
-    if not series_list:
-        return
-
-    plot_type = series_list[0].get("plot_type", "Line")
-
-    # Choose chart class
-    if plot_type in ("Scatter", "Line+Symbol"):
-        xl_chart = ScatterChart()
-        xl_chart.style = 13
-    elif plot_type == "Bar":
-        xl_chart = BarChart()
-        xl_chart.style = 10
-    elif plot_type == "Histogram":
-        xl_chart = BarChart()
-        xl_chart.style = 10
-    else:
-        # Line, Step, Stem → line chart
-        xl_chart = LineChart()
-        xl_chart.style = 10
-
-    # Chart title and axis labels
-    xl_chart.title = d.get("title", "")
-    xl_chart.x_axis.title = d.get("xlabel", "")
-    xl_chart.y_axis.title = d.get("ylabel", "")
-
-    # Grid
-    if not d.get("grid", False):
-        xl_chart.y_axis.majorGridlines = None
-
-    # Log scale
-    if d.get("xscale") == "log":
-        xl_chart.x_axis.scaling.logBase = 10
-    if d.get("yscale") == "log":
-        xl_chart.y_axis.scaling.logBase = 10
-
-    # Determine if we can reference existing cells or need helper columns
-    for si, s in enumerate(series_list):
-        x_data = s.get("x", [])
-        y_data = s.get("y", [])
-        label = s.get("label", f"Series {si + 1}")
-        n = len(y_data)
-        if n == 0:
-            continue
-
-        # Try to use source cell references if available
-        y_row_start = s.get("y_row_start")
-        y_row_end = s.get("y_row_end")
-        y_col = s.get("y_col")
-        x_col = s.get("x_col", d.get("x_col"))
-        x_row_start = s.get("x_row_start", y_row_start)
-        x_row_end = s.get("x_row_end", y_row_end)
-
-        has_cell_refs = (y_col is not None and y_row_start is not None
-                         and y_row_end is not None)
-
-        if has_cell_refs:
-            # Reference existing data cells (1-based for openpyxl)
-            y_ref = Reference(ws,
-                              min_col=y_col + 1,
-                              min_row=y_row_start + 1,
-                              max_row=y_row_end + 1)
-            if x_col is not None and x_row_start is not None:
-                x_ref = Reference(ws,
-                                  min_col=x_col + 1,
-                                  min_row=x_row_start + 1,
-                                  max_row=x_row_end + 1)
-            else:
-                x_ref = None
-        else:
-            # Write data to helper columns beyond the used range
-            # Find first empty column
-            helper_col = ws.max_column + 2 + si * 2
-            for i, (xv, yv) in enumerate(zip(x_data, y_data)):
-                ws.cell(row=i + 1, column=helper_col, value=xv)
-                ws.cell(row=i + 1, column=helper_col + 1, value=yv)
-            x_ref = Reference(ws,
-                              min_col=helper_col,
-                              min_row=1, max_row=n)
-            y_ref = Reference(ws,
-                              min_col=helper_col + 1,
-                              min_row=1, max_row=n)
-
-        if isinstance(xl_chart, ScatterChart):
-            series_obj = xl_chart.series
-            from openpyxl.chart import Series as XlSeries
-            sr = XlSeries(y_ref, xvalues=x_ref, title=label)
-            # Line+Symbol: show lines; pure Scatter: markers only
-            s_type = s.get("plot_type", plot_type)
-            if s_type == "Scatter":
-                sr.graphicalProperties.line.noFill = True
-            xl_chart.series.append(sr)
-        elif isinstance(xl_chart, BarChart):
-            xl_chart.append(y_ref)
-            xl_chart.series[-1].title = label
-            if x_ref:
-                xl_chart.set_categories(x_ref)
-        else:
-            # LineChart
-            xl_chart.append(y_ref)
-            xl_chart.series[-1].title = label
-            if x_ref:
-                xl_chart.set_categories(x_ref)
-
-        # Apply series color
-        color = s.get("color")
-        if color and xl_chart.series:
-            hex_c = color.lstrip("#")
-            if len(hex_c) == 6:
-                sr_obj = xl_chart.series[-1]
-                sr_obj.graphicalProperties.line.solidFill = hex_c
-                if isinstance(xl_chart, (ScatterChart,)):
-                    # Also set marker fill
-                    try:
-                        sr_obj.marker = sr_obj.marker or \
-                            type(sr_obj.marker)()
-                        sr_obj.marker.graphicalProperties.solidFill = hex_c
-                    except Exception:
-                        pass
-
-    # Position the chart at the same cell anchor
-    col, row = _pixel_to_cell_anchor(sheet, chart.x(), chart.y())
-    anchor = f"{get_column_letter(col + 1)}{row + 1}"
-    # openpyxl chart size is in cm; 96 px per inch at standard DPI
-    xl_chart.width = chart.width() / 96 * 2.54
-    xl_chart.height = chart.height() / 96 * 2.54
-    ws.add_chart(xl_chart, anchor)
-
 
 # ── Main export entry point ──────────────────────────────────────────
 
 def export_workbook(workbook_widget, path: str,
                     progress_cb=None, process_events=None):
-    """Export the full workbook to an Excel .xlsx file.
-
-    Parameters
-    ----------
-    workbook_widget : WorkbookWidget
-        The workbook containing all sheet tabs.
-    path : str
-        Destination .xlsx file path.
-    progress_cb : callable, optional
-        Called with (percent: int) for progress updates.
-    process_events : callable, optional
-        Called periodically to keep the UI responsive.
-    """
+    """Export the full workbook to an Excel .xlsx file."""
     import openpyxl
     from openpyxl.utils import get_column_letter
+    from PyQt5.QtCore import Qt as _Qt
     from .sheet import SheetWidget
+    from . import xlsx_charts, xlsx_features, xlsx_layer, xlsx_shapes
 
     wb = openpyxl.Workbook()
-    # Remove default sheet — we create our own
     if wb.sheetnames:
         wb.remove(wb.active)
 
     tabs = workbook_widget.tabs
     sheet_indices = [i for i in range(tabs.count())
                      if isinstance(tabs.widget(i), SheetWidget)]
-
+    names = _safe_names(tabs, sheet_indices)
+    renames = [(o, n) for o, n in names.values() if o != n]
     total_sheets = len(sheet_indices)
+    sheets_ws = [(tabs.widget(si), wb.create_sheet(title=names[si][1]))
+                 for si in sheet_indices]
+    layer = xlsx_layer.Writer(wb)
+    drawings = {}
 
-    for out_i, si in enumerate(sheet_indices):
-        sheet = tabs.widget(si)
-        name = tabs.tabText(si)
-        # Excel sheet names: max 31 chars, no special chars
-        safe_name = name[:31].replace("/", "-").replace("\\", "-")
-        safe_name = safe_name.replace("?", "").replace("*", "")
-        safe_name = safe_name.replace("[", "(").replace("]", ")")
-        safe_name = safe_name.replace(":", "-")
-        if not safe_name:
-            safe_name = f"Sheet{out_i + 1}"
-        ws = wb.create_sheet(title=safe_name)
-
+    for out_i, (sheet, ws) in enumerate(sheets_ws):
+        name = ws.title
         n_rows = sheet.row_count()
         n_cols = sheet.column_count()
         formulas = getattr(sheet, '_cell_formulas', {})
         cell_formats = getattr(sheet, '_cell_formats', {})
+        col_formats = getattr(sheet, '_col_formats', {}) or {}
+        st = layer.sheet(name)
+        st["tab"] = names[sheet_indices[out_i]][0]
+        st.update(xlsx_layer.sheet_extras(sheet))
 
-        # ── Determine used range (skip trailing empty rows/cols) ─────
-        max_row = 0
-        max_col = 0
+        # ── Used range (skip trailing empty rows/cols) ───────────────
+        max_row = max_col = 0
         for r in range(n_rows):
             for c in range(n_cols):
                 it = sheet.table.item(r, c)
-                has_content = (it and it.text()) or (r, c) in formulas
-                has_format = (r, c) in cell_formats
-                if has_content or has_format:
+                if (it and it.text()) or (r, c) in formulas \
+                        or (r, c) in cell_formats:
                     max_row = max(max_row, r)
                     max_col = max(max_col, c)
-        # Also account for merged ranges
         for mr in getattr(sheet, '_merged_ranges', []):
             max_row = max(max_row, mr[0] + mr[2] - 1)
             max_col = max(max_col, mr[1] + mr[3] - 1)
+        used_rows, used_cols = max_row + 1, max_col + 1
 
-        used_rows = max_row + 1
-        used_cols = max_col + 1
-
-        # ── Write cell values and formatting ─────────────────────────
+        # ── Values, formulas and formats ─────────────────────────────
         for r in range(used_rows):
             if progress_cb:
-                pct = int(100 * (out_i * n_rows + r)
-                          / max(1, total_sheets * n_rows))
-                progress_cb(pct)
-            if process_events:
+                progress_cb(int(100 * (out_i * used_rows + r)
+                                / max(1, total_sheets * used_rows)))
+            if process_events and r % 50 == 0:
                 process_events()
-
             for c in range(used_cols):
                 it = sheet.table.item(r, c)
                 raw = it.text() if it else ""
-
-                # Check for formula first
-                fm = formulas.get((r, c), "")
-                if fm and _is_excel_compatible(fm):
-                    val = _formula_for_excel(fm)
-                else:
-                    # Write display value; try to write as number
-                    val = raw
-                    if raw:
-                        try:
-                            val = float(raw)
-                            if val == int(val) and "." not in raw:
-                                val = int(val)
-                        except (ValueError, TypeError):
-                            val = raw
-
-                cell = ws.cell(row=r + 1, column=c + 1, value=val)
-
-                # Apply formatting
                 cf = cell_formats.get((r, c))
-                if cf and not cf.is_empty():
-                    _apply_cell_format(cell, cf)
+                nf = (cf.number_format if cf is not None
+                      and cf.number_format else col_formats.get(c))
+                box = it is not None and it.data(_Qt.CheckStateRole) \
+                    is not None
+                fm = formulas.get((r, c), "")
+                value = cell_value(sheet, r, c, raw, nf, box)
+                if fm and _is_excel_compatible(fm):
+                    val = _formula_for_excel(_rename_refs(fm, renames))
+                else:
+                    val = value
+                    if fm:
+                        layer.cell(name, r, c, fm, value)
+                if val is None and cf is None and c not in col_formats:
+                    continue
+                cell = ws.cell(row=r + 1, column=c + 1, value=val)
+                if cf is not None and not cf.is_empty():
+                    _apply_cell_format(cell, cf, col_formats.get(c))
+                elif col_formats.get(c) and val is not None:
+                    cell.number_format = xl_number_format(col_formats[c])
 
-        # ── Column widths ────────────────────────────────────────────
+        # ── Column widths, row heights, merges ───────────────────────
         for c in range(used_cols):
-            px = sheet.table.columnWidth(c)
-            xl_w = _px_to_col_width(px)
+            xl_w = _px_to_col_width(sheet.table.columnWidth(c))
             if xl_w > 0:
-                letter = get_column_letter(c + 1)
-                ws.column_dimensions[letter].width = xl_w
-
-        # ── Row heights ──────────────────────────────────────────────
+                ws.column_dimensions[get_column_letter(c + 1)].width = xl_w
         default_h = sheet.table.verticalHeader().defaultSectionSize()
         for r in range(used_rows):
             h = sheet.table.rowHeight(r)
-            if h != default_h:
+            if h != default_h and h > 0:
                 ws.row_dimensions[r + 1].height = _px_to_row_height(h)
-
-        # ── Merged cells ─────────────────────────────────────────────
-        for mr in getattr(sheet, '_merged_ranges', []):
-            r0, c0, rspan, cspan = mr
+        for r0, c0, rspan, cspan in getattr(sheet, '_merged_ranges', []):
             if rspan > 1 or cspan > 1:
-                ws.merge_cells(
-                    start_row=r0 + 1, start_column=c0 + 1,
-                    end_row=r0 + rspan, end_column=c0 + cspan)
+                ws.merge_cells(start_row=r0 + 1, start_column=c0 + 1,
+                               end_row=r0 + rspan, end_column=c0 + cspan)
 
-        # ── Embedded charts ──────────────────────────────────────────
+        xlsx_features.write_features(ws, sheet)
+
+        # ── Charts: native, or a picture of the matplotlib chart ─────
         for chart in getattr(sheet, '_charts', []):
-            # Always embed the matplotlib render as a high-fidelity image
             try:
-                png = _chart_to_png_bytes(chart)
-                col, row = _pixel_to_cell_anchor(
-                    sheet, chart.x(), chart.y())
-                _add_image_to_ws(ws, png, col, row,
-                                 chart.width(), chart.height())
+                how = xlsx_charts.write_chart(ws, chart, sheet, layer.helper)
+                layer.obj(name, "chart", chart.to_dict(), how)
             except Exception:
-                pass
-            # Also create a native Excel chart (interactive) for
-            # supported plot types
-            try:
-                d = chart.to_dict()
-                pt = d.get("series", [{}])[0].get("plot_type", "")
-                if pt in ("Line", "Scatter", "Line+Symbol", "Bar",
-                          "Step", "Histogram"):
-                    _build_excel_chart(ws, chart, sheet)
-            except Exception:
-                pass
+                import traceback
+                traceback.print_exc()
 
-        # ── Embedded images ──────────────────────────────────────────
+        # ── Pictures ─────────────────────────────────────────────────
         for img in getattr(sheet, '_images', []):
             try:
                 png = _pixmap_to_png_bytes(img._pixmap)
-                col, row = _pixel_to_cell_anchor(
-                    sheet, img.x(), img.y())
-                _add_image_to_ws(ws, png, col, row,
-                                 img.width(), img.height())
+                add_picture(ws, sheet, png, img.x(), img.y(),
+                            img.width(), img.height())
+                d = img.to_dict()
+                layer.obj(name, "image", d, {"png": png_hash(png)})
             except Exception:
-                pass
+                import traceback
+                traceback.print_exc()
 
-        # ── Embedded equations (rendered to image) ───────────────────
+        # ── Equations (pictures; the LaTeX goes in the layer) ────────
         for eqn in getattr(sheet, '_equations', []):
             try:
                 png = _widget_grab_png(eqn)
-                col, row = _pixel_to_cell_anchor(
-                    sheet, eqn.x(), eqn.y())
-                _add_image_to_ws(ws, png, col, row,
-                                 eqn.width(), eqn.height())
+                add_picture(ws, sheet, png, eqn.x(), eqn.y(),
+                            eqn.width(), eqn.height())
+                layer.obj(name, "equation", eqn.to_dict(),
+                          {"png": png_hash(png)})
             except Exception:
-                pass
+                import traceback
+                traceback.print_exc()
 
-        # ── Embedded shapes (rendered to image) ──────────────────────
-        for shp in getattr(sheet, '_shapes', []):
+        # ── Shapes: real Excel shapes, a picture for the odd kind ────
+        shapes = [s for s in getattr(sheet, '_shapes', [])
+                  if not s.isHidden()]
+        native = [s for s in shapes if xlsx_shapes.can_write(s)]
+        drawings[name] = xlsx_shapes.anchors_for(sheet, native)
+        for i, shp in enumerate(native):
+            layer.obj(name, "shape", shp.to_dict(), {"sid": 1000 + i})
+        for shp in shapes:
+            if shp in native:
+                continue
             try:
+                was = shp._selected
+                shp._selected = False
                 png = _widget_grab_png(shp)
-                col, row = _pixel_to_cell_anchor(
-                    sheet, shp.x(), shp.y())
-                _add_image_to_ws(ws, png, col, row,
-                                 shp.width(), shp.height())
+                shp._selected = was
+                add_picture(ws, sheet, png, shp.x(), shp.y(),
+                            shp.width(), shp.height())
+                layer.obj(name, "shape", shp.to_dict(),
+                          {"png": png_hash(png)})
             except Exception:
-                pass
+                import traceback
+                traceback.print_exc()
 
+    ct = getattr(workbook_widget, "_combined_tab", None)
+    if ct is not None:
+        try:
+            layer.state["layout_settings"] = ct.get_settings()
+        except Exception:
+            pass
+    layer.finish()
+    if sheets_ws:
+        wb.active = 0
     wb.save(path)
+    xlsx_shapes.inject(path, drawings)
