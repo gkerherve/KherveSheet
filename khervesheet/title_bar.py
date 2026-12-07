@@ -1,6 +1,6 @@
 """Excel's green title bar: AutoSave switch, Home, Save, Undo ▾ and
-Redo on the left, the document name in the middle, and Comments, Share
-and Search on the right.
+Redo on the left, the document name in the middle, and Send feedback,
+the coffee mug, Comments, Share and Search on the right.
 
 On macOS the native title bar is made transparent (through the
 Objective-C runtime, no extra package) so the strip takes its place
@@ -133,8 +133,31 @@ class ExcelTitleBar(QWidget):
         self.title.setAlignment(Qt.AlignCenter)
         self.title.setAttribute(Qt.WA_TransparentForMouseEvents)
 
-        # Excel's order on the right: Comments, Share, then a round
-        # search button that opens the search field.
+        # Send feedback and the coffee mug (as in kSlide and kTeX), then
+        # Excel's order: Comments, Share, and a round search button that
+        # opens the search field.
+        from . import __version__
+        from .feedback import (FEEDBACK_EMAIL, coffee_icon, send_feedback,
+                               show_coffee)
+        self.feedback = QToolButton()
+        self.feedback.setObjectName("TitleFeedback")
+        self.feedback.setText("Send feedback")
+        self.feedback.setToolTip(f"Email your feedback to {FEEDBACK_EMAIL}")
+        self.feedback.setFocusPolicy(Qt.NoFocus)
+        self.feedback.setFixedHeight(24)
+        self.feedback.clicked.connect(lambda: send_feedback(__version__))
+        h.addWidget(self.feedback)
+        self.coffee = QToolButton()
+        self.coffee.setObjectName("TitleCoffee")
+        self.coffee.setIcon(coffee_icon("#ffffff"))   # white lines on green
+        self.coffee.setIconSize(QSize(24, 24))
+        self.coffee.setFixedSize(30, 30)
+        self.coffee.setToolTip(
+            "Buy me a coffee: support kSheet (shows a QR code)")
+        self.coffee.setFocusPolicy(Qt.NoFocus)
+        self.coffee.clicked.connect(lambda: show_coffee(self.window()))
+        h.addWidget(self.coffee)
+        h.addSpacing(4)
         from .comments_pane import toggle as toggle_comments
         self.comments = QToolButton()
         self.comments.setObjectName("TitleComments")
@@ -208,6 +231,10 @@ class ExcelTitleBar(QWidget):
                 padding: 2px 6px 2px 10px; border-radius: 15px; }}
             QToolButton#TitleShare:hover {{ background: {pill_hover}; }}
             QToolButton#TitleShare::menu-indicator {{ image: none; }}
+            QToolButton#TitleFeedback {{
+                border: 1px solid rgba(255,255,255,0.67);
+                border-radius: 11px; padding: 1px 10px; font-size: 12px; }}
+            QToolButton#TitleCoffee {{ border-radius: 15px; }}
             QToolButton#TitleSearchButton {{ border-radius: 16px;
                 border: 1px solid rgba(255,255,255,0.35);
                 background: rgba(0,0,0,0.06); }}

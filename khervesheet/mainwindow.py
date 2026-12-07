@@ -539,6 +539,11 @@ class MainWindow(QMainWindow):
         help_menu.addSeparator()
         help_menu.addAction("Check for &Updates…", self._check_for_updates)
         help_menu.addSeparator()
+        from .feedback import send_feedback, show_coffee
+        help_menu.addAction("Send &Feedback…",
+                            lambda: send_feedback(__version__))
+        help_menu.addAction("Buy me a &Coffee…", lambda: show_coffee(self))
+        help_menu.addSeparator()
         help_menu.addAction("&About", self._show_about)
         help_menu.addAction("GitHub Repository", self._open_github)
 

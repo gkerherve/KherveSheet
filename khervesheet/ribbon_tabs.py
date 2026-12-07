@@ -271,6 +271,15 @@ def build_ribbon(win) -> Ribbon:
               w._open_mcp_dialog,
               tip="Let Claude Desktop, Claude Code or another assistant "
                   "work in this workbook")])
+    from . import __version__
+    from .feedback import coffee_icon, send_feedback, show_coffee
+    hp.add_group("Feedback", large=[
+        b.act("Send\nFeedback", _ic("mdi.email-edit-outline", ACCENT),
+              lambda: send_feedback(__version__),
+              tip="Email your feedback, with the version filled in"),
+        b.act("Buy me\na Coffee", coffee_icon(),
+              lambda: show_coffee(w),
+              tip="Support kSheet: shows a QR code and the link")])
     hp.add_group("About", large=[
         b.act("Check for\nUpdates", _ic("mdi.update"),
               w._check_for_updates),
