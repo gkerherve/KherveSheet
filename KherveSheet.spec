@@ -48,6 +48,7 @@ datas = [
     ("examples", "examples"),                         # all .ksheet examples
     ("khervesheet/python_help.html", "khervesheet"),
     ("khervesheet/userguide.html", "khervesheet"),
+    ("khervesheet/splash.jpg", "khervesheet"),         # the start-up picture
 ]
 
 # Bake the resolved version into the frozen build — a PyInstaller bundle
