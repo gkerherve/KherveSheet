@@ -896,10 +896,18 @@ class MainWindow(QMainWindow):
         0 = permanent.  Never use statusBar().showMessage() as it
         hides the stretch label and shifts permanent widgets left."""
         self._status_label.setText(text)
-        if timeout > 0:
+        # One timer, owned by the label: it dies with the window, and a
+        # newer message restarts it instead of being reset by an old one.
+        timer = getattr(self, "_status_reset", None)
+        if timer is None:
             from PyQt5.QtCore import QTimer
-            QTimer.singleShot(
-                timeout, lambda: self._status_label.setText("Ready"))
+            timer = self._status_reset = QTimer(self._status_label)
+            timer.setSingleShot(True)
+            timer.timeout.connect(
+                lambda: self._status_label.setText("Ready"))
+        timer.stop()
+        if timeout > 0:
+            timer.start(timeout)
 
     def _update_selection_summary(self):
         """Update status bar with Average, Count, Sum of selection."""

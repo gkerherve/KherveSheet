@@ -830,26 +830,37 @@ def tool_style_chart(ex, inp: dict) -> dict:
     if styled:
         applied["series"] = styled
 
+    # Each setting is also recorded in the chart's saved look, so it
+    # survives saving the workbook and the Format Painter.
+    from .chart_ribbon import look
+    lk = look(chart)
     if "grid" in inp or "grid_axis" in inp:
         on = bool(inp.get("grid", True))
-        ax.grid(on, axis=inp.get("grid_axis", "both"))
+        axis = inp.get("grid_axis", "both")
+        ax.grid(on, axis=axis)
         ax.set_axisbelow(True)
+        lk["grid"] = axis if on else "none"
         applied["grid"] = on
     if "title_size" in inp:
         ax.title.set_fontsize(float(inp["title_size"]))
+        lk["title_size"] = float(inp["title_size"])
         applied["title_size"] = inp["title_size"]
     if "label_size" in inp:
         ax.xaxis.label.set_fontsize(float(inp["label_size"]))
         ax.yaxis.label.set_fontsize(float(inp["label_size"]))
+        lk["label_size"] = float(inp["label_size"])
         applied["label_size"] = inp["label_size"]
     if "tick_size" in inp:
         ax.tick_params(labelsize=float(inp["tick_size"]))
+        lk["tick_size"] = float(inp["tick_size"])
         applied["tick_size"] = inp["tick_size"]
     if inp.get("face_color"):
         ax.set_facecolor(inp["face_color"])
+        lk["axes_face"] = inp["face_color"]
         applied["face_color"] = inp["face_color"]
     if inp.get("figure_color"):
         chart._figure.set_facecolor(inp["figure_color"])
+        lk["fig_face"] = inp["figure_color"]
         applied["figure_color"] = inp["figure_color"]
 
     # Legend last: it has to pick up new colours and labels.

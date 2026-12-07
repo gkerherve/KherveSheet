@@ -675,6 +675,11 @@ def apply_text_look(ch, lk) -> None:
     ax = ch._ax
     if lk.get("title_size"):
         ax.title.set_fontsize(lk["title_size"])
+    if lk.get("label_size"):
+        ax.xaxis.label.set_fontsize(lk["label_size"])
+        ax.yaxis.label.set_fontsize(lk["label_size"])
+    if lk.get("tick_size"):
+        ax.tick_params(labelsize=lk["tick_size"])
     if "title_bold" in lk:
         ax.title.set_fontweight("bold" if lk["title_bold"] else "normal")
     font = lk.get("font")

@@ -909,7 +909,8 @@ class EmbeddedChart(QWidget):
                         elif hasattr(c, '__len__') and len(c) >= 3:
                             sd["color"] = to_hex(c)
                     if hasattr(artist, 'get_marker'):
-                        sd["marker"] = str(artist.get_marker())
+                        # "" and "None" both mean no marker: save one.
+                        sd["marker"] = str(artist.get_marker()) or "None"
                     if hasattr(artist, 'get_markersize'):
                         sd["markersize"] = artist.get_markersize()
                     if hasattr(artist, 'get_markerfacecolor'):
@@ -3518,6 +3519,8 @@ class EmbeddedChart(QWidget):
                 prev._set_selected(False)
             self._source_sheet._selected_chart = self
             self._set_selected(True)
+            from .chart_painter import on_chart_selected
+            on_chart_selected(self)
             # Auto-highlight source data when selected
             if not getattr(self, '_show_data_active', False):
                 self._show_data_active = True

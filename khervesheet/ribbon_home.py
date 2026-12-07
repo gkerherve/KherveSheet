@@ -66,7 +66,9 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
     painter = b.act("Format Painter", xh.format_painter(),
                     lambda: _format_painter(w),
                     tip="Format Painter: copy the formatting of the "
-                        "current cell, then select where to apply it")
+                        "current cell, or the look of the selected chart, "
+                        "then select the cells or click the chart to "
+                        "apply it to")
     home.add_group("Clipboard", large=[paste], rows=[
         [b.act("Cut", xh.cut(), w._cut, tip="Cut (Ctrl+X)")],
         [b.act("Copy", xh.copy(), w._copy,
@@ -425,9 +427,16 @@ def _fill(w, direction: str) -> None:
 
 
 def _format_painter(w) -> None:
-    """Copy the current cell's format; the next selection receives it."""
+    """Copy the selected chart's look, or else the current cell's
+    format; the next chart clicked, or the next selection, receives it."""
     s = w._active_sheet()
     if s is None:
+        return
+    from .chart_ribbon import selected_chart
+    _sheet, chart = selected_chart(w)
+    if chart is not None:
+        from . import chart_painter
+        chart_painter.pick(w, chart)
         return
     from .cellformat import CellFormat
     r, c = s.table.currentRow(), s.table.currentColumn()
