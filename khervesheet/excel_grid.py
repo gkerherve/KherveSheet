@@ -25,7 +25,6 @@ REF_COLORS = ["#4472c4", "#c0504d", "#7030a0", "#00b050", "#ed7d31",
               "#0070c0", "#c00000", "#7f6000"]
 
 #: The tint over selected cells (the active cell stays white).
-SELECTION_TINT = QColor(0, 0, 0, 24)
 
 
 def ref_color(i: int) -> str:
@@ -329,7 +328,9 @@ class CellEditMirror(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         r = self.rect()
-        p.fillRect(r, QColor("#ffffff"))
+        from . import theme
+        p.fillRect(r, theme.qc("cell"))
+        ink = theme.qc("cell_text")
         accent = self.palette().highlight().color()
         p.setPen(QPen(accent, 2))
         p.drawRect(r.adjusted(1, 1, -1, -1))
@@ -352,13 +353,13 @@ class CellEditMirror(QWidget):
             while j < len(text) and colors.get(j) == color:
                 j += 1
             chunk = text[i:j]
-            p.setPen(color if color is not None else QColor("#000000"))
+            p.setPen(color if color is not None else ink)
             p.drawText(QPoint(x, base), chunk)
             x += fm.horizontalAdvance(chunk)
             i = j
         if self._blink:
             cx = x0 + fm.horizontalAdvance(text[:self._caret])
-            p.setPen(QPen(QColor("#000000"), 1))
+            p.setPen(QPen(ink, 1))
             p.drawLine(cx, 3, cx, r.height() - 4)
         p.end()
 
@@ -379,14 +380,16 @@ def grow_editor(sheet, editor) -> None:
 
 
 def style_cell_editor(editor) -> None:
-    """Excel's in-cell editor: white, no frame of its own (the selection
-    border frames it), the cell's font."""
+    """Excel's in-cell editor: the cell's colours, no frame of its own
+    (the selection border frames it), the cell's font."""
+    from . import theme
     editor.setFrame(False)
     editor.setStyleSheet(
-        "QLineEdit { background: #ffffff; color: #000000;"
+        f"QLineEdit {{ background: {theme.c('cell')};"
+        f" color: {theme.c('cell_text')};"
         " border: none; padding: 0 2px;"
-        " selection-background-color: #b4d5c3;"
-        " selection-color: #000000; }")
+        f" selection-background-color: {theme.c('edit_sel')};"
+        f" selection-color: {theme.c('cell_text')}; }}")
 
 
 def paint_spill_range(p, sheet) -> None:

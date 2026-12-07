@@ -176,15 +176,16 @@ class _FormulaEdit(QPlainTextEdit):
             from .py_look import code_font
             self.setFont(code_font(11))
             if self._highlighter is None:
-                self._highlighter = PythonHighlighter(self.document())
+                self._highlighter = PythonHighlighter(self.document(),
+                                                      follow_theme=True)
             # Grow to a few lines so multi-line code is comfortable.
             if self.maximumHeight() <= 22:
                 self.setMaximumHeight(96)
             self.setMinimumHeight(72)
             # A code look: faint background, Python-blue edge on the left
             # (the PY tag replaces fx beside it).
-            from .py_look import BAR_STYLE
-            self.setStyleSheet(BAR_STYLE)
+            from .py_look import bar_style
+            self.setStyleSheet(bar_style())
             self._pop_btn.show()
             self._pop_btn.raise_()
             self._loop_period_btn.show()
@@ -1244,7 +1245,7 @@ class SheetWidget(CellValues, QWidget):
 
         # ── Table ────────────────────────────────────────────────────
         self.table = QTableWidget(rows, cols)
-        self.table.setObjectName("SheetGrid")   # stays white when dark
+        self.table.setObjectName("SheetGrid")   # themed cells (app.py)
         from .excel_grid import ExcelHeaderView
         self.table.setHorizontalHeader(
             ExcelHeaderView(Qt.Horizontal, self.table))
@@ -2347,6 +2348,12 @@ class SheetWidget(CellValues, QWidget):
     def restyle_formula_bar(self):
         """Name box and fx in the light or dark theme's colours."""
         from . import theme
+        bar = getattr(self, "_formula_bar", None)
+        if getattr(bar, "_python_mode", False):
+            from .py_look import bar_style
+            bar.setStyleSheet(bar_style())
+            if bar._highlighter is not None:
+                bar._highlighter.rehighlight()
         self._cell_ref_label.setStyleSheet(
             f"QLineEdit {{ background:{theme.c('field')}; "
             f"color:{theme.c('text')}; "

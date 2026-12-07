@@ -252,12 +252,29 @@ class CellFormatDelegate(QStyledItemDelegate):
         # A Python cell's value sits right of its PY tag; an object or
         # an error is drawn as a chip instead of plain text.
         key = (index.row(), index.column())
+        if key not in self._buttons:
+            self._keep_readable(option)
         if self._is_py(key):
             from .py_look import chip_kind, tag_width
             option.rect = option.rect.adjusted(
                 tag_width(self._py_loops.get(key)), 0, 0, 0)
             if chip_kind(option.text):
                 option.text = ""
+
+    @staticmethod
+    def _keep_readable(option) -> None:
+        """On dark cells, text that would vanish against the cell (black
+        on dark grey, light on a pale fill) is drawn readable instead."""
+        from . import theme
+        if not theme.is_dark():
+            return
+        bb = option.backgroundBrush
+        bg = bb.color() if bb.style() != Qt.NoBrush else theme.qc("cell")
+        fg = option.palette.color(QPalette.Text)
+        col = theme.readable(fg, bg)
+        if col != fg:
+            option.palette.setColor(QPalette.Text, col)
+            option.palette.setColor(QPalette.HighlightedText, col)
 
     def _is_py(self, key) -> bool:
         fm = self._cell_formulas.get(key)
@@ -339,8 +356,8 @@ class CellFormatDelegate(QStyledItemDelegate):
             is_current = (view is not None and hasattr(view, "currentIndex")
                           and view.currentIndex() == index)
             if not is_current:
-                from .excel_grid import SELECTION_TINT
-                painter.fillRect(option.rect, SELECTION_TINT)
+                from .theme import selection_tint
+                painter.fillRect(option.rect, selection_tint())
             painter.restore()
             # 3) Draw text/decoration without any selection styling.
             opt2 = QStyleOptionViewItem(option)
@@ -438,7 +455,7 @@ class CellFormatDelegate(QStyledItemDelegate):
                                             option.rect.top(),
                                             area.right() - option.rect.right(),
                                             option.rect.height()),
-                                     QColor("#ffffff"))
+                                     self._empty_cell_color())
                     painter.restore()
                 paint_chip(painter, area, str(text), kind, font)
 
@@ -678,22 +695,25 @@ class CellFormatDelegate(QStyledItemDelegate):
         painter.setClipRect(overflow_rect)
         # Fill background (use cell bg or white).
         bg = index.data(Qt.BackgroundRole)
-        if bg:
-            painter.fillRect(overflow_rect, bg)
-        else:
-            painter.fillRect(overflow_rect, QColor("#ffffff"))
+        bg_col = QBrush(bg).color() if bg else self._empty_cell_color()
+        painter.fillRect(overflow_rect, bg_col)
         # Draw text.
+        from . import theme
         fg = index.data(Qt.ForegroundRole)
-        if fg:
-            painter.setPen(QPen(fg.color()))
-        else:
-            painter.setPen(QPen(QColor("#000000")))
+        ink = fg.color() if fg else theme.qc("cell_text")
+        painter.setPen(QPen(theme.readable(ink, bg_col)
+                            if theme.is_dark() else ink))
         painter.setFont(font)
         align = int(index.data(Qt.TextAlignmentRole) or
                     (Qt.AlignLeft | Qt.AlignVCenter))
         text_rect = overflow_rect.adjusted(3, 0, -3, 0)
         painter.drawText(text_rect, align, text)
         painter.restore()
+
+    @staticmethod
+    def _empty_cell_color() -> QColor:
+        from . import theme
+        return theme.qc("cell")
 
     def _draw_borders(self, painter, rect, cf):
         """Draw cell format borders."""
@@ -714,8 +734,16 @@ class CellFormatDelegate(QStyledItemDelegate):
         )
         margin = int(max_w / 2) + 1
         painter.setClipRect(rect.adjusted(-margin, -margin, margin, margin))
+        from . import theme
+        dark = theme.is_dark()
+        under = QColor(cf.bg_color) if cf.bg_color else theme.qc("cell")
+
+        def ink(spec):
+            # A black border would vanish on a dark cell.
+            col = QColor(spec.color)
+            return theme.readable(col, under) if dark else col
         if cf.border_top:
-            pen = QPen(QColor(cf.border_top.color),
+            pen = QPen(ink(cf.border_top),
                        cf.border_top.width,
                        Qt.PenStyle(cf.border_top.style))
             pen.setCapStyle(Qt.FlatCap)
@@ -723,7 +751,7 @@ class CellFormatDelegate(QStyledItemDelegate):
             y = rect.top()
             painter.drawLine(rect.left(), y, rect.right(), y)
         if cf.border_bottom:
-            pen = QPen(QColor(cf.border_bottom.color),
+            pen = QPen(ink(cf.border_bottom),
                        cf.border_bottom.width,
                        Qt.PenStyle(cf.border_bottom.style))
             pen.setCapStyle(Qt.FlatCap)
@@ -731,7 +759,7 @@ class CellFormatDelegate(QStyledItemDelegate):
             y = rect.bottom()
             painter.drawLine(rect.left(), y, rect.right(), y)
         if cf.border_left:
-            pen = QPen(QColor(cf.border_left.color),
+            pen = QPen(ink(cf.border_left),
                        cf.border_left.width,
                        Qt.PenStyle(cf.border_left.style))
             pen.setCapStyle(Qt.FlatCap)
@@ -739,7 +767,7 @@ class CellFormatDelegate(QStyledItemDelegate):
             x = rect.left()
             painter.drawLine(x, rect.top(), x, rect.bottom())
         if cf.border_right:
-            pen = QPen(QColor(cf.border_right.color),
+            pen = QPen(ink(cf.border_right),
                        cf.border_right.width,
                        Qt.PenStyle(cf.border_right.style))
             pen.setCapStyle(Qt.FlatCap)

@@ -298,22 +298,24 @@ QScrollBar::handle:hover {{ background: {accent}; }}
         "Disabled": "#6e6e6e" if is_dark else "#a19f9d",
     }
     if is_dark:
-        # Excel's dark mode darkens the chrome and keeps the cells white,
-        # so a workbook's own colours (black text, fills) read the same.
-        qss += """
-QTableWidget#SheetGrid {
-    background: #ffffff; color: #000000;
-    alternate-background-color: #ffffff; gridline-color: #e1e1e1;
+        # The cells go dark with the chrome; a workbook's own fills stay
+        # and the delegate keeps text readable on them (theme.readable).
+        from .theme import DARK as _D
+        qss += f"""
+QTableWidget#SheetGrid {{
+    background: {_D['cell']}; color: {_D['cell_text']};
+    alternate-background-color: {_D['cell']};
+    gridline-color: {_D['cell_grid']};
     border: none;
-}
-QToolTip { background: #2f2f2f; color: #f0f0f0; border: 1px solid #555555; }
+}}
+QToolTip {{ background: #2f2f2f; color: #f0f0f0; border: 1px solid #555555; }}
 """
     return qss, pal
 
 
 # ── Theme registry ───────────────────────────────────────────────
 # Excel's two looks: light (white chrome, Excel's green #217346 as the
-# one accent) and dark (theme.py has the chrome colours of both).
+# one accent) and dark (theme.py has the chrome and cell colours).
 EXCEL_GREEN = "#217346"
 DEFAULT_THEME = "Excel"
 THEMES = {
@@ -321,8 +323,8 @@ THEMES = {
         "#ffffff", "#f3f3f3", "#252423", "#605e5c", EXCEL_GREEN,
         "#d1d1d1", "#ffffff", "#f6f6f6", "#ffffff",
         "#e1efe6", "#cfe7d7", EXCEL_GREEN),
-    # Excel's dark mode: dark chrome, white cells, a lighter green so the
-    # accent still reads on the dark ribbon.
+    # Dark chrome and dark cells, a lighter green so the accent still
+    # reads on the dark ribbon.
     "Excel Dark": _gen_theme(
         "#262626", "#1f1f1f", "#f0f0f0", "#c8c8c8", "#3a9b68",
         "#454545", "#2f2f2f", "#333333", "#3a3a3a",

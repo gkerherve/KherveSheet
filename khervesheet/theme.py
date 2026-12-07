@@ -1,9 +1,11 @@
 """Light and dark: the window chrome's colours, and the status-bar switch
 that flips between them.
 
-Excel's dark mode darkens the chrome (title bar, ribbon, sheet tabs,
-status bar, headers) and keeps the cells white, so a workbook's own
-colours read the same in both. The palette and stylesheet come from
+The dark theme darkens the chrome (title bar, ribbon, sheet tabs,
+status bar, headers) and the cells too: empty cells turn dark grey and
+their text light.  A cell's own fill is kept, and text that would vanish
+against its background (black on dark, light on a pale fill) is drawn in
+a readable colour instead (``readable``). The palette and stylesheet come from
 `app.THEMES`; this module holds the colours the custom-painted parts
 (sheet tabs, title bar, status-bar buttons) read, and tells each of them
 to repaint when the theme changes.
@@ -42,6 +44,10 @@ LIGHT = {
     "field_line": "#c6c6c6",
     "fx_hover": "#e1efe6",
     "grip": "#c8c8c8",
+    "cell": "#ffffff",        # an empty cell
+    "cell_text": "#000000",
+    "cell_grid": "#e1e1e1",
+    "edit_sel": "#b4d5c3",    # selected text in the in-cell editor
 }
 DARK = {
     "title": "#1f1f1f",
@@ -58,6 +64,10 @@ DARK = {
     "field_line": "#4a4a4a",
     "fx_hover": "#2f4a3a",
     "grip": "#4a4a4a",
+    "cell": "#1e1e1e",
+    "cell_text": "#e3e3e3",
+    "cell_grid": "#3a3a3a",
+    "edit_sel": "#2e5940",
 }
 
 
@@ -75,6 +85,29 @@ def c(key: str) -> str:
 
 def qc(key: str) -> QColor:
     return QColor(c(key))
+
+
+def _lum(col: QColor) -> float:
+    def ch(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return (0.2126 * ch(col.red()) + 0.7152 * ch(col.green())
+            + 0.0722 * ch(col.blue()))
+
+
+def readable(fg: QColor, bg: QColor) -> QColor:
+    """*fg*, or black / the theme's light cell text when *fg* would
+    hardly show on *bg* (contrast under 2:1, e.g. black on a dark cell
+    or light text on a yellow fill)."""
+    lf, lb = _lum(fg), _lum(bg)
+    if (max(lf, lb) + 0.05) / (min(lf, lb) + 0.05) >= 2.0:
+        return fg
+    return QColor("#000000") if lb > 0.18 else QColor(DARK["cell_text"])
+
+
+def selection_tint() -> QColor:
+    """Excel's grey wash over selected cells (lighter on dark cells)."""
+    return QColor(255, 255, 255, 30) if is_dark() else QColor(0, 0, 0, 24)
 
 
 def current_name() -> str:

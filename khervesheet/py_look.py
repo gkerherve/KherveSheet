@@ -266,8 +266,34 @@ class PythonHighlighter(QSyntaxHighlighter):
         "marker": _fmt("#ffffff", bold=True, bg=PY_BLUE),
     }
 
-    def __init__(self, document):
+    #: GitHub's dark palette, for the formula bar on the dark theme.
+    DARK_STYLES = {
+        "keyword": _fmt("#ff7b72", bold=True),
+        "constant": _fmt("#79c0ff", bold=True),
+        "builtin": _fmt("#ffa657"),
+        "sheet": _fmt("#79b8ff", bold=True),
+        "lib": _fmt("#7ee787"),
+        "defname": _fmt("#d2a8ff", bold=True),
+        "call": _fmt("#d2a8ff"),
+        "string": _fmt("#a5d6ff"),
+        "number": _fmt("#79c0ff"),
+        "comment": _fmt("#8b949e", italic=True),
+        "deco": _fmt("#d2a8ff"),
+        "marker": _fmt("#ffffff", bold=True, bg=PY_BLUE),
+    }
+
+    def __init__(self, document, follow_theme: bool = False):
+        """*follow_theme*: use the dark palette while the app is dark
+        (the formula bar; the pop-out editor stays light)."""
         super().__init__(document)
+        self._follow_theme = follow_theme
+
+    def _styles(self):
+        if self._follow_theme:
+            from . import theme
+            if theme.is_dark():
+                return self.DARK_STYLES
+        return self.STYLES
 
     def _ref_fmt(self, i):
         from .excel_grid import ref_color
@@ -281,7 +307,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             pass
 
     def _highlight(self, text):
-        st = self.STYLES
+        st = self._styles()
         start = 0
         # Inside a triple-quoted string carried over from the last line?
         prev = self.previousBlockState()
@@ -372,8 +398,15 @@ def py_tag_icon(height: int = 16):
     return QIcon(pm)
 
 
-#: The formula bar while it holds Python code.
-BAR_STYLE = (
-    "QPlainTextEdit{background:#fbfcfe;color:#1f2328;"
-    "border:none;border-left:3px solid " + PY_BLUE + ";"
-    "selection-background-color:#cfe3ff;selection-color:#1f2328;}")
+def bar_style() -> str:
+    """The formula bar in a Python cell: a code look with a Python-blue
+    edge, light or dark with the theme."""
+    from . import theme
+    if theme.is_dark():
+        bg, fg, sel = "#161b22", "#e6edf3", "#264f78"
+    else:
+        bg, fg, sel = "#fbfcfe", "#1f2328", "#cfe3ff"
+    return (f"QPlainTextEdit{{background:{bg};color:{fg};"
+            "border:none;border-left:3px solid " + PY_BLUE + ";"
+            f"selection-background-color:{sel};selection-color:{fg};}}")
+
