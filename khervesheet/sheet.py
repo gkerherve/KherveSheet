@@ -2264,6 +2264,7 @@ class SheetWidget(CellValues, QWidget):
 
     def _set_cell_quiet(self, row, col, text):
         """Set cell text without triggering signals."""
+        was = self.table.signalsBlocked()
         self.table.blockSignals(True)
         it = self.table.item(row, col)
         if it is None:
@@ -2272,7 +2273,7 @@ class SheetWidget(CellValues, QWidget):
         else:
             it.setText(text)
         self._shadow[(row, col)] = text
-        self.table.blockSignals(False)
+        self.table.blockSignals(was)
 
     # ── Formula entry mode ─────────────────────────────────────────
     def _on_formula_bar_text(self, text):
@@ -3068,6 +3069,7 @@ class SheetWidget(CellValues, QWidget):
         recurse back into ``_on_cell_changed`` — an unbounded cascade
         that would overflow the native stack (0xC0000409).
         """
+        was = self.table.signalsBlocked()   # a loader may have them off
         self.table.blockSignals(True)
         try:
             for i, v in enumerate(values[1:], start=1):
@@ -3083,7 +3085,7 @@ class SheetWidget(CellValues, QWidget):
                 self._shadow[(r, col)] = item.text()
                 self._remember_value(r, col, item.text(), v)
         finally:
-            self.table.blockSignals(False)
+            self.table.blockSignals(was)
 
     # ── Python (=PY) cell evaluation ─────────────────────────────────
     def _py_runtime(self):
@@ -3132,7 +3134,19 @@ class SheetWidget(CellValues, QWidget):
             self._py_udf_names.add(up)
 
     def _evaluate_python(self, source, row, col, decimals=3):
-        """Run a =PY cell, store its live value, and return display text."""
+        """Run a =PY cell, store its live value, and return display text.
+
+        The grid's signal state is put back as it was: spilling and
+        clearing turn signals on when they finish, and a caller that
+        blocked them (loading a file) would otherwise see its next
+        setText taken for a user edit, which drops that cell's formula."""
+        was = self.table.signalsBlocked()
+        try:
+            return self._evaluate_python_impl(source, row, col, decimals)
+        finally:
+            self.table.blockSignals(was)
+
+    def _evaluate_python_impl(self, source, row, col, decimals=3):
         from .python_engine import PyResult, badge_for, strip_marker
         self._clear_py_outputs(row, col)
         res = self._py_runtime().run(strip_marker(source), self, row, col)

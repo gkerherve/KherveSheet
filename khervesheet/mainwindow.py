@@ -62,6 +62,26 @@ def _import_h5py(parent):
         return None
 
 
+
+# Chart keys _save_to_ksheet_now writes as attributes of their own; any
+# other to_dict() key goes, as JSON, into the chart group's 'rest'.
+_CHART_ATTR_KEYS = frozenset((
+    'series', 'pos_x', 'pos_y', 'width', 'height', 'title', 'xlabel',
+    'ylabel', 'xscale', 'yscale', 'grid', 'axis_props', 'general_props',
+    'top_label', 'right_label', 'x_col', 'y_cols', 'cat_labels', 'time_x',
+    'legend_visible', 'legend_font', 'legend_size', 'legend_props',
+    'bar_config', 'pie_config', 'heatmap_config', 'surface3d_config',
+    'trendlines', 'annotations'))
+
+
+def _json_plain(o):
+    """json.dumps default: NumPy values and sets as plain Python."""
+    if hasattr(o, 'tolist'):
+        return o.tolist()
+    if isinstance(o, (set, frozenset, tuple)):
+        return list(o)
+    return str(o)
+
 class MainWindow(QMainWindow):
 
     def __init__(self, parent=None):
@@ -1663,6 +1683,20 @@ class MainWindow(QMainWindow):
                             {str(k): v
                              for k, v in sheet._col_designations.items()})
 
+                    # Print area and row heights that differ from the
+                    # default (a row made taller or shorter by hand).
+                    pa = getattr(sheet, '_print_area', None)
+                    if pa:
+                        sg.attrs['print_area'] = json.dumps(list(pa))
+                    t = sheet.table
+                    dflt = t.verticalHeader().defaultSectionSize()
+                    rh = {str(r): t.rowHeight(r)
+                          for r in range(t.rowCount())
+                          if not t.isRowHidden(r)
+                          and t.rowHeight(r) != dflt}
+                    if rh:
+                        sg.attrs['row_heights'] = json.dumps(rh)
+
                     # Column number formats.
                     if sheet._col_formats:
                         sg.attrs['col_formats'] = json.dumps(
@@ -1766,6 +1800,14 @@ class MainWindow(QMainWindow):
                         if d.get('annotations'):
                             cg.attrs['annotations'] = json.dumps(
                                 d['annotations'])
+                        # Everything else the chart has (style preset,
+                        # z axis, colour bars…), so a key added to
+                        # to_dict() later is kept without a change here.
+                        rest = {k: v for k, v in d.items()
+                                if k not in _CHART_ATTR_KEYS}
+                        if rest:
+                            cg.attrs['rest'] = json.dumps(
+                                rest, default=_json_plain)
                         for ki, s in enumerate(d['series']):
                             srg = cg.create_group(f"series_{ki}")
                             srg.create_dataset("x", data=s['x'])
@@ -1782,13 +1824,13 @@ class MainWindow(QMainWindow):
                                 if hasattr(v, 'item'):
                                     v = v.item()
                                 if isinstance(v, (str, int, float,
-                                                  bool, type(None))):
-                                    props[k] = v
-                                elif isinstance(v, dict):
+                                                  bool, type(None),
+                                                  dict, list, tuple)) \
+                                        or hasattr(v, 'tolist'):
                                     props[k] = v
                             if props:
                                 srg.attrs['props'] = json.dumps(
-                                    props)
+                                    props, default=_json_plain)
 
                     # Images.
                     images = getattr(sheet, '_images', [])
@@ -2133,6 +2175,23 @@ class MainWindow(QMainWindow):
                     # done; safe to re-enable change signals now.
                     sheet.table.blockSignals(False)
 
+                    # Formula results again, now through the cell's
+                    # number format as a live edit shows them (the first
+                    # passes ran before the formats were back).
+                    for r, c, _f in pending_formulas:
+                        sheet._reeval_formula_cell(r, c)
+
+                    pa = sg.attrs.get('print_area', '')
+                    if isinstance(pa, bytes):
+                        pa = pa.decode('utf-8')
+                    if pa:
+                        sheet._print_area = tuple(json.loads(pa))
+                    rh = sg.attrs.get('row_heights', '')
+                    if isinstance(rh, bytes):
+                        rh = rh.decode('utf-8')
+                    for r, h in (json.loads(rh) if rh else {}).items():
+                        sheet.table.setRowHeight(int(r), int(h))
+
                     # Column widths.
                     if "col_widths" in sg:
                         widths = sg["col_widths"][:]
@@ -2270,6 +2329,12 @@ class MainWindow(QMainWindow):
                             an_json = an_json.decode('utf-8')
                         if an_json:
                             cd["annotations"] = json.loads(an_json)
+                        rest = cg.attrs.get('rest', '')
+                        if isinstance(rest, bytes):
+                            rest = rest.decode('utf-8')
+                        if rest:
+                            for k, v in json.loads(rest).items():
+                                cd.setdefault(k, v)
                         deferred_charts.append(cd)
                     if deferred_charts:
                         sheet._deferred_charts = deferred_charts

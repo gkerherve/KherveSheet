@@ -135,14 +135,35 @@ def restore_cells(sheet, st: dict, values) -> list:
     out = []
     for key, rec in (st.get("cells") or {}).items():
         r, c = (int(x) for x in key.split(","))
-        if shown(values(r, c)) == rec.get("shown"):
+        if _same(shown(values(r, c)), rec.get("shown")):
             out.append((r, c, rec["src"]))
     return out
+
+
+def _same(a: str, b) -> bool:
+    """Equal, or the same number (a file keeps ~15 significant digits)."""
+    if a == b:
+        return True
+    try:
+        x, y = float(a), float(b)
+    except (TypeError, ValueError):
+        return False
+    return abs(x - y) <= 1e-12 * max(1.0, abs(x), abs(y))
 
 
 def restore_extras(sheet, st: dict) -> None:
     for k, v in (st.get("col_formats") or {}).items():
         sheet._col_formats[int(k)] = v
+    # Excel has no column formats, so each cell carried its column's:
+    # those copies go, leaving the cells to follow the column again.
+    if sheet._col_formats:
+        for key, cf in list(sheet._cell_formats.items()):
+            if cf.number_format is not None and \
+                    cf.number_format == sheet._col_formats.get(key[1]):
+                cf.number_format = None
+                if not any(v not in (None, False, 0)
+                           for v in cf.to_dict().values()):
+                    del sheet._cell_formats[key]
     if st.get("col_designations"):
         sheet._col_designations = {
             int(k): v for k, v in st["col_designations"].items()}

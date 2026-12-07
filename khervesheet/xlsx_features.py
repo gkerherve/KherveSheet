@@ -1,6 +1,7 @@
 """Excel features beyond cell values and styles, both ways: notes and
 comments, hyperlinks, dropdown lists (data validation), conditional
-formatting, hidden rows and columns, and the AutoFilter range.
+formatting, hidden rows and columns, the AutoFilter range and the
+print area.
 
 ``write_features(ws, sheet)`` puts a sheet's onto an openpyxl worksheet;
 ``read_features(sheet, ws)`` reads them back from one.
@@ -161,9 +162,16 @@ def _write_filter(ws, sheet) -> None:
         ws.auto_filter.ref = _rng(flt)
 
 
+def _write_print_area(ws, sheet) -> None:
+    pa = getattr(sheet, "_print_area", None)
+    if pa:
+        r1, r2, c1, c2 = pa              # kSheet's order (printing.py)
+        ws.print_area = _rng({"r1": r1, "c1": c1, "r2": r2, "c2": c2})
+
+
 def write_features(ws, sheet) -> None:
     for fn in (_write_notes, _write_links, _write_dropdowns, _write_cond,
-               _write_hidden, _write_filter):
+               _write_hidden, _write_filter, _write_print_area):
         try:
             fn(ws, sheet)
         except Exception:
@@ -308,10 +316,18 @@ def _read_filter(sheet, ws) -> None:
         sheet._filter = dict(_bounds(ref), hidden={})
 
 
+def _read_print_area(sheet, ws) -> None:
+    pa = ws.print_area
+    if pa:
+        ref = str(pa if isinstance(pa, str) else pa[0]).split("!")[-1]
+        b = _bounds(ref.replace("$", ""))
+        sheet._print_area = (b["r1"], b["r2"], b["c1"], b["c2"])
+
+
 def read_features(sheet, ws, palette=None) -> None:
     for fn, args in ((_read_links, ()), (_read_dropdowns, ()),
                      (_read_cond, (palette,)), (_read_hidden, ()),
-                     (_read_filter, ())):
+                     (_read_filter, ()), (_read_print_area, ())):
         try:
             fn(sheet, ws, *args)
         except Exception:

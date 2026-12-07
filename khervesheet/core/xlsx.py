@@ -381,10 +381,12 @@ def number_format_from_xl(code: str):
     if code == "@":
         return "Text"
     plain = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", code).split(";")[0]
-    if "%" in plain:
-        return "Percentage"
+    dec = re.search(r"0\.(0+)", plain)
+    n = len(dec.group(1)) if dec else 0
+    if "%" in plain:                    # 0.00% is Percentage, else n places
+        return "Percentage" if n == 2 else f"Percent:{n}"
     if "E+" in plain.upper():
-        return "Scientific"
+        return "Scientific" if n == 2 else f"Sci:{n}"
     for sym in ("€", "$", "£"):
         if sym in code:
             return f"Currency:{sym}"

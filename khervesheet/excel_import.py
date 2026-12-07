@@ -262,6 +262,8 @@ def load_xlsx(win, path):
         _restore_formulas(win, path, sheet, st, wb_f[title])
 
     wb.refresh_cross_sheet()
+    for title in titles:
+        _recompute(sheet_by_title[title])
     ls = layer.get("layout_settings")
     if ls and getattr(wb, "_combined_tab", None) is not None:
         try:
@@ -269,6 +271,28 @@ def load_xlsx(win, path):
         except Exception:
             pass
     return len(titles)
+
+
+def _recompute(sheet):
+    """Formula results through kSheet's own engine, shown as a live edit
+    shows them.  Where the engine has no answer (a function it lacks)
+    Excel's saved value stays."""
+    from .core.python import is_python_source
+    cells = [(r, c) for (r, c), f in sheet._cell_formulas.items()
+             if not is_python_source(f)]
+    t = sheet.table
+    for _ in range(2 if cells else 0):
+        for r, c in cells:
+            it = t.item(r, c)
+            old = it.text() if it is not None else ""
+            try:
+                sheet._reeval_formula_cell(r, c)
+            except Exception:
+                continue
+            it = t.item(r, c)
+            new = it.text() if it is not None else ""
+            if new.startswith("#") and old and not old.startswith("#"):
+                sheet._set_cell_quiet(r, c, old)
 
 
 def _restore_formulas(win, path, sheet, st, ws):
