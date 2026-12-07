@@ -127,7 +127,7 @@ def build_ribbon(win) -> Ribbon:
     rb.collapsedChanged.connect(lambda c: collapse.setIcon(
         _ic("mdi.chevron-down" if c else "mdi.chevron-up")))
     # Save / Undo / Redo live in the green title bar, as in Excel.
-    rb.set_quick_access([w._ai_chat_act, collapse])
+    rb.set_quick_access([collapse])
 
     from .ribbon_home import build_home
     build_home(rb, b, w, _ic, ACCENT, _ICO)
@@ -189,6 +189,10 @@ def build_ribbon(win) -> Ribbon:
         b.menu_act("Emoji", xh.emoji(), b.menu("Insert",
                                                           "Emoji"))])
 
+    # ── Plot: every chart kind, by family ───────────────────────────
+    from . import ribbon_plot
+    ribbon_plot.build_plot(rb, b, w, _ICO)
+
     # ── Draw ────────────────────────────────────────────────────────
     from .ribbon_draw import build_draw
     build_draw(rb, b, w, _ic, ACCENT)
@@ -246,20 +250,21 @@ def build_ribbon(win) -> Ribbon:
     # ── View ────────────────────────────────────────────────────────
     ribbon_more.view(rb, b, w, _ic, grid, heads)
 
-    # ── Automate / AI / Help ────────────────────────────────────────
-    ai = rb.add_tab("AI")
-    ai.add_group("Claude", large=[
-        b.act("Connect to\nClaude", _ic("mdi.lan-connect", ACCENT),
-              w._open_mcp_dialog),
-        (w._ai_chat_act, "Chat\nBox")])
+    # ── Examples / Help ─────────────────────────────────────────────
+    ribbon_plot.build_examples(rb, b, w)
     hp = rb.add_tab("Help")
     hp.add_group("Help", large=[
         b.act("User\nGuide", _ic("mdi.book-open-variant", ACCENT),
               w._open_user_guide),
         b.act("Python\nHelp", _ic("mdi.language-python"),
               w._show_python_help)])
-    hp.add_group("Learn", large=[
-        b.menu_act("Examples", _ic("mdi.school"), b.menu("Examples"))])
+    # Claude reaches the workbook from its own app (MCP); the chat box
+    # stays in the AI menu (Ctrl+Shift+A) for a local model.
+    hp.add_group("AI", large=[
+        b.act("Connect to\nClaude", _ic("mdi.lan-connect", ACCENT),
+              w._open_mcp_dialog,
+              tip="Let Claude Desktop, Claude Code or another assistant "
+                  "work in this workbook")])
     hp.add_group("About", large=[
         b.act("Check for\nUpdates", _ic("mdi.update"),
               w._check_for_updates),

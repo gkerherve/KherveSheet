@@ -80,8 +80,9 @@ python KherveSheet.py            # or: python -m khervesheet
    ks_set("A1", np.column_stack([x, np.sin(x)]).tolist())
    "200 points"
    ```
-4. To let an AI assistant work in the sheet, open
-   **AI ▸ Connect to Claude (Simple)…**, tick *Let assistants connect to this
+4. To let an AI assistant work in the sheet, click **Connect to Claude**
+   on the ribbon's **Help** tab (or **AI ▸ Connect to Claude (Simple)…** in
+   the macOS menu bar), tick *Let assistants connect to this
    workbook*, connect your application, restart it, and mention
    "KherveSheet" in the chat.
 

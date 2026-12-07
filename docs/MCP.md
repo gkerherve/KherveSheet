@@ -86,7 +86,8 @@ Practical consequences:
 
 ## Turning it on
 
-1. **AI ▸ Connect to Claude (Simple)…**
+1. **Help ▸ Connect to Claude** on the ribbon (in the macOS menu bar:
+   **AI ▸ Connect to Claude (Simple)…**)
 2. Tick **Let assistants connect to this workbook**. The setting is
    remembered, so the bridge comes back automatically next launch.
 3. Leave the access level on **Full** — the recommended setting (see

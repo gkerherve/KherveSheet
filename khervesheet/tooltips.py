@@ -37,7 +37,7 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "Opens or hides a chat panel on the right where an AI assistant "
         "can read and edit this workbook for you.",
         "It needs your own API key. To use the Claude app you already "
-        "have instead, see AI ▸ Connect to Claude."),
+        "have instead, use Connect to Claude on the Help tab."),
     "Collapse the Ribbon": ("Collapse the Ribbon",
         "Hides the buttons and keeps only the tab names, giving more "
         "room to the grid. Click any tab to bring them back.",

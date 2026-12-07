@@ -59,7 +59,11 @@ HINTS = {
 
 
 def kind_icon(kind: str, size: int = 0):
-    """A themed icon for an extra chart kind."""
+    """The drawn icon of an extra chart kind (a themed glyph if none)."""
+    from . import plot_icons
+    drawn = plot_icons.icon(kind)
+    if drawn is not None:
+        return drawn
     name = chart_kinds.ICONS.get(kind, "chart-line")
     return icons.themed_icon(f"mdi.{name}")
 
