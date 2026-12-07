@@ -49,6 +49,7 @@ datas = [
     ("khervesheet/python_help.html", "khervesheet"),
     ("khervesheet/userguide.html", "khervesheet"),
     ("khervesheet/splash.jpg", "khervesheet"),         # the start-up picture
+    ("khervesheet/app_icon.png", "khervesheet"),       # the app mark
 ]
 
 # Bake the resolved version into the frozen build — a PyInstaller bundle
