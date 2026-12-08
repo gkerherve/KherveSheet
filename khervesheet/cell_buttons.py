@@ -17,11 +17,11 @@ label, which is the cell's own text.
 
 from __future__ import annotations
 
-from PyQt5.QtCore import Qt, QRectF
+from PyQt5.QtCore import QEvent, QObject, Qt, QRectF
 from PyQt5.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PyQt5.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
-    QTableWidgetItem, QVBoxLayout,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+    QHBoxLayout, QLineEdit, QTableWidgetItem, QToolButton, QVBoxLayout,
 )
 
 #: What a click does to the button's target cell.
@@ -241,7 +241,7 @@ class ButtonDialog(QDialog):
 
         self._target = QLineEdit(spec.get("target", ""))
         self._target.setPlaceholderText("e.g. B2 — leave blank to only run")
-        form.addRow("Target cell:", self._target)
+        form.addRow("Target cell:", self._with_picker(self._target))
 
         self._value = QLineEdit(spec.get("value", TRUE_TEXT))
         form.addRow("Value:", self._value)
@@ -252,7 +252,7 @@ class ButtonDialog(QDialog):
         self._run = QLineEdit(spec.get("run", ""))
         self._run.setPlaceholderText(
             "=PY cell to re-run, e.g. E5, or 'all'")
-        form.addRow("Then run:", self._run)
+        form.addRow("Then run:", self._with_picker(self._run))
 
         self._color = QLineEdit(spec.get("color", DEFAULT_COLOR))
         form.addRow("Colour:", self._color)
@@ -262,6 +262,43 @@ class ButtonDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self._sync()
+
+    # ── picking a cell with the mouse ────────────────────────────────
+    def _with_picker(self, edit: QLineEdit):
+        """*edit* with a button that hides the dialog until a cell of
+        the sheet is clicked, then writes that cell's address in."""
+        btn = QToolButton()
+        btn.setText("\u2316")              # position indicator
+        btn.setToolTip("Click a cell on the sheet")
+        btn.clicked.connect(lambda: self.pick_cell(edit))
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(edit, 1)
+        row.addWidget(btn)
+        return row
+
+    def _sheet(self):
+        win = self.parent()
+        get = getattr(win, "_active_sheet", None)
+        return get() if callable(get) else None
+
+    def pick_cell(self, edit: QLineEdit) -> None:
+        sheet = self._sheet()
+        if sheet is None:
+            return
+        self._picker = _CellPicker(self, sheet, edit)
+        QApplication.instance().installEventFilter(self._picker)
+        self.hide()                        # lets the grid take the click
+
+    def _picked(self, edit, ref) -> None:
+        QApplication.instance().removeEventFilter(self._picker)
+        self._picker = None
+        if ref:
+            edit.setText(ref)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        edit.setFocus()
 
     def _sync(self):
         mode = self.spec()["mode"]
@@ -279,3 +316,27 @@ class ButtonDialog(QDialog):
             "run": self._run.text().strip(),
             "color": self._color.text().strip() or DEFAULT_COLOR,
         }
+
+
+class _CellPicker(QObject):
+    """Waits for one click on the grid (Esc gives up) for ButtonDialog."""
+
+    def __init__(self, dlg, sheet, edit) -> None:
+        super().__init__(dlg)
+        self.dlg, self.sheet, self.edit = dlg, sheet, edit
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t == QEvent.KeyPress and ev.key() == Qt.Key_Escape:
+            self.dlg._picked(self.edit, "")
+            return True
+        if t == QEvent.MouseButtonRelease and \
+                obj is self.sheet.table.viewport():
+            idx = self.sheet.table.indexAt(ev.pos())
+            ref = ""
+            if idx.isValid():
+                from .core.refs import col_index_to_letter
+                ref = f"{col_index_to_letter(idx.column())}{idx.row() + 1}"
+            self.dlg._picked(self.edit, ref)
+            return False
+        return False
