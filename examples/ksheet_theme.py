@@ -229,53 +229,218 @@ def apply_house_style(sheet, theme: str) -> None:
         if _lc(eq.get("bg_color")) in _NOTE | _BAND_ALT | _BAND:
             eq["bg_color"] = band
 
-    # 5. Charts and equations clear of the data.
-    _clear_overlays(sheet)
+    # 5. Explanation panel, equations and charts clear of the data.
+    layout(sheet, primary, tint)
 
 
-def _clear_overlays(sheet) -> None:
-    overlays = list(sheet._charts) + list(sheet._equations)
-    if not overlays:
-        return
+GAP = 24
+PANEL_W = 380          # explanation panel width, px
+DEFAULT_ROW = 24       # what the app shows for an unsized row
+
+
+def _grid(sheet):
+    ncol = max(sheet._max_col + 40, 60)
+    nrow = max(sheet._max_row + 80, 120)
     xs, x = [], 0
-    for c in range(sheet._max_col + 2):
+    for c in range(ncol + 1):
         xs.append(x)
         x += sheet._col_widths.get(c, DEFAULT_COL)
     ys, y = [], 0
-    for r in range(sheet._max_row + 2):
+    for r in range(nrow + 1):
         ys.append(y)
-        y += sheet._row_heights.get(r, 20)
-    title = getattr(sheet, "_title", None)
-    skip = {title[0], title[0] + 1} if title else set()
-    occupied = {}
-    merged_ext = {(m[0], m[1]): m[1] + m[3] for m in sheet._merges}
+        y += sheet._row_heights.get(r, DEFAULT_ROW)
+    return xs, ys
+
+
+def py_figure_size(code: str):
+    """Rough on-screen size of the plot a =PY cell embeds (see
+    ``SheetWidget._embed_py_figure``): about 70 px per inch, capped at
+    560 x 420.  ``None`` when the code returns no figure."""
+    import re
+    body = code[3:] if code.upper().startswith("=PY") else code
+    last = [ln.strip() for ln in body.strip().splitlines()
+            if ln.strip() and not ln.strip().startswith("#")]
+    if not last or not re.search(r"plt|fig|Figure|ax\b|ax\.", last[-1]):
+        return None
+    w, h = 6.4, 4.8
+    m = re.search(r"figsize\s*=\s*\(\s*([\d.]+)\s*,\s*([\d.]+)", body)
+    if m:
+        w, h = float(m.group(1)), float(m.group(2))
+    w, h = w * 70, h * 70
+    k = min(1.0, 560 / w, 420 / h)
+    return int(w * k) + 4, int(h * k) + 4
+
+
+def obstacles(sheet):
+    """Rectangles (x, y, w, h, label) nothing may cover: every non-empty
+    cell (merged blocks whole) and every =PY plot."""
+    xs, ys = _grid(sheet)
+    span = {(m[0], m[1]): (m[2], m[3]) for m in sheet._merges}
+    rects, plots = [], []
     for (r, c), v in sheet._cells.items():
-        if v == "" or r in skip:
+        if v == "":
             continue
-        right = merged_ext.get((r, c), c + 1)
-        occupied[r] = max(occupied.get(r, 0), right)
-    for (r, c), cf in sheet._formats.items():
-        if r in skip or not cf.bg_color:
-            continue
-        occupied[r] = max(occupied.get(r, 0), c + 1)
+        rs, cs = span.get((r, c), (1, 1))
+        rects.append((xs[c], ys[r], xs[c + cs] - xs[c],
+                      ys[r + rs] - ys[r], f"cell {_a1(r, c)}"))
+        if v.upper().startswith("=PY"):
+            size = py_figure_size(v)
+            if size:
+                plots.append((xs[c + 1] + 4, ys[r], size[0], size[1],
+                              f"=PY plot of {_a1(r, c)}"))
+    return rects, plots
 
-    def box(o):
-        return (o["pos_x"], o["pos_y"], o.get("width", 320),
-                o.get("height", 90))
 
-    shift = 0
-    for o in overlays:
-        ox, oy, ow, oh = box(o)
-        for r, right in occupied.items():
-            if r + 1 >= len(ys):
-                continue
-            if ys[r] < oy + oh and ys[r + 1] > oy:
-                edge = xs[min(right, len(xs) - 1)] + 24
-                shift = max(shift, edge - ox)
-    if shift <= 0:
-        return
-    for o in overlays:
-        o["pos_x"] += shift
+def _a1(r, c):
+    s, n = "", c + 1
+    while n:
+        n, m = divmod(n - 1, 26)
+        s = chr(65 + m) + s
+    return f"{s}{r + 1}"
+
+
+def _hit(a, b, pad=0):
+    return (a[0] < b[0] + b[2] + pad and b[0] < a[0] + a[2] + pad and
+            a[1] < b[1] + b[3] + pad and b[1] < a[1] + a[3] + pad)
+
+
+def eq_size(eq):
+    if eq.get("width") and eq.get("height"):
+        return int(eq["width"]), int(eq["height"])
+    try:
+        from matplotlib.mathtext import MathTextParser
+        w, h, d = MathTextParser("path").parse(
+            f"${eq['latex']}$", prop=None)[:3]
+        k = eq.get("fontsize", 20) / 12.0 * 96 / 72
+        return int(w * k * 1.15) + 48, int((h + d) * k * 1.15) + 36
+    except Exception:
+        return 320, 90
+
+
+def _box(o):
+    if "latex" in o:
+        w, h = eq_size(o)
+        return (o["pos_x"], o["pos_y"], w, h)
+    return (o["pos_x"], o["pos_y"], o["width"], o["height"])
+
+
+def layout(sheet, primary="#2563eb", tint="#dbeafe") -> None:
+    """Place the explanation panel, auto-placed equations and every chart
+    so none covers a filled cell or a =PY plot."""
+    from khervesheet.cellformat import BorderSpec, CellFormat
+    title = getattr(sheet, "_title", None)
+    top = (title[0] + (3 if title[3] else 2)) if title else 1
+    rects, plots = obstacles(sheet)
+    xs, ys = _grid(sheet)
+    title_rows = {title[0], title[0] + 1} if title else set()
+    body = [r for r in rects
+            if not any(ys[t] <= r[1] < ys[t + 1] for t in title_rows)]
+    right = max([x + w for x, y, w, h, _ in body + plots] + [0])
+
+    # Explanation panel: merged, wrapped cells right of everything.
+    explain = getattr(sheet, "_explain", None)
+    panel_bottom = ys[top]
+    col = next(c for c in range(len(xs)) if xs[c] >= right + GAP - 4)
+    if explain:
+        head, text = explain
+        if sheet._col_widths.get(col, DEFAULT_COL) == DEFAULT_COL:
+            sheet._col_widths[col] = 14           # a gutter column
+            col += 1
+        ncols = 4
+        for k in range(ncols):
+            sheet._col_widths.setdefault(col + k, PANEL_W // ncols)
+        xs, ys = _grid(sheet)
+        width = xs[col + ncols] - xs[col]
+        chars = max(20, int((width - 24) / 8.4))
+        lines = sum(max(1, -(-len(p) // chars)) for p in text.split("\n"))
+        nrows = max(2, -(-lines * 21 // DEFAULT_ROW) + 2)
+        sheet._cells[(top, col)] = head
+        sheet._cells[(top + 1, col)] = text
+        sheet.merge(top, col, 1, ncols)
+        sheet.merge(top + 1, col, nrows, ncols)
+        for r in range(top, top + 1 + nrows):
+            for c in range(col, col + ncols):
+                cf = sheet._formats.setdefault((r, c), CellFormat())
+                cf.bg_color = primary if r == top else NOTE_BG
+                if r == top:
+                    cf.font_color, cf.bold = "#ffffff", True
+                else:
+                    cf.font_color = TEXT
+                    cf.wrap_text = True
+                    cf.alignment = 0x0001 | 0x0020      # left | top
+                if c == col:
+                    cf.border_left = BorderSpec(color=primary, width=3.0)
+                if r == top + nrows:
+                    cf.border_bottom = BorderSpec(color=LINE, width=1.0)
+        for r in range(top, top + 1 + nrows):     # the app must not
+            sheet._row_heights.setdefault(r, DEFAULT_ROW)  # auto-grow them
+        sheet._max_row = max(sheet._max_row, top + nrows)
+        sheet._max_col = max(sheet._max_col, col + ncols - 1)
+        xs, ys = _grid(sheet)
+        panel_bottom = ys[top + 1 + nrows]
+        rects, plots = obstacles(sheet)
+
+    # Auto-placed equations stack under the panel.
+    y = panel_bottom + 16
+    panel_ids = set()
+    for eq in sheet._equations:
+        if eq.get("auto"):
+            panel_ids.add(id(eq))
+            w, h = eq_size(eq)
+            eq["width"], eq["height"] = w, h
+            eq["pos_x"], eq["pos_y"] = xs[col], y
+            eq.setdefault("bg_color", "#ffffff")
+            if not eq.get("border_color"):
+                eq["border_color"] = primary
+                eq["border_width"] = 1.5
+            y += h + 12
+            eq.pop("auto")
+    fixed = [eq for eq in sheet._equations if "pos_x" in eq]
+    rects, plots = obstacles(sheet)
+
+    # Builder-placed charts / equations keep their arrangement; the
+    # group moves right until it covers nothing.
+    placed_auto = [_box(e) + ("equation",) for e in fixed
+                   if id(e) in panel_ids]
+    group = [o for o in list(sheet._charts) + fixed
+             if id(o) not in panel_ids]
+    blockers = rects + plots + placed_auto
+    for _ in range(60):
+        hit = [(o, b) for o in group for b in blockers
+               if _hit(_box(o), b[:4], GAP // 2)]
+        if not hit:
+            break
+        shift = max(b[0] + b[2] + GAP - o["pos_x"] for o, b in hit)
+        for o in group:
+            o["pos_x"] += max(shift, 8)
+
+
+def audit(sheet):
+    """Problems a reader would see: an overlay covering a filled cell, a
+    =PY plot, or another overlay; no explanation; no equation."""
+    rects, plots = obstacles(sheet)
+    boxes = [(_box(o), "chart " + (o.get("title") or "?"))
+             for o in sheet._charts]
+    boxes += [(_box(e), "equation " + e["latex"][:30])
+              for e in sheet._equations]
+    out = []
+    for b, name in boxes:
+        for r in rects + plots:
+            if _hit(b, r[:4]):
+                out.append(f"{name} covers {r[4]}")
+                break
+    for p in plots:
+        for r in rects:
+            if _hit(p[:4], r[:4]):
+                out.append(f"{p[4]} covers {r[4]}")
+                break
+    for i, (a, na) in enumerate(boxes):
+        for b, nb in boxes[i + 1:]:
+            if _hit(a, b):
+                out.append(f"{na} overlaps {nb}")
+    if not getattr(sheet, "_explain", None):
+        out.append("no explanation panel (Sheet.explain)")
+    return out
 
 
 class _FileSheet:
@@ -334,19 +499,48 @@ def restyle_file(path: str, theme: str = "") -> None:
     import numpy as np
     from khervesheet.cellformat import formats_to_json
     theme = theme or pick_theme(os.path.basename(path))
+    side = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "inplace_extras",
+                        os.path.basename(path).replace(".ksheet", ".json"))
+    extras = json.load(open(side, encoding="utf-8")) \
+        if os.path.exists(side) else {}
+    problems = []
     with h5py.File(path, "r+") as f:
         for i in range(int(f.attrs["sheet_count"])):
             sg = f[f"sheet_{i}"]
             sh = _FileSheet(sg)
+            if i == 0 and extras.get("explain"):
+                sh._explain = (extras.get("heading", "About this example"),
+                               extras["explain"])
+            if i == 0 and extras.get("equations"):
+                sh._equations = [e for e in sh._equations
+                                 if not e.get("_extra")]
+                for latex in extras["equations"]:
+                    sh._equations.append({
+                        "latex": latex, "fontsize": 18, "color": "#000000",
+                        "bg_color": None, "border_color": None,
+                        "border_width": 1.0, "group_id": None,
+                        "auto": True})
             apply_house_style(sh, theme)
+            problems += [f"{sg.attrs['name']}: {p}" for p in audit(sh)]
+            rows = max(int(sg.attrs["rows"]), sh._max_row + 1)
+            cols = max(int(sg.attrs["cols"]), sh._max_col + 1)
+            del sg["cells"]
+            sg.create_dataset("cells", data=[
+                sh._cells.get((r, c), "") for r in range(rows)
+                for c in range(cols)], dtype=h5py.string_dtype())
+            sg.attrs["rows"], sg.attrs["cols"] = rows, cols
+            n_eq = int(sg.attrs.get("equation_count", 0))
+            for ei in range(n_eq, len(sh._equations)):
+                sg.create_group(f"equation_{ei}")
+            sg.attrs["equation_count"] = len(sh._equations)
             sg.attrs["cell_formats"] = formats_to_json(sh._formats)
             sg.attrs["merged_ranges"] = json.dumps(
                 [list(m) for m in sh._merges])
-            rows = int(sg.attrs["rows"])
             sg.attrs["row_heights"] = json.dumps(
                 {str(r): h for r, h in sh._row_heights.items() if r < rows})
             if "col_widths" in sg:
-                n = len(sg["col_widths"])
+                n = cols
                 del sg["col_widths"]
                 sg.create_dataset("col_widths", data=np.array(
                     [sh._col_widths.get(c, DEFAULT_COL) for c in range(n)]))
@@ -354,6 +548,12 @@ def restyle_file(path: str, theme: str = "") -> None:
                 sg[f"chart_{ci}"].attrs["pos_x"] = ch["pos_x"]
             for ei, eq in enumerate(sh._equations):
                 sg[f"equation_{ei}"].attrs["data"] = json.dumps(eq)
+        if not any(int(f[k].attrs.get("equation_count", 0))
+                   for k in f if k.startswith("sheet_")):
+            problems.append("no equation anywhere")
+    for p in problems:
+        print(f"LAYOUT {os.path.basename(path)}: {p}")
+    return problems
 
 
 if __name__ == "__main__":

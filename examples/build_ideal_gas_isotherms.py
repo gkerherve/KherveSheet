@@ -97,12 +97,25 @@ def build() -> str:
     s.box(9, 0, 9, 3, color=PALETTE["header"], width=1.0)
 
     # Colour labels for the spill values
-    s.set(10, 0, "T1"); s.fmt(10, 0, font_color="#4472c4", bold=True)
-    s.set(10, 1, "T2"); s.fmt(10, 1, font_color="#ed7d31", bold=True)
-    s.set(10, 2, "T3"); s.fmt(10, 2, font_color="#c00000", bold=True)
+    # (the spill fills B10:B12, so each label sits beside its value)
+    for i, (lbl, colr) in enumerate([("at T1", "#4472c4"),
+                                     ("at T2", "#ed7d31"),
+                                     ("at T3", "#c00000")]):
+        s.set(9 + i, 2, lbl)
+        s.fmt(9 + i, 2, font_color=colr, bold=True)
 
     # Main plot cell
     s.formula(12, 0, PY_PLOT)
+
+    s.explain(
+        "Each curve is an isotherm: the pressure of n moles of ideal gas "
+        "as its volume changes at one fixed temperature.\n"
+        "Change n or T1–T3 in the yellow cells; the pressures at 1 L and "
+        "the plot follow.\n"
+        "Look for: every curve is a hyperbola (halve V, double P), and a "
+        "hotter gas sits higher because P grows in proportion to T.")
+    s.equation(r"PV = nRT \quad\Rightarrow\quad P = \frac{nRT}{V}",
+               fontsize=18)
 
     # Notes
     s.note(4, 1,

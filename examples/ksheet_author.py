@@ -200,6 +200,7 @@ class Sheet:
         self._equations: List[dict] = []
         self._row_heights: Dict[int, int] = {}
         self._title = None
+        self._explain = None
         self._max_row = 0
         self._max_col = 0
 
@@ -386,6 +387,14 @@ class Sheet:
         self._grow(row, col)
         return self
 
+    def explain(self, text: str, heading: str = "About this example"
+                ) -> "Sheet":
+        """A visible explanation panel (not a hover note): what the sheet
+        shows, what to change, what to look for.  Placed on save to the
+        right of the data and any =PY plot; paragraphs split on ``\n``."""
+        self._explain = (heading, text)
+        return self
+
     def link(self, row: int, col: int, url: str) -> "Sheet":
         self._links[f"{row},{col}"] = url
         self._grow(row, col)
@@ -479,7 +488,7 @@ class Sheet:
             out.append(v)
         return out
 
-    def equation(self, latex: str, *, at=(480, 360), fontsize=20,
+    def equation(self, latex: str, *, at=None, fontsize=20,
                  color="#000000", bg_color=None, border_color=None,
                  border_width=1.0, size=None) -> "Sheet":
         """Embed a LaTeX equation (rendered with matplotlib **mathtext**).
@@ -495,8 +504,12 @@ class Sheet:
             "latex": latex, "fontsize": int(fontsize), "color": color,
             "bg_color": bg_color, "border_color": border_color,
             "border_width": float(border_width),
-            "pos_x": int(at[0]), "pos_y": int(at[1]), "group_id": None,
+            "group_id": None,
         }
+        if at is None:          # stacked under the explanation on save
+            d["auto"] = True
+        else:
+            d["pos_x"], d["pos_y"] = int(at[0]), int(at[1])
         if size is not None:
             d["width"], d["height"] = int(size[0]), int(size[1])
         self._equations.append(d)
@@ -631,8 +644,18 @@ class Workbook:
         if self.theme != "none":
             from ksheet_theme import apply_house_style, pick_theme
             theme = self.theme or pick_theme(os.path.basename(path))
+            from ksheet_theme import audit
+            problems = []
             for sheet in self.sheets:
                 apply_house_style(sheet, theme)
+                problems += [f"{sheet.name}: {p}" for p in audit(sheet)]
+            if not any(s._equations for s in self.sheets):
+                problems.append("no equation anywhere (Sheet.equation)")
+            self.problems = problems
+            for p in problems:
+                print(f"LAYOUT {os.path.basename(path)}: {p}")
+            if problems and os.environ.get("KSHEET_STRICT"):
+                raise ValueError(f"{path}: " + "; ".join(problems))
         with h5py.File(path, "w") as f:
             f.attrs["format"] = "ksheet"
             f.attrs["version"] = 1
