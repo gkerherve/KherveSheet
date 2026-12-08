@@ -50,6 +50,9 @@ import h5py
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
 from PyQt5.QtCore import Qt  # noqa: E402 — only QtCore constants, no app
 from khervesheet.cellformat import (  # noqa: E402
@@ -195,6 +198,8 @@ class Sheet:
         self._dropdowns: Dict[str, List[str]] = {}
         self._charts: List[dict] = []
         self._equations: List[dict] = []
+        self._row_heights: Dict[int, int] = {}
+        self._title = None
         self._max_row = 0
         self._max_col = 0
 
@@ -297,6 +302,11 @@ class Sheet:
         self._grow(0, col)
         return self
 
+    def row_height(self, row: int, px: int) -> "Sheet":
+        self._row_heights[row] = int(px)
+        self._grow(row, 0)
+        return self
+
     def designate(self, col: int, role: str) -> "Sheet":
         """Mark a column as ``"X"`` or ``"Y"`` (for chart axis hints)."""
         self._designations[col] = role
@@ -307,7 +317,11 @@ class Sheet:
 
     def title_block(self, title: str, subtitle: str = "",
                     row: int = 0, col: int = 0, span: int = 6) -> "Sheet":
-        """Big bold title with an optional subtitle line underneath."""
+        """Big bold title with an optional subtitle line underneath.
+
+        On save the house style (``ksheet_theme``) widens it into a
+        banner across the sheet's used columns."""
+        self._title = (row, col, span, bool(subtitle))
         self.set(row, col, title)
         self.fmt(row, col, bold=True, font_size=18,
                  font_color=PALETTE["header"])
@@ -533,6 +547,11 @@ class Sheet:
         if iops:
             sg.attrs["insert_ops"] = json.dumps(iops)
 
+        if self._row_heights:
+            sg.attrs["row_heights"] = json.dumps(
+                {str(r): h for r, h in self._row_heights.items()
+                 if r < n_rows})
+
         # Column widths (one per column; default 90 px).
         widths = [self._col_widths.get(c, 90) for c in range(n_cols)]
         sg.create_dataset("col_widths", data=widths)
@@ -588,7 +607,12 @@ class Sheet:
 class Workbook:
     """A collection of sheets that serialises to a ``.ksheet`` file."""
 
-    def __init__(self, min_rows: int = 40, min_cols: int = 14):
+    def __init__(self, min_rows: int = 40, min_cols: int = 14,
+                 theme: Optional[str] = None):
+        """*theme* names a ``ksheet_theme.THEMES`` entry; by default one
+        is picked from the file name, and ``"none"`` skips the house
+        style."""
+        self.theme = theme
         self.sheets: List[Sheet] = []
         self.min_rows = min_rows
         self.min_cols = min_cols
@@ -604,6 +628,11 @@ class Workbook:
             raise ValueError("Workbook has no sheets.")
         parent = os.path.dirname(os.path.abspath(path))
         os.makedirs(parent, exist_ok=True)
+        if self.theme != "none":
+            from ksheet_theme import apply_house_style, pick_theme
+            theme = self.theme or pick_theme(os.path.basename(path))
+            for sheet in self.sheets:
+                apply_house_style(sheet, theme)
         with h5py.File(path, "w") as f:
             f.attrs["format"] = "ksheet"
             f.attrs["version"] = 1
