@@ -70,3 +70,19 @@ def restore_images(sheet, img_dicts, viewport) -> None:
                 sheet._images.remove(old)
                 old.deleteLater()
             sheet._py_figures[cell] = img
+
+
+def replace_py_plots(sheet) -> None:
+    """Move every =PY plot to its cell's plot spot (after sizes load)."""
+    figs = getattr(sheet, "_py_figures", None)
+    if not figs:
+        return
+    t = sheet.table
+    sx = t.horizontalScrollBar().value()
+    sy = t.verticalScrollBar().value()
+    for (r, c), img in list(figs.items()):
+        try:
+            if sx == 0 and sy == 0:
+                img.move(*_plot_spot(sheet, r, c))
+        except RuntimeError:
+            continue

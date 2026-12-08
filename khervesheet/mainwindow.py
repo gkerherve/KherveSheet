@@ -2521,6 +2521,12 @@ class MainWindow(QMainWindow):
                 restore_images(sheet, img_dicts, viewport)
                 del sheet._deferred_images
 
+            # =PY cells ran while the grid still had default column widths
+            # and row heights: put their plots beside their cells now.
+            from .py_figure_restore import replace_py_plots
+            for si in range(wb.tabs.count()):
+                replace_py_plots(wb.tabs.widget(si))
+
             # Create shapes.
             from .shapes import EmbeddedShape
             for si in range(wb.tabs.count()):
