@@ -1411,6 +1411,17 @@ class SheetWidget(CellValues, QWidget):
         # Grow columns to keep the viewport filled when scrolling right.
         self.table.horizontalScrollBar().valueChanged.connect(
             self._on_hscroll)
+        self.table.verticalScrollBar().valueChanged.connect(
+            self._on_vscroll)
+        # A loaded file may set a small grid: top it up to the view.
+        # Deferred: resizing the model inside its own range change crashes.
+        self._fill_timer = QTimer(self)
+        self._fill_timer.setSingleShot(True)
+        self._fill_timer.timeout.connect(self._fill_view)
+        self.table.verticalScrollBar().rangeChanged.connect(
+            self._queue_fill)
+        self.table.horizontalScrollBar().rangeChanged.connect(
+            self._queue_fill)
         # Charts, pictures and drawings scroll with the cells.
         from .overlay_scroll import follow_scroll
         follow_scroll(self)
@@ -1762,10 +1773,68 @@ class SheetWidget(CellValues, QWidget):
             self.table.setColumnCount(target)
             self._refresh_headers()
 
+    # Excel's row limit.
+    MAX_ROWS = 1048576
+
+    def _ensure_rows_fill_viewport(self):
+        """Enough rows to fill the view and leave room to scroll."""
+        t = self.table
+        vp_h = t.viewport().height()
+        h = max(1, t.verticalHeader().defaultSectionSize())
+        need = t.rowAt(0) + vp_h // h + 50 if t.rowAt(0) >= 0 else 0
+        if t.rowCount() < need:
+            t.setRowCount(min(self.MAX_ROWS, need))
+
+    def _queue_fill(self, *_):
+        try:
+            self._fill_timer.start(0)
+        except RuntimeError:          # being torn down
+            pass
+
+    def _fill_view(self):
+        try:
+            self._ensure_rows_fill_viewport()
+            self._ensure_columns_fill_viewport()
+        except RuntimeError:
+            pass
+
+    def _on_vscroll(self, value):
+        """Add rows when the view nears the bottom, as in Excel, where
+        the sheet goes on as far as you scroll."""
+        sb = self.table.verticalScrollBar()
+        if value >= sb.maximum() - sb.pageStep():
+            # Not now: this can fire while the model is mid-resize.
+            QTimer.singleShot(0, self._grow_rows)
+
+    def _grow_rows(self):
+        try:
+            self._grow_rows_now()
+        except RuntimeError:          # the sheet was closed meanwhile
+            pass
+
+    def _grow_rows_now(self):
+        sb = self.table.verticalScrollBar()
+        if sb.value() >= sb.maximum() - sb.pageStep():
+            cur = self.table.rowCount()
+            target = min(self.MAX_ROWS, cur + max(200, cur // 10))
+            if target > cur:
+                self.table.setRowCount(target)
+
     def _on_hscroll(self, value):
         """Add more columns when the user scrolls near the right edge."""
         sb = self.table.horizontalScrollBar()
-        if sb.maximum() > 0 and value >= sb.maximum() - 1:
+        if sb.maximum() > 0 and value >= sb.maximum() - sb.pageStep():
+            QTimer.singleShot(0, self._grow_cols)
+
+    def _grow_cols(self):
+        try:
+            self._grow_cols_now()
+        except RuntimeError:          # the sheet was closed meanwhile
+            pass
+
+    def _grow_cols_now(self):
+        sb = self.table.horizontalScrollBar()
+        if sb.value() >= sb.maximum() - sb.pageStep():
             cur = self.table.columnCount()
             target = min(self.MAX_COLS, cur + 20)
             if target > cur:
@@ -4848,6 +4917,7 @@ class SheetWidget(CellValues, QWidget):
         if (obj is self.table.viewport()
                 and event.type() == QEvent.Resize):
             self._ensure_columns_fill_viewport()
+            self._ensure_rows_fill_viewport()
 
         # ── Detect inline editor creation on viewport ────────────
         # At ChildAdded time the widget may not yet be a QLineEdit in
