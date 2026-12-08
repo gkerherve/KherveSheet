@@ -35,3 +35,23 @@ def test_click_on_grid_fills_target():
         w._ai_dock._backend.shutdown()
     w.deleteLater()
     app.processEvents()
+
+
+def test_plus_sits_after_the_last_shown_tab():
+    from PyQt5.QtTest import QTest
+    from PyQt5.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from khervesheet.mainwindow import MainWindow
+    from khervesheet.workbook import WorkbookWidget
+    w = MainWindow()
+    w.show()
+    wb = w.findChildren(WorkbookWidget)[0]
+    wb.tabs.setTabText(0, "EPR Spectrum")
+    QTest.qWait(50)
+    bar = wb.tabs.tabBar()
+    last = max(bar.tabRect(i).right() for i in range(bar.count()))
+    assert wb._btn_add.x() > bar.geometry().x() + last
+    if hasattr(w, "_ai_dock"):
+        w._ai_dock._backend.shutdown()
+    w.deleteLater()
+    app.processEvents()

@@ -182,7 +182,11 @@ class PlusFollower(QObject):
             return
         n = bar.count()
         g = bar.geometry()
-        right = bar.tabRect(n - 1).right() if n else 0
+        # After the last tab that is shown: a hidden tab has an empty
+        # rect, which would put "+" over the first tab's name.
+        rects = [bar.tabRect(i) for i in range(n)]
+        right = max((r.right() for r in rects if not r.isEmpty()),
+                    default=0)
         x = g.x() + min(right, g.width()) + 6
         x = min(x, self.tabs.width() - self.button.width() - 2)
         y = g.y() + (g.height() - self.button.height()) // 2
