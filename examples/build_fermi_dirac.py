@@ -39,6 +39,8 @@ def build() -> str:
     wb = Workbook(min_rows=50, min_cols=14)
     s = wb.add_sheet("Fermi-Dirac")
 
+    s.explain(
+        'The Fermi-Dirac function gives the probability that an electron state at energy E is occupied.\nChange the Fermi energy EF (B5) and the temperature T (B6). The table, the summary and the curve update.\nLook for: f = 0.5 exactly at EF, a sharp step at low T, and a step smeared over a few kBT at high T.')
     # ── Column widths ────────────────────────────────────────────────────
     s.col_width(0, 160)   # E (eV) label / energy
     s.col_width(1, 140)   # f(E) / input values
@@ -213,6 +215,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "Fermi-Dirac Distribution.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[6] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

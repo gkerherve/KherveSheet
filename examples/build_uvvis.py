@@ -45,6 +45,8 @@ def build() -> str:
     wb = Workbook(min_rows=135, min_cols=14)
     s  = wb.add_sheet("UV-Vis")
 
+    s.explain(
+        'A UV-Vis absorption band with a Gaussian shape, scaled by the Beer-Lambert law.\nChange the absorptivity (B5), the concentration (B6), the path length (B7), and the band centre and width (B8, B9). The spectrum and the summary follow.\nLook for: the absorbance rises in proportion to c and l, while the transmittance falls exponentially. A high peak absorbance means almost no light gets through.')
     # ── Column widths ────────────────────────────────────────────────
     s.col_width(0, 210)   # label column
     s.col_width(1, 110)   # value column
@@ -255,6 +257,11 @@ def build() -> str:
 
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "UV-Vis Absorption.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[10] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

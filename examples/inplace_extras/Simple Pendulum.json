@@ -1,0 +1,1 @@
+{"explain": "The period of a pendulum for small swings depends only on its length and on gravity.\nChange the length (B5) and gravity (B6). The results, the table and the charts recalculate.\nLook for: the period grows as the square root of L, so T squared against L is a straight line whose slope is 4 pi squared over g (E9)."}

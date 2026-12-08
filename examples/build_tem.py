@@ -43,6 +43,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s = wb.add_sheet("TEM Wavelength")
 
+    s.explain(
+        'The wavelength of an electron accelerated in a transmission electron microscope, with and without the relativistic correction.\nChange the accelerating voltage V0 in B5 (kV). The summary gives the wavelength at that voltage; the table and chart cover 20 to 300 kV.\nLook for: the wavelength falls as the voltage rises, and the relativistic correction (the gap between the two curves) grows beyond 100 kV.')
     # ── Title block ───────────────────────────────────────────────────
     s.title_block(
         "TEM Electron Wavelength",
@@ -228,6 +230,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "TEM Electron Wavelength.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

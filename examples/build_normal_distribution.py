@@ -43,6 +43,8 @@ def build() -> str:
     wb = Workbook(min_rows=70, min_cols=14)
     s = wb.add_sheet("Normal Distribution")
 
+    s.explain(
+        'The bell-shaped probability density of a normal distribution, with its mean and standard deviation.\nChange the mean mu (F5), the standard deviation sigma (F6) and the range (F8). The density table, the summary and the chart update.\nLook for: the peak height is 1/(sigma sqrt(2 pi)), so a wider curve is lower; the curve is symmetric about mu and about 68% of the area lies within one sigma.')
     # ── Title block ───────────────────────────────────────────────────
     s.title_block("Normal Distribution",
                   "Gaussian probability density function — edit the "
@@ -236,6 +238,11 @@ def build() -> str:
     # ── Save ──────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Normal Distribution.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

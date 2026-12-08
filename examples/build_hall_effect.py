@@ -56,6 +56,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s  = wb.add_sheet("Hall Effect")
 
+    s.explain(
+        'A current flowing through a slab in a magnetic field builds up a transverse Hall voltage.\nEdit the current I (B5), the carrier density n (B6), the thickness t (B7) and the charge e (B8). The table of V_H against B and the chart follow.\nLook for: V_H is a straight line in B; a lower carrier density or a thinner slab gives a steeper line and a larger Hall coefficient.')
     # ── Title block ───────────────────────────────────────────────────
     s.title_block("Hall Effect",
                   "Transverse voltage in a magnetised semiconductor conductor",
@@ -249,6 +251,11 @@ def build() -> str:
     # ── Output path ───────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Hall Effect.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

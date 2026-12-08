@@ -26,6 +26,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s = wb.add_sheet("Projectile")
 
+    s.explain(
+        'A body launched at speed v0 and angle theta, moving under gravity alone with no air drag.\nChange the launch speed (B5), the angle (B6) or g (B7). The trajectory table, the summary and the chart recalculate.\nLook for: the longest range at 45 degrees, equal ranges for complementary angles such as 30 and 60, and the symmetric parabola.')
     # --- Title -------------------------------------------------------
     s.title_block("Projectile Motion",
                   "Trajectory of a launched body under gravity "
@@ -129,6 +131,11 @@ def build() -> str:
 
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Projectile Motion.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[8] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

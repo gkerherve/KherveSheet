@@ -55,6 +55,8 @@ def build() -> str:
     wb = Workbook(min_rows=58, min_cols=16)
     s = wb.add_sheet("Faraday")
 
+    s.explain(
+        'A coil of N turns in a sinusoidal magnetic field: the flux oscillates and the induced EMF follows its rate of change.\nEdit N, the area A, the peak field B0 and the frequency f in B5:B8. The two-period table, summary and chart recalculate.\nLook for: the EMF is a cosine while the flux is a sine (90 degrees apart), and the peak EMF grows in proportion to N, A, B0 and f.')
     # ── Title block ──────────────────────────────────────────────────────
     s.title_block(
         "Faraday Induction",
@@ -246,6 +248,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "Faraday Induction.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[8] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

@@ -57,6 +57,8 @@ def build() -> str:
     wb = Workbook(min_rows=220, min_cols=14)
     s = wb.add_sheet("EDX Spectrum")
 
+    s.explain(
+        "A synthetic energy-dispersive X-ray spectrum: a flat background plus one Gaussian line for each element (C, O, Al, Fe).\nEdit the detector FWHM (J4), the background (J5) and each line's energy and amplitude (J7:J14). Table and chart update at once.\nLook for: a larger FWHM broadens and lowers the peaks until neighbours merge; a taller amplitude means a higher concentration.")
     # ── Column layout ─────────────────────────────────────────────
     # col 0 = A: Energy (keV)   [literal grid]
     # col 1 = B: Peak C         [formula]
@@ -356,6 +358,11 @@ def build() -> str:
 
     # ── Save ──────────────────────────────────────────────────────
     out = os.path.join(_HERE, "EDX Spectrum.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[11] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

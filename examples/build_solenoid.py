@@ -36,6 +36,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s  = wb.add_sheet("Solenoid B-Field")
 
+    s.explain(
+        'The magnetic field inside a long solenoid grows in proportion to the current, the turn density and the core permeability.\nChange mu_r (B5) and the turns per metre n (B6); the table of B against current, the summary and the chart follow.\nLook for: a straight line whose slope is mu0 mu_r n, and the much steeper line you get with an iron core (mu_r around 200).')
     # ── Title block ───────────────────────────────────────────────────
     s.title_block(
         "Solenoid Magnetic Field",
@@ -209,6 +211,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "Solenoid Magnetic Field.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[6] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

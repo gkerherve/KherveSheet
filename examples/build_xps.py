@@ -92,6 +92,8 @@ def build() -> str:
     wb = Workbook(min_rows=max(N + DATA_START + 6, 60), min_cols=14)
     s = wb.add_sheet("XPS Spectrum")
 
+    s.explain(
+        "A synthetic XPS survey of the C 1s, C-O and O 1s core levels on a sloping background.\nChange the photon energy (B5), the work function (B6), the background (B9, B10) and each peak's position, width and height (B14:D16). The summary gives the kinetic energies.\nLook for: the peaks move in binding energy with BE, narrow with FWHM, and the kinetic energy always equals hv minus BE minus phi.")
     # ── Column widths ─────────────────────────────────────────────────────
     s.col_width(0, 130)   # labels / BE values
     s.col_width(1, 95)    # values / Background
@@ -338,6 +340,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "XPS Spectrum.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[11] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

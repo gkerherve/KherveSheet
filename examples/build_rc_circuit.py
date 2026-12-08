@@ -31,6 +31,8 @@ def build() -> str:
     wb = Workbook(min_rows=50, min_cols=14)
     s = wb.add_sheet("RC Circuit")
 
+    s.explain(
+        'A capacitor charging and discharging through a resistor, with time constant tau = R times C.\nChange the supply voltage V0 (B5), R (B6), C (B7) and the number of steps (B8). The table, the summary and the chart update.\nLook for: the capacitor reaches 63% of V0 after one tau and about 99% after 5 tau, while the charging current decays from V0/R.')
     # ------------------------------------------------------------------ #
     # Title                                                               #
     # ------------------------------------------------------------------ #
@@ -249,6 +251,11 @@ def build() -> str:
     # ------------------------------------------------------------------ #
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "RC Circuit.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

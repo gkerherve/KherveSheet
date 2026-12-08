@@ -46,6 +46,8 @@ def build() -> str:
     wb = Workbook(min_rows=46, min_cols=14)
     s = wb.add_sheet("Tauc Plot")
 
+    s.explain(
+        'A Tauc plot finds the optical band gap of a semiconductor from its absorption edge.\nChange the true band gap Eg (B5) and the prefactor K (B6). The absorption table and the (alpha h nu) squared chart follow.\nLook for: a straight line above the gap; extrapolating it to zero gives Eg (cell F12), which should agree with the input in B5.')
     # ── Title block ───────────────────────────────────────────────────
     s.title_block("Tauc Plot Band Gap",
                   "Direct optical band gap extraction from absorption data "
@@ -247,6 +249,11 @@ def build() -> str:
     # ── Save ──────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Tauc Plot Band Gap.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

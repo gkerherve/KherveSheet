@@ -72,6 +72,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s = wb.add_sheet("XRD")
 
+    s.explain(
+        'The Bragg angles of an fcc powder pattern: each hkl reflection gives a peak at a 2-theta set by the plane spacing.\nChange the wavelength (B5), the lattice parameter (B6) and the order n (B7). The d spacings, 2-theta values and the chart recalculate.\nLook for: a larger lattice parameter moves every peak to a smaller angle; a longer wavelength moves them to larger angles, and some reflections vanish.')
     # -----------------------------------------------------------------------
     # Column layout (0-based):
     #   A(0)=hkl label, B(1)=h, C(2)=k, D(3)=l, E(4)=M,
@@ -320,6 +322,11 @@ def build() -> str:
     # -----------------------------------------------------------------------
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "XRD Bragg Diffraction.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[13] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

@@ -55,6 +55,8 @@ def build() -> str:
     wb = Workbook(min_rows=96, min_cols=14)
     s = wb.add_sheet("Peak Shapes")
 
+    s.explain(
+        'Three standard line shapes used in spectroscopy: Gaussian, Lorentzian and their pseudo-Voigt mix, all with the same height and width.\nChange the amplitude (B5), centre (B6), FWHM (B7) and the mixing eta (B8). The three columns and the chart follow.\nLook for: the Lorentzian has the same peak but much longer tails; eta = 0 gives the Gaussian and eta = 1 the Lorentzian.')
     # ── Title block ───────────────────────────────────────────────────
     s.title_block("Peak Shapes",
                   "Gaussian, Lorentzian and Pseudo-Voigt line shapes — "
@@ -264,6 +266,11 @@ def build() -> str:
     # ── Save ─────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Peak Shapes.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[9] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

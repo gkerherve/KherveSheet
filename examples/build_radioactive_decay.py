@@ -37,6 +37,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s = wb.add_sheet("Decay")
 
+    s.explain(
+        'Exponential decay of a radioactive sample, described by its half-life.\nChange the initial quantity N0 (B5) and the half-life (B6). The decay table, the derived constants and the chart recalculate.\nLook for: the quantity halves every T1/2 (5 time units by default), and the activity falls in the same proportion as the number of atoms.')
     # ── Title block ──────────────────────────────────────────────────
     s.title_block("Radioactive Decay",
                   "N(t) = N₀ · exp(−λ·t)  |  edit the yellow cells to "
@@ -235,6 +237,11 @@ def build() -> str:
     # ── Save ─────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Radioactive Decay.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[11] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

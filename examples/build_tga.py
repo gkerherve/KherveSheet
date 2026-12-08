@@ -55,6 +55,8 @@ def build() -> str:
     wb = Workbook(min_rows=90, min_cols=14)
     s = wb.add_sheet("TGA")
 
+    s.explain(
+        "Thermogravimetric analysis follows a sample's mass as it is heated; here two decomposition steps leave a residue.\nChange the initial mass (B5), the step midpoints and widths (B6, B7, B9, B10), the first amplitude (B8) and the residue (B11).\nLook for: two mass-loss steps centred at T1 and T2, the DTG peaks at those temperatures, and a plateau at the residual char.")
     # ── Column widths ────────────────────────────────────────────────
     s.col_width(0, 160)   # A — parameter label / T
     s.col_width(1, 110)   # B — value / weight%
@@ -262,6 +264,11 @@ def build() -> str:
     # ── Save ──────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Thermogravimetric Analysis.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[8] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

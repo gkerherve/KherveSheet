@@ -39,6 +39,8 @@ def build() -> str:
     wb = Workbook(min_rows=44, min_cols=14)
     s = wb.add_sheet("Boyle's Law")
 
+    s.explain(
+        "Boyle's law: at a fixed temperature the pressure of a gas falls as its volume grows, so P times V stays constant.\nChange the amount n (B5), the temperature T (B6) or the volume range (B8:B9). The table, the summary and the curve recalculate.\nLook for: P times V (column F) is the same on every row and equals nRT; a hotter gas gives a higher curve.")
     # ── Column widths ────────────────────────────────────────────────
     s.col_width(0, 190)   # label column
     s.col_width(1, 110)   # value column
@@ -222,6 +224,11 @@ def build() -> str:
     # ── Save ─────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Ideal Gas Law.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[10] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

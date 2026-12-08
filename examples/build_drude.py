@@ -48,6 +48,8 @@ def build() -> str:
     wb = Workbook(min_rows=50, min_cols=12)
     s  = wb.add_sheet("Drude Model")
 
+    s.explain(
+        'In a metal the free electrons are accelerated by a field and scattered after an average time tau, giving a conductivity that grows with tau.\nChange n, e, m or eps0 in F5:F8 (yellow). The sigma and rho columns, the summary and the chart all follow.\nLook for: sigma rises in a straight line with tau, rho falls as 1/tau, and the plasma frequency (I8) does not depend on tau.')
     # ── Column layout ───────────────────────────────────────────────────
     # A(0)  label / tau (s)
     # B(1)  sigma (S/m)   ← formula
@@ -269,6 +271,11 @@ def build() -> str:
     # ── Save ────────────────────────────────────────────────────────────
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Drude Free-Electron Model.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[10] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

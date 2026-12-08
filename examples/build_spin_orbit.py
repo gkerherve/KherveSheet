@@ -44,6 +44,8 @@ def build() -> str:
     wb = Workbook(min_rows=60, min_cols=14)
     s = wb.add_sheet("XPS Doublet")
 
+    s.explain(
+        'A simulated p-level XPS doublet: spin-orbit coupling splits the line into p3/2 and p1/2 peaks with a fixed area ratio.\nChange the p3/2 position (B5), the splitting (B6), the FWHM (B7), the amplitude (B8), the branching ratio (B9) and the background (B10).\nLook for: the p1/2 peak sits Delta_SO above the p3/2 one with half its area (1:2); a larger FWHM merges the two peaks.')
     # ── Title ────────────────────────────────────────────────────────
     s.title_block(
         "Spin-Orbit Coupling — XPS Doublet Simulation",
@@ -228,6 +230,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "Spin-Orbit Coupling.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[6] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

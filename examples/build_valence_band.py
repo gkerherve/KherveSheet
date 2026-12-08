@@ -58,6 +58,8 @@ def build() -> str:
     wb = Workbook(min_rows=110, min_cols=14)
     s  = wb.add_sheet("Valence Band")
 
+    s.explain(
+        'A valence band edge in photoemission, modelled as a logistic step. The valence band maximum (VBM) is found by extrapolating the leading edge to the baseline.\nChange the VBM (B5), the edge width (B6), the amplitude (B7) and the baseline (B8). The table, the fitted line and the summary follow.\nLook for: the extrapolated VBM (E7) sits below the half-height point; a broader edge moves it further.')
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0, 190)   # label column
     s.col_width(1, 110)   # value column
@@ -240,6 +242,11 @@ def build() -> str:
 
     # ── Save ──────────────────────────────────────────────────────────
     out = os.path.join(_HERE, "Valence Band Photoemission.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

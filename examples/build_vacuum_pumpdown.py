@@ -45,6 +45,8 @@ def build() -> str:
     wb = Workbook(min_rows=56, min_cols=14)
     s  = wb.add_sheet("Pump-Down")
 
+    s.explain(
+        "The pressure in a vacuum chamber falls exponentially as a pump removes gas, down to the pump's ultimate pressure.\nChange the volume V (B5), the pump speed S (B6), the starting pressure (B7) and the ultimate pressure (B8). The table, the summary and the chart follow.\nLook for: a larger chamber or slower pump lengthens tau = V/S, and on the log scale the curve is a straight line until it flattens at P_ult.")
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0, 225)   # label column A
     s.col_width(1, 110)   # value column B
@@ -273,6 +275,11 @@ def build() -> str:
         os.path.dirname(os.path.abspath(__file__)),
         "Vacuum Pump-Down.ksheet",
     )
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

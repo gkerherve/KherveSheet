@@ -104,6 +104,9 @@ def build() -> str:
     wb = Workbook(min_rows=50, min_cols=8)
     s = wb.add_sheet("Unit Conversions")
 
+    s.explain(
+        'A quick reference for common unit conversions: length, mass, temperature and speed.\nType a value into the input cell of each block (B6, B15, B23, B29). Every equivalent below it is a formula and updates immediately.\nLook for: the temperature block uses an offset (Fahrenheit = 9/5 C + 32), whereas the other blocks only multiply by a factor.')
+    s.equation(r"T_F = \frac{9}{5}\,T_C + 32 \qquad T_K = T_C + 273.15", fontsize=18)
     # Column widths
     s.col_width(COL_LABEL, 210)
     s.col_width(COL_VALUE, 130)
@@ -251,6 +254,11 @@ def build() -> str:
     # ------------------------------------------------------------------ #
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "Unit Conversions.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[4] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

@@ -56,6 +56,8 @@ def build() -> str:
     wb = Workbook(min_rows=50, min_cols=16)
     s  = wb.add_sheet("Moseley Law")
 
+    s.explain(
+        "Moseley's law links the K-alpha X-ray energy of an element to its atomic number Z.\nChange the screening constant sigma (B5) and the prefactor R (B6). The table for Z = 11 to 42, the reference values and the chart follow.\nLook for: the energy grows as Z squared, so the square root of the energy against Z is a straight line.")
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0, 90)   # Z (atomic number)
     s.col_width(1, 75)   # Element symbol
@@ -270,6 +272,11 @@ def build() -> str:
 
     # ── Save ──────────────────────────────────────────────────────────
     out = os.path.join(_HERE, "XRF Moseley Law.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[8] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 

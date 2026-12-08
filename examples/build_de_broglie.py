@@ -47,6 +47,8 @@ def build() -> str:
     wb = Workbook(min_rows=50, min_cols=14)
     s = wb.add_sheet("de Broglie")
 
+    s.explain(
+        'The wavelength of an electron falls as its kinetic energy rises; this uses the non-relativistic formula.\nChange the highlight energy E0 in B5 (eV). The summary shows the wavelength at E0; the table and chart cover a wide energy range.\nLook for: lambda is about 0.123 nm at 100 eV, and the wavelength falls as one over the square root of E.')
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0, 160)   # A: label / E (eV)
     s.col_width(1, 130)   # B: value / lambda (nm)
@@ -234,6 +236,11 @@ def build() -> str:
 
     # ── Save ──────────────────────────────────────────────────────────
     out = os.path.join(_DIR, "de Broglie Electron Wavelength.ksheet")
+    # the app never draws a column under 40 px: keep the layout maths true
+    s._col_widths[7] = 40
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s._col_widths[_c] = 40
     wb.save(out)
     return out
 
