@@ -185,6 +185,23 @@ def apply_house_style(sheet, theme: str) -> None:
     for (r, c), cf in fmts.items():
         if cf.wrap_text:
             free.add(r)
+    # A wrapped text merged across one row: the app would size the row
+    # for the anchor column alone, so give it the height its full width
+    # needs (and nothing else in the row asks for more).
+    for (mr, mc, rs, cs) in sheet._merges:
+        v = cells.get((mr, mc), "")
+        cf = fmts.get((mr, mc))
+        if rs != 1 or not v or not (cf and cf.wrap_text) or mr in heights:
+            continue
+        if any(cells.get((mr, c), "").upper().startswith("=PY")
+               or "\n" in cells.get((mr, c), "")
+               for c in range(sheet._max_col + 1)):
+            continue
+        width = sum(sheet._col_widths.get(c, DEFAULT_COL)
+                    for c in range(mc, mc + cs))
+        lines = max(1, -(-int(len(v) * 7.6) // max(40, width - 12)))
+        heights[mr] = max(ROW_H, lines * 20 + 8)
+        free.discard(mr)
     for r in range(sheet._max_row + 1):
         if r in free:
             continue
@@ -341,9 +358,9 @@ def layout(sheet, primary="#2563eb", tint="#dbeafe") -> None:
     explain = getattr(sheet, "_explain", None)
     band_h = 0
     if explain:
-        band_h = (len(explain[1]) // 40 + 4) * DEFAULT_ROW
-    band_h += sum(eq_size(e)[1] + 12 for e in sheet._equations
-                  if e.get("auto")) + 40
+        band_h = (len(explain[1]) // 30 + 6) * DEFAULT_ROW
+    band_h += sum(int(eq_size(e)[1] * 1.3) + 24 for e in sheet._equations
+                  if e.get("auto")) + 4 * DEFAULT_ROW
     y0, y1 = ys[top], ys[top] + band_h
     right = max([x + w for x, y, w, h, _ in body + plots
                  if y < y1 and y + h > y0] + [0])
