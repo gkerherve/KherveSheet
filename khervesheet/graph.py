@@ -33,6 +33,8 @@ from matplotlib.backends.backend_qt5agg import (
 from matplotlib.figure import Figure
 from .core import chart_kinds as _ck
 
+_MOVE_THRESHOLD = 4   # px the pointer travels before a press becomes a move
+
 
 
 def set_draggable(legend):
@@ -431,6 +433,7 @@ class EmbeddedChart(QWidget):
         self._drag_origin = None      # mouse pos at drag start
         self._drag_widget_pos = None  # widget pos at drag start
         self._resizing = False
+        self._drag_pending = False   # pressed, not yet past the threshold
         self._resize_edge = None      # which edges: combination of t/b/l/r
         self._legend_dragging = False
         self._panning = False         # axes pan mode (inside plot area)
@@ -3329,11 +3332,12 @@ class EmbeddedChart(QWidget):
                         except Exception:
                             self._panning = False
                         return True
-                    # Not panning — let matplotlib handle (legend drag etc.)
-                    return False
-                # Outside axes (margins) → start chart drag.
+                # Anywhere else (plot area or margins): a move may start,
+                # but only once the pointer travels past a small threshold,
+                # so clicks still reach matplotlib (series / annotations).
                 self._drag_origin = event.globalPos()
                 self._drag_widget_pos = self.pos()
+                self._drag_pending = True
             return False  # let matplotlib see the press
 
         if etype == QEvent.MouseMove:
@@ -3381,8 +3385,16 @@ class EmbeddedChart(QWidget):
                 return True
             if self._drag_origin is not None and not self._resizing:
                 delta = event.globalPos() - self._drag_origin
-                new_pos = self._drag_widget_pos + delta
-                self.move(new_pos)
+                if getattr(self, '_drag_pending', False):
+                    if (self._ann_dragging_handle is not None
+                            or self._ann_body_drag is not None):
+                        self._cancel_move()   # an annotation drag owns it
+                        return False
+                    if delta.manhattanLength() < _MOVE_THRESHOLD:
+                        return False
+                    self._drag_pending = False
+                    self.setCursor(Qt.SizeAllCursor)
+                self.move(self._drag_widget_pos + delta)
                 return True
             # Cursor feedback.
             edge = self._hit_edge(wpos)
@@ -3400,8 +3412,10 @@ class EmbeddedChart(QWidget):
             if self._in_axes_area(canvas_pos):
                 if self._pan_enabled:
                     self.setCursor(Qt.OpenHandCursor)
-                else:
+                elif self._hit_legend(canvas_pos):
                     self.setCursor(Qt.ArrowCursor)
+                else:
+                    self.setCursor(Qt.SizeAllCursor)
                 return False  # let mpl handle (legend drag etc.)
             self.setCursor(Qt.SizeAllCursor)
             return False
@@ -3413,12 +3427,13 @@ class EmbeddedChart(QWidget):
             if self._panning:
                 self._panning = False
                 return True
-            if self._drag_origin is not None or self._resizing:
-                self._drag_origin = None
-                self._drag_widget_pos = None
-                self._resizing = False
-                self._resize_edge = None
-                self.unsetCursor()
+            if self._drag_origin is not None and not self._resizing:
+                # A plain click (pending) or a finished move: either way
+                # matplotlib gets its release so its state stays balanced.
+                self._finish_move()
+                return False
+            if self._resizing:
+                self._finish_move()
                 return True
             return False
 
@@ -3502,12 +3517,36 @@ class EmbeddedChart(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        self._finish_move()
+        super().mouseReleaseEvent(event)
+
+    def _cancel_move(self):
         self._drag_origin = None
         self._drag_widget_pos = None
+        self._drag_pending = False
+
+    def _finish_move(self):
+        """End a move/resize; push one undo step if the geometry changed."""
+        start = self._drag_widget_pos
+        resizing = self._resizing
+        pending = getattr(self, '_drag_pending', False)
+        self._drag_origin = None
+        self._drag_widget_pos = None
+        self._drag_pending = False
         self._resizing = False
+        self._drag_pending = False   # pressed, not yet past the threshold
         self._resize_edge = None
         self.unsetCursor()
-        super().mouseReleaseEvent(event)
+        if start is None or pending:
+            return
+        old = QRect(start) if resizing else QRect(start, self.size())
+        new = QRect(self.geometry())
+        if old == new:
+            return
+        undo = self._get_undo_stack()
+        if undo is not None:
+            undo.push(_ChartGeometryCmd(
+                self, old, new, "Resize chart" if resizing else "Move chart"))
 
     # ── Selection ───────────────────────────────────────────────────
     def _select(self):
@@ -5078,3 +5117,26 @@ class _SubplotMarginsDialog(QDialog):
 
     def get_values(self):
         return {k: s.value() for k, s in self._spins.items()}
+
+
+from PyQt5.QtWidgets import QUndoCommand  # noqa: E402
+
+
+class _ChartGeometryCmd(QUndoCommand):
+    """Undo step for moving or resizing an embedded chart."""
+
+    def __init__(self, chart, old, new, text):
+        super().__init__(text)
+        self._chart, self._old, self._new = chart, QRect(old), QRect(new)
+
+    def _apply(self, geo):
+        try:
+            self._chart.setGeometry(geo)
+        except RuntimeError:
+            pass   # chart widget already deleted
+
+    def redo(self):
+        self._apply(self._new)
+
+    def undo(self):
+        self._apply(self._old)
