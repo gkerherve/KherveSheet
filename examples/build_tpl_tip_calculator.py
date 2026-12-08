@@ -211,16 +211,29 @@ def build() -> str:
     # Tip formula: Tip = Bill * p/100;  Total = Bill * (1 + p/100)
     s.equation(
         r"\mathrm{Total} = \mathrm{Bill} \times \left(1 + \frac{p}{100}\right)",
-        at=(530, 320),
         fontsize=18,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.5,
-        size=(340, 56),
-    )
+        )
 
     # ── Save ──────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        "Works out the tip, the total bill and each diner's share." "\n"
+        'Edit the bill B4, the tip percentage B5 and the number of people B6.' "\n"
+        'The table on the right compares the standard 10, 15, 18 and 20 percent tips for the same bill.'
+    )
+    s.equation(r'\mathrm{Per\ person} = \frac{\mathrm{Bill} \times \left(1 + \frac{p}{100}\right)}{N}', fontsize=18)
+
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance", "Tip Calculator.ksheet")

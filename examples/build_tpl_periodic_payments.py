@@ -272,14 +272,12 @@ def build() -> str:
     # ── LaTeX equation for the future-value annuity formula ──────────
     s.equation(
         r"FV = PMT \cdot \frac{(1+r)^{n}-1}{r}",
-        at=(560, 370),
         fontsize=20,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.4,
-        size=(310, 62),
-    )
+        )
 
     # ── Symbol legend ─────────────────────────────────────────────────
     leg_start = TBL_START + n_periods + 3
@@ -294,6 +292,21 @@ def build() -> str:
         s.merge(leg_start + i, 6, 1, 2)
 
     # ── Output path ───────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Future value of a savings plan with a regular payment and compound interest.' "\n"
+        'Change the payment B4, annual rate B5, payments per year B6 and years B7; the balance table, the analytic check in H11 and the chart update.' "\n"
+        'The gap between Total Paid In and the final balance is the interest earned.'
+    )
+    s.equation(r'B_{k} = B_{k-1}(1+r) + \mathrm{PMT}', fontsize=18)
+
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance", "Periodic Payments.ksheet",

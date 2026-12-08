@@ -320,16 +320,29 @@ def build() -> str:
     # with growth factor f = (1 + r/n)^n
     s.equation(
         r"E = B \cdot \left(1 + \frac{r}{n}\right)^{n} + 12C",
-        at=(560, 360),
         fontsize=18,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.2,
-        size=(320, 56),
-    )
+        )
 
     # ── Save ─────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Projects a savings balance year by year with compounding and regular monthly contributions.' "\n"
+        'Change the amber inputs: principal B5, annual rate B6, years B7, compounding periods per year B8 and monthly contribution B9.' "\n"
+        'The table, the summary and the balance chart all recalculate; watch Total Interest Earned (H13) grow faster than contributions in later years.'
+    )
+    s.equation(r'E = B \cdot \left(1 + \frac{r}{n}\right)^{n} + 12C', fontsize=18)
+
     out_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance",

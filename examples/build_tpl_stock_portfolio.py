@@ -277,16 +277,29 @@ def build() -> str:
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"\mathrm{Gain\%} = \frac{V_{market} - V_{cost}}{V_{cost}} \times 100",
-        at=(10, 730),
         fontsize=16,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.2,
-        size=(380, 52),
-    )
+        )
 
     # ── Save ──────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Tracks the cost, market value and gain of eight holdings.' "\n"
+        'Edit the ticker, shares, buy price and current price in rows 8-15; gain, gain percentage, portfolio share and the summary box update.' "\n"
+        'See which holding contributes most of the total gain in column G.'
+    )
+    s.equation(r'\mathrm{Cost} = \sum_i n_i p_i^{buy}, \quad \mathrm{Value} = \sum_i n_i p_i^{now}', fontsize=18)
+
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance", "Stock Portfolio.ksheet",

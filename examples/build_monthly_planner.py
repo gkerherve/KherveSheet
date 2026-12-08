@@ -406,16 +406,29 @@ def build() -> str:
     # A small calendar-formula reminder
     s.equation(
         r"\mathrm{Day\,} n = \mathrm{pos} - \mathrm{weekday}(1^{st}) + 2",
-        at=(490, 780),
         fontsize=15,
         color="#1f3864",
         bg_color="#f2f7ff",
         border_color=ACCENT,
         border_width=1.2,
-        size=(340, 50),
-    )
+        )
 
     # ── Output ───────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A calendar that rebuilds itself for any month and year.' "\n"
+        'Type the month number in C4 and the year in F4; the month name, the number of days and every date in the grid recalculate, with the first day on the right weekday.' "\n"
+        'Write goals on the right and events in the day cells; leap years are handled for February.'
+    )
+    s.equation(r"\mathrm{Day\ } n = \mathrm{pos} - \mathrm{weekday}(1^{st}) + 2", fontsize=18)
+
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "templates", "Planners")
     os.makedirs(out_dir, exist_ok=True)

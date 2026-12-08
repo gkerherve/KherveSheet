@@ -226,16 +226,30 @@ def build() -> str:
     # ── LaTeX equation ────────────────────────────────────────────────
     s.equation(
         r"\mathrm{Converted} = \mathrm{Amount} \times \mathrm{Rate}",
-        at=(510, 495),
         fontsize=16,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.2,
-        size=(360, 44),
-    )
+        )
 
     # ── Save ─────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Converts one amount of the base currency into twelve currencies, and back.' "\n"
+        'Edit the Amount in B4 and any exchange rate in column D (rates are per 1 USD); the converted amounts, the reverse rates and the summary all update.' "\n"
+        'The bar chart compares the converted amounts, so large-valued currencies such as JPY dominate it.'
+    )
+    s.equation(r'\mathrm{Converted} = \mathrm{Amount} \times \mathrm{Rate}', fontsize=18)
+    s.equation(r'\mathrm{Reverse} = \frac{1}{\mathrm{Rate}}', fontsize=18)
+
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "templates", "Finance")
     os.makedirs(out_dir, exist_ok=True)

@@ -338,6 +338,21 @@ def build() -> str:
            kind="note")
 
     # ── Save ─────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A printable invoice: each line total is quantity times unit price, then subtotal, tax and grand total follow.' "\n"
+        'Overwrite the grey placeholder text (company, client, dates), the line items in columns A to C, and the tax rate in F6.' "\n"
+        'Blank rows 21-22 are ready for extra items; totals pick them up automatically.'
+    )
+    s.equation(r'\mathrm{Total} = \sum_i \mathrm{Qty}_i \times \mathrm{Price}_i \times \left(1 + \frac{t}{100}\right)', fontsize=18)
+
     out_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance",

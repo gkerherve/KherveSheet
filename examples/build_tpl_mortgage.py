@@ -344,14 +344,12 @@ def build() -> str:
     # ── LaTeX equation for the payment formula ────────────────────────
     s.equation(
         r"P = \frac{L \cdot r}{1 - (1+r)^{-n}},\quad r = \frac{R}{m},\quad n = T \cdot m",
-        at=(560, 620),
         fontsize=17,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.4,
-        size=(450, 62),
-    )
+        )
 
     # ── Symbol legend ─────────────────────────────────────────────────
     leg_start = TBL_START + N_SHOWN + 3
@@ -366,6 +364,21 @@ def build() -> str:
         s.merge(leg_start + i, 0, 1, 5)
 
     # ── Output path ───────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A fixed-rate mortgage schedule: each payment splits into interest and principal.' "\n"
+        'Change the loan amount B4, annual rate B5, term B6 or payments per year B7; the payment, the 36-period schedule, the summary and the chart update.' "\n"
+        'Early payments are mostly interest, so the balance falls slowly at first.'
+    )
+    s.equation(r'B_{k} = B_{k-1}(1+r) - P', fontsize=18)
+
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance", "Mortgage Amortization.ksheet",

@@ -77,6 +77,21 @@ def projectile_motion():
             at=(560, 40), size=(440, 300), title="Trajectory",
             xlabel="x (m)", ylabel="y (m)", legend=False)
     s.note(4, 1, "Edit u, θ, g — results and trajectory update.", kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Flight of a projectile launched from the ground without air resistance.' "\n"
+        'Change the launch speed u (B5), the angle (B6) or gravity g (B7); the velocity components, time of flight, maximum height, range and the trajectory plot update.' "\n"
+        'Range is greatest at 45 degrees; try 30 and 60 degrees for the same range.'
+    )
+    s.equation(r"x = u\cos\theta \cdot t, \quad y = u\sin\theta \cdot t - \frac{1}{2} g t^2", fontsize=18)
+
     _save(wb, "Projectile Motion.ksheet")
 
 
@@ -164,6 +179,21 @@ def chemistry_solutions():
         s.fmt(r, 5, bold=True, bg=PALETTE["band"], number_format="0.0000")
     s.col_width(4, 180)
     s.note(4, 1, "NaCl example: 5.85 g in 0.5 L -> 0.2 M.", kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Two calculators: the concentration of a solution made from a solid, and a dilution.' "\n"
+        'Edit the mass, molar mass and volume (B5:B7), or the stock concentration, final concentration and final volume (F5:F7).' "\n"
+        'The example, 5.85 g NaCl in 0.5 L, gives 0.2 mol/L; the dilution tells how much stock and solvent to mix.'
+    )
+    s.equation(r"c = \frac{m}{M_r V}, \qquad C_1 V_1 = C_2 V_2", fontsize=18)
+
     _save(wb, "Chemistry Solutions.ksheet")
 
 
@@ -200,6 +230,21 @@ def resistor_color():
     s.fmt(7, 7, bold=True, bg=PALETTE["good"], number_format="0")
     s.col_width(6, 170)
     s.note(4, 7, "Example: 2,7,×10³ = 27 kΩ.", kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A resistor colour-code reference and a three-band value calculator.' "\n"
+        'In H5:H7 enter the first digit, the second digit and the multiplier power of ten read from the colour bands; the resistance appears below.' "\n"
+        'Example: red, violet, orange is 2, 7 and 10^3, which is 27 kilohms.'
+    )
+    s.equation(r"R = (10 d_1 + d_2) \times 10^{m}", fontsize=18)
+
     _save(wb, "Resistor Color Codes.ksheet")
 
 
@@ -239,6 +284,21 @@ def temperature_conversion():
             at=(440, 40), size=(440, 300), title="°F and K vs °C",
             xlabel="°C", ylabel="°F / K", legend=True)
     s.note(4, 1, "Edit the Celsius input to convert.", kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Converts a temperature from Celsius to Fahrenheit and Kelvin, with a table from -40 to 120 degrees C.' "\n"
+        'Edit the Celsius input in B5; the two results update. The table and chart use their own Celsius column A.' "\n"
+        'At -40 the Celsius and Fahrenheit scales meet.'
+    )
+    s.equation(r"F = \frac{9}{5}C + 32, \qquad K = C + 273.15", fontsize=18)
+
     _save(wb, "Temperature Conversion.ksheet")
 
 
@@ -276,6 +336,21 @@ def unit_conversions():
     s.col_width(0, 150)
     s.note(4, 1, "Edit the highlighted base value in each section.",
            kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Converts one base value into several units for length, mass and speed.' "\n"
+        'Type a new base value in the highlighted cell of each section (metres, kilograms, metres per second); every converted value in that section updates.' "\n"
+        'Each result is the base value multiplied by a fixed factor.'
+    )
+    s.equation(r"x_{target} = x_{base} \times k", fontsize=18)
+
     _save(wb, "Unit Conversions.ksheet")
 
 

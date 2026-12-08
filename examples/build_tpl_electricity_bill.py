@@ -178,11 +178,10 @@ def build() -> str:
     # Monthly Total = (kWh × rate/100) + (standing × days/100)
     s.equation(
         r"C_{month} = \frac{kWh \times r_{p}}{100} + \frac{c_{s} \times d}{100}",
-        at=(540, 340), fontsize=17,
+        fontsize=17,
         color="#222222", bg_color="#ffffff",
         border_color=PALETTE["header"], border_width=1.2,
-        size=(370, 54),
-    )
+        )
 
     # ── Bar chart — monthly total bill ───────────────────────────────
     # Data rows: 0-based rows TABLE_START+1 .. TABLE_START+12
@@ -219,6 +218,21 @@ def build() -> str:
     )
 
     # ── Save ─────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Tracks a year of electricity costs from monthly meter readings.' "\n"
+        'Change the unit rate B5, the daily standing charge B6, the days per month B7, or the kWh used in column B.' "\n"
+        'Energy cost, standing charge and monthly total recalculate and the bar chart follows; winter months cost most because usage is highest.'
+    )
+    s.equation(r'C_{month} = \frac{kWh \times r_{p}}{100} + \frac{c_{s} \times d}{100}', fontsize=18)
+
     out_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance",

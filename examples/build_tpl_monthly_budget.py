@@ -393,16 +393,29 @@ def build() -> str:
     # ── LaTeX equation ────────────────────────────────────────────────
     s.equation(
         r"\mathrm{Net} = \sum_{m=1}^{12} (\mathrm{Income}_m - \mathrm{Expenses}_m)",
-        at=(1480, 370),
         fontsize=16,
         color="#222222",
         bg_color="#ffffff",
         border_color=PALETTE["header"],
         border_width=1.2,
-        size=(420, 50),
-    )
+        )
 
     # ── Output ────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A twelve-month household budget with income and expense categories.' "\n"
+        'Type your own amounts into the monthly cells of the INCOME and EXPENSES blocks; totals, the annual column, percentage of spending and the summary on the right recalculate.' "\n"
+        'Look at Net (row 24) for months you overspend and at Savings Rate for the year.'
+    )
+    s.equation(r'\mathrm{Savings\ rate} = \frac{\mathrm{Income} - \mathrm{Expenses}}{\mathrm{Income}}', fontsize=18)
+
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance", "Monthly Budget.ksheet",

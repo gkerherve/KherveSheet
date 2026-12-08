@@ -284,11 +284,10 @@ def build() -> str:
     # ── PMT equation (mathtext) ───────────────────────────────────────
     s.equation(
         r"M = \frac{L \cdot r}{1 - (1+r)^{-n}}",
-        at=(540, 310), fontsize=20,
+        fontsize=20,
         color="#222222", bg_color="#ffffff",
         border_color=PALETTE["header"], border_width=1.5,
-        size=(280, 60),
-    )
+        )
     # Label beneath equation
     s.set(BEST_ROW + 2, 5,
           "M=monthly pmt, L=loan amount, r=rate/12, n=term×12")
@@ -328,6 +327,21 @@ def build() -> str:
     )
 
     # ── Output path ───────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Compares three loans side by side: monthly payment, total paid and total interest.' "\n"
+        'Edit the amount (row 5), annual rate (row 6) and term in years (row 7) of Loan A, B and C.' "\n"
+        'The summary names the cheapest loan; a lower rate with a longer term can still cost more interest overall.'
+    )
+    s.equation(r'M = \frac{L \cdot r}{1 - (1+r)^{-n}}, \quad r = \frac{R}{12}, \quad n = 12T', fontsize=18)
+
     out_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Finance",

@@ -365,6 +365,21 @@ def build() -> str:
     s.col_width(3, 160)
     s.col_width(4, 100)
 
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A one-day planner: an hourly schedule, three priorities and a numbered to-do list.' "\n"
+        'Type the date in B4 and the day name in D4, fill the Plan / Appointment column, and pick High, Medium or Low in the Priority drop-down and a Status for each to-do.' "\n"
+        'Keep the three top priorities short; the status column shows at a glance what is still open.'
+    )
+    s.equation(r"\mathrm{Done\ rate} = \frac{\mathrm{tasks\ done}}{\mathrm{tasks\ planned}} \times 100", fontsize=18)
+
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "templates", "Planners", "Daily Planner.ksheet",

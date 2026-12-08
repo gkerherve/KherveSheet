@@ -359,6 +359,21 @@ def build() -> str:
            kind="note")
 
     # ── Save ──────────────────────────────────────────────────────────
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A week at a glance: Monday to Sunday with morning, afternoon, evening and task blocks.' "\n"
+        "Enter the week's start date in B4, write plans in the day columns, and type how many tasks you planned per day in B25:H25." "\n"
+        'The chart on the right follows those counts, showing which days are busiest.'
+    )
+    s.equation(r"\mathrm{Load}_d = \frac{\mathrm{tasks}_d}{\sum_{d} \mathrm{tasks}_d}", fontsize=18)
+
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "templates", "Planners")
     os.makedirs(out_dir, exist_ok=True)

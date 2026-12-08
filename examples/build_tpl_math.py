@@ -55,6 +55,21 @@ def sine_cosine():
                     row_start=r0, row_end=r1)],
             at=(560, 40), size=(440, 300), title="sin and cos",
             xlabel="Angle (deg)", ylabel="value", legend=True)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Sine, cosine and tangent every 15 degrees from 0 to 360.' "\n"
+        'The angle column A is the only input: type other angles (any value) and the radians, sin, cos and tan columns recalculate, and the chart redraws.' "\n"
+        'Look for the quarter-period shift between the two curves and for tan being undefined at 90 and 270 degrees.'
+    )
+    s.equation(r"\sin^2\theta + \cos^2\theta = 1, \quad \tan\theta = \frac{\sin\theta}{\cos\theta}", fontsize=18)
+
     _save(wb, "Sine Cosine Table.ksheet")
 
 
@@ -108,6 +123,21 @@ def quadratic_solver():
             xlabel="x", ylabel="y", legend=False)
     s.note(4, 1, "Edit a, b, c — roots, vertex and the curve update.",
            kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Solves a x^2 + b x + c = 0 and plots the parabola.' "\n"
+        'Edit the coefficients a, b, c in B5:B7 (a must not be 0); the discriminant, both roots, the vertex, the root type and the curve update.' "\n"
+        'When the discriminant turns negative the parabola no longer crosses the x axis and the roots are complex.'
+    )
+    s.equation(r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}", fontsize=18)
+
     _save(wb, "Quadratic Solver.ksheet")
 
 
@@ -155,6 +185,21 @@ def matrix_operations():
             s.fmt(10 + i, 4 + j, bg=PALETTE["band"], align="center")
     s.box(10, 4, 12, 6, color=PALETTE["header"], width=1.0)
     s.note(5, 0, "Edit A or B; the sum and product recompute.", kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Adds and multiplies two 3x3 matrices with plain cell formulas.' "\n"
+        'Overwrite any entry of matrix A (A6:C8) or matrix B (E6:G8); the sum A + B and the product A x B recompute.' "\n"
+        'Check that A x B is generally not equal to B x A by swapping the two matrices.'
+    )
+    s.equation(r"(AB)_{ij} = \sum_{k=1}^{3} A_{ik} B_{kj}", fontsize=18)
+
     _save(wb, "Matrix Operations.ksheet")
 
 
@@ -191,6 +236,21 @@ def exponential_growth():
                     x_col=0, y_col=2, row_start=r0, row_end=r1)],
             at=(440, 40), size=(440, 300), title="Exponential Growth",
             xlabel="t", ylabel="N", legend=True)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Compares discrete compounding with continuous growth over 25 steps.' "\n"
+        'Change the initial value N0 in B5 and the growth rate in B6 (percent per step); both columns and the chart update.' "\n"
+        'The continuous curve always stays above the discrete one because e^r exceeds 1 + r.'
+    )
+    s.equation(r"N_t = N_0 (1 + r)^t, \qquad N(t) = N_0 e^{rt}", fontsize=18)
+
     _save(wb, "Exponential Growth.ksheet")
 
 
@@ -248,6 +308,21 @@ def regression_data():
             xlabel="x", ylabel="y", legend=True)
     s.note(TS, 1, "Edit y values; slope, intercept, R² and fit update.",
            kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Least-squares straight line fitted to eleven points using only sums.' "\n"
+        'Edit any y value in column B; the slope, intercept, residual sums and R squared in the panel, the fitted column and the chart update.' "\n"
+        'R squared close to 1 means the line explains almost all the variation; push one point far off to see it drop.'
+    )
+    s.equation(r"m = \frac{n\sum xy - \sum x \sum y}{n\sum x^2 - (\sum x)^2}, \quad R^2 = 1 - \frac{SS_{res}}{SS_{tot}}", fontsize=18)
+
     _save(wb, "Regression Data.ksheet")
 
 
@@ -288,6 +363,21 @@ def statistics_sample():
                     y_col=1, row_start=r0, row_end=r1)],
             at=(560, 40), size=(440, 300), title="Sample Values",
             xlabel="#", ylabel="value", legend=False)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Descriptive statistics of a 20-value sample.' "\n"
+        'Overwrite any value in column B; count, sum, mean, standard deviation, variance, min, max and range recalculate, and the bar chart follows.' "\n"
+        'Replace one value with an extreme one and watch the mean, standard deviation and range jump.'
+    )
+    s.equation(r"s = \sqrt{\frac{1}{n-1}\sum_{i=1}^{n}(x_i - \bar{x})^2}", fontsize=18)
+
     _save(wb, "Statistics Sample.ksheet")
 
 

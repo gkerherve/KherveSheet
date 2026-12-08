@@ -234,6 +234,7 @@ def apply_house_style(sheet, theme: str) -> None:
 
 
 GAP = 24
+MIN_COL = 40           # the app never draws a column narrower
 PANEL_W = 380          # explanation panel width, px
 DEFAULT_ROW = 24       # what the app shows for an unsized row
 
@@ -244,7 +245,7 @@ def _grid(sheet):
     xs, x = [], 0
     for c in range(ncol + 1):
         xs.append(x)
-        x += sheet._col_widths.get(c, DEFAULT_COL)
+        x += max(MIN_COL, sheet._col_widths.get(c, DEFAULT_COL))
     ys, y = [], 0
     for r in range(nrow + 1):
         ys.append(y)
@@ -344,7 +345,7 @@ def layout(sheet, primary="#2563eb", tint="#dbeafe") -> None:
     if explain:
         head, text = explain
         if sheet._col_widths.get(col, DEFAULT_COL) == DEFAULT_COL:
-            sheet._col_widths[col] = 14           # a gutter column
+            sheet._col_widths[col] = MIN_COL      # a gutter column
             col += 1
         ncols = 4
         for k in range(ncols):

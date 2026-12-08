@@ -62,6 +62,21 @@ def color_palette():
     s.col_width(0, 100)
     s.col_width(4, 90)
     s.col_width(5, 90)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'A reference table of twelve named colours with their RGB values, hex codes and a swatch.' "\n"
+        'To add a colour, type a name and its R, G, B values (0-255) into a free row, then give the Swatch cell the same fill with Format Cells.' "\n"
+        'The hex code is the same colour written in base 16: two digits each for red, green and blue.'
+    )
+    s.equation(r"\mathrm{Hex} = \mathrm{R}_{16}\,\mathrm{G}_{16}\,\mathrm{B}_{16}, \quad 0 \leq R, G, B \leq 255", fontsize=18)
+
     _save(wb, "Color Palette.ksheet")
 
 
@@ -112,6 +127,21 @@ def distance_matrix():
           width=1.0)
     for c in range(len(cities) + 1):
         s.col_width(c, 90)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Approximate road distances in miles between seven UK cities, as a symmetric table.' "\n"
+        'Overwrite any distance in the grid; the diagonal is zero because a city is zero miles from itself.' "\n"
+        'Read a route by finding the row city and the column city; the table is mirrored about the diagonal.'
+    )
+    s.equation(r"d_{ij} = d_{ji}, \quad d_{ii} = 0", fontsize=18)
+
     _save(wb, "Distance Matrix.ksheet")
 
 
@@ -142,6 +172,21 @@ def time_zones():
     s.col_width(0, 130)
     s.note(3, 1, "Edit the reference UTC hour; local hours recompute.",
            kind="note")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Shows the local hour in twelve cities for a chosen reference UTC hour.' "\n"
+        "Change the reference UTC hour in B4 (0-23) or any city's UTC offset in column B; the local hours recompute with a 24-hour wrap-around." "\n"
+        'Note Mumbai at +5.5: its local hour is fractional because the offset is a half hour.'
+    )
+    s.equation(r"t_{local} = (t_{UTC} + \mathrm{offset}) \ \mathrm{mod}\ 24", fontsize=18)
+
     _save(wb, "Time Zones.ksheet")
 
 
@@ -182,6 +227,21 @@ def world_population():
             at=(640, 40), size=(420, 300), title="Population (millions)",
             xlabel="Country", ylabel="millions", legend=False)
     s.col_width(0, 120)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Population, area, share of the listed total and density for ten countries.' "\n"
+        'Edit any population or area figure in columns B and C; the share of the list, the density, the total and the bar chart update.' "\n"
+        'Compare Bangladesh and Russia: similar populations, but a density difference of more than a hundred times.'
+    )
+    s.equation(r"\mathrm{Density} = \frac{P \times 1000}{A}, \quad \mathrm{Share} = \frac{P_i}{\sum P} \times 100", fontsize=18)
+
     _save(wb, "World Population.ksheet")
 
 
@@ -231,6 +291,51 @@ def multi_sheet_demo():
              rows=rows, number_format="0", banded=True, align_data="center")
     for i in range(len(t)):
         s3.fmt(TS + 1 + i, 0, align="left")
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s2._col_widths.items()):
+        if _w < 40:
+            s2.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s2._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s2.col_width(_c, 40)     # no auto gutter column
+    s2.explain(
+        'Quarterly units sold and the price per unit.' "\n"
+        'Edit the Units or Price cells of any quarter; the Revenue column and the bar chart recalculate.' "\n"
+        'This is the second of three tabs; use the tabs at the bottom to move between sheets.'
+    )
+    s2.equation(r"\mathrm{Revenue} = \mathrm{Units} \times \mathrm{Price}", fontsize=18)
+
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s3._col_widths.items()):
+        if _w < 40:
+            s3.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s3._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s3.col_width(_c, 40)     # no auto gutter column
+    s3.explain(
+        'Goals against actual results for four business metrics.' "\n"
+        'Type new goals or actual values; the variance column shows actual minus goal.' "\n"
+        'A positive variance is good for Sales, clients and NPS but bad for Churn, where lower is better.'
+    )
+    s3.equation(r"\mathrm{Variance} = \mathrm{Actual} - \mathrm{Goal}", fontsize=18)
+
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s1._col_widths.items()):
+        if _w < 40:
+            s1.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s1._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s1.col_width(_c, 40)     # no auto gutter column
+    s1.explain(
+        'A three-tab workbook showing how sheets, tables and charts fit together.' "\n"
+        'The Sales tab holds a table and chart, the Targets tab compares goals with actuals; switch tabs with the bar at the bottom.' "\n"
+        'Edit numbers on those tabs to see formulas and the chart respond.'
+    )
+    s1.equation(r"\mathrm{Workbook} = \mathrm{Overview} + \mathrm{Sales} + \mathrm{Targets}", fontsize=18)
+
     _save(wb, "Multi-Sheet Demo.ksheet")
 
 
@@ -255,6 +360,21 @@ def sine_cos_plot():
                     x_col=0, y_col=2, row_start=r0, row_end=r1)],
             at=(440, 40), size=(460, 320), title="sin x and cos x",
             xlabel="x (rad)", ylabel="value", legend=True)
+    # ── Explanation + equation (house style) ──
+    # The app's minimum column width is 40 px; keep the layout grid honest.
+    for _c, _w in list(s._col_widths.items()):
+        if _w < 40:
+            s.col_width(_c, 40)
+    _dc = max([_k[1] for _k in s._cells] + [0])
+    for _c in range(_dc + 1, _dc + 4):
+        s.col_width(_c, 40)     # no auto gutter column
+    s.explain(
+        'Sixty-one points of sin x and cos x from 0 to 2 pi, ready to plot.' "\n"
+        'The x column is the only input: change a value, or the whole range, and the sin and cos columns and the chart redraw.' "\n"
+        'The two curves cross where sin x = cos x, at pi/4 and 5 pi/4.'
+    )
+    s.equation(r"y_1 = \sin x, \quad y_2 = \cos x, \quad 0 \leq x \leq 2\pi", fontsize=18)
+
     _save(wb, "Sine Cos Plot Data.ksheet")
 
 
