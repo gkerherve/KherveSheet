@@ -34,6 +34,9 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 15, min_cols=14)
     s = wb.add_sheet("Bin and Aggregate")
+    s.explain(
+        'Raw values are sorted into equal-width bins and counted, giving a histogram.\nChange the number of bins (B5) or the noise seed (B6) and re-run the =PY cell; the bin centres and counts are in columns C and D.\nLook for: few bins hide the shape, too many look noisy.')
+    s.equation(r"w = \frac{x_{max}-x_{min}}{n_{bins}}", fontsize=18)
 
     # ── Title ──────────────────────────────────────────────────────────
     s.title_block(

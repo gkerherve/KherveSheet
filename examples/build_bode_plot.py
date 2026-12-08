@@ -25,6 +25,9 @@ OUTPUT = os.path.join(
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Bode Plot")
+    s.explain(
+        'Frequency response of an RC low-pass filter, with gain in dB against frequency.\nChange R (B5) or C (B6): the corner frequency in B8 and the gain in B9 update, and the curve after Ctrl+Enter on the =PY cell.\nLook for: -3 dB at the corner and a fall of 20 dB per decade above it.')
+    s.equation(r"|H| = \frac{1}{\sqrt{1+(\omega R C)^{2}}}, \quad f_{c} = \frac{1}{2\pi R C}", fontsize=18)
 
     # Title
     s.title_block(

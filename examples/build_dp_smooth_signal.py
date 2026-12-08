@@ -33,6 +33,8 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 15, min_cols=12)
     s = wb.add_sheet("Smooth Signal")
+    s.explain(
+        'A noisy signal is smoothed by a moving average and by a Savitzky-Golay filter.\nChange the window W (B4, odd), the polynomial order (B5) or the noise seed (B6) and re-run the =PY cell.\nLook for: Savitzky-Golay keeps the peak height better than the moving average.')
 
     # ── Title ─────────────────────────────────────────────────────────
     s.title_block(
@@ -156,7 +158,7 @@ plt.gcf()
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"\bar{y}_i = \frac{1}{W}\sum_{k=0}^{W-1} y_{i-k}",
-        at=(580, 30), fontsize=17, color="#222222",
+        fontsize=17, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(260, 52),
     )

@@ -50,6 +50,9 @@ _fit_ln_k  = _slope * _inv_T + _intercept
 
 def _build_problem(wb: Workbook) -> None:
     s = wb.add_sheet("Problem")
+    s.explain(
+        'Rate constants k were measured at seven temperatures. The rate follows the Arrhenius law.\nPlot ln k against 1/T, fit a straight line and use its slope to get the activation energy Ea and the pre-exponential factor A.\nThe Solution sheet does the fit with live formulas.')
+    s.equation(r"\ln k = \ln A - \frac{E_{a}}{R}\,\frac{1}{T}", fontsize=18)
 
     # ── Title block ──────────────────────────────────────────────────
     s.title_block(
@@ -187,6 +190,10 @@ def _build_problem(wb: Workbook) -> None:
 
 def _build_solution(wb: Workbook) -> None:  # noqa: C901
     s = wb.add_sheet("Solution")
+    s.col_width(6, 40)   # gutter before the explanation panel
+    s.explain(
+        'Edit the T and k data (or R): 1/T, ln k, the least-squares slope and intercept, Ea, A and the fitted line all recalculate.\nLook for: the points fall on a straight line; the steeper the slope, the larger the activation energy.')
+    s.equation(r"E_{a} = -R\cdot\mathrm{slope}", fontsize=18)
 
     # ── Title block ──────────────────────────────────────────────────
     s.title_block(

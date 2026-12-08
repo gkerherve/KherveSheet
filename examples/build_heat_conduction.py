@@ -26,6 +26,9 @@ OUTPUT = os.path.join(
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Heat Conduction")
+    s.explain(
+        'Temperature along a rod whose two ends are held at fixed temperatures.\nChange the length L (B5), the end temperatures T1, T2 (B6:B7), the diffusivity (B8) or the time (B9), then re-run the =PY cell.\nLook for: the steady state is a straight line, and a larger alpha or t gets there sooner.')
+    s.equation(r"\frac{\partial T}{\partial t} = \alpha\,\frac{\partial^{2} T}{\partial x^{2}}", fontsize=18)
 
     # Title
     s.title_block(

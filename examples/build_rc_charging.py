@@ -25,6 +25,9 @@ OUTPUT = os.path.join(
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("RC Charging")
+    s.explain(
+        'A capacitor charging through a resistor from a fixed supply.\nChange R (B5), C (B6), V (B7) or the end time (B8): the time constant in B10 and the curve (after Ctrl+Enter on the =PY cell) follow.\nLook for: about 63% charged after one tau and 99.3% after 5 tau.')
+    s.equation(r"V_{C}(t) = V\left(1 - e^{-t/RC}\right), \quad \tau = RC", fontsize=18)
 
     # Title
     s.title_block(

@@ -38,6 +38,9 @@ def build() -> str:
     # SHEET 1 — Problem
     # ================================================================
     prob = wb.add_sheet("Problem")
+    prob.explain(
+        'An electron is confined in a 1-D box of width L with infinitely high walls.\nGiven: L and the constants h, m_e, e, c. Compute the energy levels E_n, the transition energies and the photon wavelength.\nCheck on the Solution sheet.')
+    prob.equation(r"E_{n} = \frac{n^{2}h^{2}}{8\,m\,L^{2}}", fontsize=18)
 
     # --- Title block -------------------------------------------------
     prob.title_block(
@@ -160,6 +163,10 @@ def build() -> str:
     # SHEET 2 — Solution
     # ================================================================
     sol = wb.add_sheet("Solution")
+    sol.col_width(5, 40)   # gutter before the explanation panel
+    sol.explain(
+        'Edit the box width L (B6): the energy levels in eV, the level spacings and the chart recalculate.\nLook for: energies grow as n squared, and halving L makes every level four times higher.')
+    sol.equation(r"\Delta E = E_{n'} - E_{n} = \frac{h c}{\lambda}", fontsize=18)
 
     # --- Title block -------------------------------------------------
     sol.title_block(

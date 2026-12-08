@@ -55,6 +55,9 @@ round(np.log(2) / k, 4)
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Kinetics")
+    s.explain(
+        'First-order decay of a reactant A with rate constant k.\nChange k (B5) or the initial concentration [A]0 (B6): the half-life in B8 and the curve update after Ctrl+Enter on the =PY cell.\nLook for: the half-life does not depend on [A]0, and ln[A] against t is a straight line.')
+    s.equation(r"[A](t) = [A]_{0}\,e^{-kt}, \quad t_{1/2} = \frac{\ln 2}{k}", fontsize=18)
 
     # Title
     s.title_block("First-Order Kinetics",

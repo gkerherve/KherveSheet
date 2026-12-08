@@ -38,6 +38,9 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 10, min_cols=16)
     s = wb.add_sheet("Baseline Correction")
+    s.explain(
+        'A noisy peak sits on a sloping background. A polynomial is fitted to the baseline and subtracted.\nChange the polynomial degree (B5) or the noise seed (B6) and re-run the =PY cell; columns C and D are the baseline and the corrected signal.\nLook for: too low a degree leaves a tilt; too high a degree eats the peak.')
+    s.equation(r"y_{corr}(x) = y_{raw}(x) - \sum_{k=0}^{n} a_{k}\,x^{k}", fontsize=18)
 
     # ── Title ──────────────────────────────────────────────────────────
     s.title_block(

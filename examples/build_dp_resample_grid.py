@@ -43,6 +43,8 @@ def build() -> str:
 
     wb = Workbook(min_rows=max(N_ORIG, N_TARGET) + 15, min_cols=12)
     s = wb.add_sheet("Resample")
+    s.explain(
+        'Irregularly spaced (x, y) data are interpolated onto an even grid.\nChange the number of grid points M (B4) or the noise seed (B5) and re-run the =PY cell; columns C and D hold the resampled data.\nLook for: the new points follow the old curve, but noise is interpolated too.')
 
     # ── Title ─────────────────────────────────────────────────────────
     s.title_block(
@@ -174,7 +176,7 @@ plt.gcf()
     s.equation(
         r"x_i^{\mathrm{grid}} = x_{\min} + \frac{i}{M-1}(x_{\max}-x_{\min}),\;"
         r"\quad i=0,\ldots,M-1",
-        at=(560, 30), fontsize=14, color="#222222",
+        fontsize=14, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(400, 50),
     )

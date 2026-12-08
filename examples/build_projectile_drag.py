@@ -25,6 +25,9 @@ OUTPUT = os.path.join(
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Projectile + Drag")
+    s.explain(
+        'A projectile with quadratic air drag, integrated numerically and compared with the vacuum path.\nChange the speed (B5), angle (B6), Cd (B7), mass (B8), area (B9) or air density (B10), then re-run the =PY cell.\nLook for: the drag range in B13 is far shorter than the no-drag range in B12.')
+    s.equation(r"m\,\dot{\vec v} = m\vec g - \frac{1}{2}\rho\,C_{d}A\,|\vec v|\,\vec v", fontsize=18)
 
     # Title
     s.title_block(

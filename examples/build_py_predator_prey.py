@@ -23,6 +23,9 @@ OUT = os.path.join(REPO, "examples", "python", "Biology",
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Predator-Prey")
+    s.explain(
+        'Lotka-Volterra model of prey N and predators P, integrated numerically.\nChange the rates alpha, beta, delta, gamma (B5:B8), the starting populations (B9:B10) or the time span (B11), then re-run the =PY cell.\nLook for: out-of-phase cycles, and a closed orbit around the equilibrium values in E5:E6.')
+    s.equation(r"\frac{dN}{dt} = \alpha N - \beta N P, \quad \frac{dP}{dt} = \delta N P - \gamma P", fontsize=18)
 
     # Title
     s.title_block("Predator-Prey Dynamics",
@@ -145,8 +148,8 @@ def build() -> str:
     s.fmt(12, 0, bold=True, font_color=PALETTE["header"])
     s.formula(13, 0, py_plot)
     s.fmt(13, 0, bg=PALETTE["band"], bold=True, align="center")
-    s.set(13, 1, "← Python cell: integrates ODEs, plots time series + phase portrait")
-    s.fmt(13, 1, italic=True, font_color="#555555")
+    s.set(12, 1, "↓ Python cell: integrates ODEs, plots time series + phase portrait")
+    s.fmt(12, 1, italic=True, font_color="#555555")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     wb.save(OUT)

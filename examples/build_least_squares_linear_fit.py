@@ -65,6 +65,9 @@ def _col_letter(c: int) -> str:
 
 def build_problem_sheet(wb: Workbook) -> None:
     s = wb.add_sheet("Problem")
+    s.explain(
+        'Ten (x, y) points were measured. Find the best straight line y = m x + c by ordinary least squares.\nWork through the tasks: the sums, slope, intercept, fitted values, R squared and the residuals.\nThe Solution sheet gives all of them as live formulas.')
+    s.equation(r"m = \frac{n\,S_{xy}-S_{x}S_{y}}{n\,S_{xx}-S_{x}^{2}}", fontsize=18)
 
     s.col_width(0, 220)
     s.col_width(1, 110)
@@ -276,6 +279,10 @@ def _ref(row_0based: int, col_0based: int, abs_row=True, abs_col=True) -> str:
 
 def build_solution_sheet(wb: Workbook) -> None:
     s = wb.add_sheet("Solution")
+    s.col_width(13, 40)   # gutter before the explanation panel
+    s.explain(
+        'Edit any x or y value in the data table: the helper columns, the sums, slope, intercept, R squared and residuals recalculate.\nThe chart shows the data with the fitted line.\nLook for: small, random residuals mean a good linear model.')
+    s.equation(r"R^{2} = 1 - \frac{SS_{res}}{SS_{tot}}", fontsize=18)
 
     # Column widths
     s.col_width(0, 90)   # A: x

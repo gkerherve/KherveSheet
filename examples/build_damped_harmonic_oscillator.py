@@ -67,6 +67,9 @@ def build() -> str:
     # SHEET 1: Problem
     # ====================================================================
     p = wb.add_sheet("Problem")
+    p.explain(
+        'A mass m on a spring k with linear damping b is released from rest at displacement A0.\nUsing the Given values (m, k, b, A0), find omega0, the damping ratio zeta, omega_d, the period and x at 0.5 s, then classify the damping.\nCheck the work on the Solution sheet.')
+    p.equation(r"x(t) = A_{0}\,e^{-\gamma t}\cos(\omega_{d} t)", fontsize=18)
 
     # --- Title block ---
     p.title_block(
@@ -193,6 +196,10 @@ def build() -> str:
     # SHEET 2: Solution
     # ====================================================================
     s = wb.add_sheet("Solution")
+    s.col_width(8, 40)   # gutter before the explanation panel
+    s.explain(
+        'Edit m (C5), k (C6), b (C7) or A0 (C8): omega0, zeta, omega_d, the period, the damping regime and the x(t) table all follow.\nThe chart shows x(t) between its decay envelopes.\nLook for: raise b past 2*sqrt(k*m) and the oscillation disappears (zeta > 1, over-damped).')
+    s.equation(r"\zeta = \frac{b}{2\sqrt{k\,m}}, \quad \omega_{d} = \omega_{0}\sqrt{1-\zeta^{2}}", fontsize=18)
 
     # --- Title block ---
     s.title_block(

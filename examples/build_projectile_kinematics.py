@@ -43,6 +43,9 @@ def build() -> str:
     # SHEET 1 — PROBLEM
     # =================================================================
     prob = wb.add_sheet("Problem")
+    prob.explain(
+        'A ball leaves the ground at speed u and angle theta, with no air resistance.\nThe Given block holds u, theta and g. Use them to find the velocity components, flight time, maximum height and range.\nCompare your answers with the Solution sheet.')
+    prob.equation(r"R = \frac{u^{2}\sin 2\theta}{g}", fontsize=18)
 
     # Column widths
     prob.col_width(0, 40)   # narrow indent
@@ -180,6 +183,9 @@ def build() -> str:
     # SHEET 2 — SOLUTION
     # =================================================================
     sol = wb.add_sheet("Solution")
+    sol.explain(
+        'Live solution: edit u (B5), theta (B6) or g (B7) and the five steps, the summary and the trajectory table recalculate.\nThe chart plots y against x for the 25 time points.\nLook for: the range peaks at 45 degrees, and angles theta and 90 - theta give the same range.')
+    sol.equation(r"x = u\cos\theta \cdot t, \quad y = u\sin\theta \cdot t - \frac{1}{2} g t^{2}", fontsize=18)
 
     # Column widths
     sol.col_width(0, 200)   # label

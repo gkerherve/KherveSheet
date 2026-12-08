@@ -45,6 +45,9 @@ def planck_B(lam_nm: np.ndarray, T: float) -> np.ndarray:
 
 def build_problem(wb: Workbook) -> None:
     s = wb.add_sheet("Problem")
+    s.explain(
+        "A blackbody at temperature T emits a spectrum described by Planck's law, with a peak that moves as T changes.\nThe Given block holds T and the constants. Find the peak wavelength with Wien's law and decide if it is visible.\nCheck on the Solution sheet.")
+    s.equation(r"\lambda_{max} = \frac{b}{T}", fontsize=18)
 
     # --- Title block ---------------------------------------------------
     s.title_block(
@@ -177,6 +180,10 @@ def build_problem(wb: Workbook) -> None:
 
 def build_solution(wb: Workbook) -> None:
     s = wb.add_sheet("Solution")
+    s.col_width(6, 40)   # gutter before the explanation panel
+    s.explain(
+        'Edit the temperature T (B5): the Wien peak wavelength, the Planck radiance table, the summary and the spectrum chart update.\nLook for: a hotter body peaks at shorter wavelength and is far brighter; at about 5800 K (the Sun) the peak sits in the visible band.')
+    s.equation(r"B(\lambda,T) = \frac{2hc^{2}}{\lambda^{5}}\,\frac{1}{e^{hc/\lambda k T}-1}", fontsize=18)
 
     # --- Title block ---------------------------------------------------
     s.title_block(

@@ -29,6 +29,8 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 12, min_cols=14)
     s = wb.add_sheet("Deriv and Integral")
+    s.explain(
+        'Numerical derivative and cumulative integral of a sampled curve.\nChange the number of points N (B5) and re-run the =PY cell; columns C and D hold dy/dx and the running integral.\nLook for: the derivative is zero at the maxima of y, and the integral is steepest where y is largest.')
 
     # ── Title ──────────────────────────────────────────────────────────
     s.title_block(
@@ -141,7 +143,7 @@ def build() -> str:
     # ── LaTeX equation ─────────────────────────────────────────────────
     s.equation(
         r"\frac{dy}{dx} \approx \frac{y_{i+1} - y_{i-1}}{x_{i+1} - x_{i-1}}",
-        at=(520, 10), fontsize=16, color="#222222",
+        fontsize=16, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(310, 48),
     )

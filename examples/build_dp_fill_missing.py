@@ -35,6 +35,8 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 15, min_cols=12)
     s = wb.add_sheet("Fill Missing")
+    s.explain(
+        'Gaps in a data column are filled by linear interpolation between the neighbouring points.\nBlank any cell in the y (with gaps) column B and re-run the =PY cell: column C is filled, column D flags the gaps, and B4 counts them.\nLook for: filled points lie on straight segments.')
 
     # ── Title ─────────────────────────────────────────────────────────
     s.title_block(
@@ -154,7 +156,7 @@ plt.gcf()
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"y_i = y_a + \frac{x_i - x_a}{x_b - x_a}(y_b - y_a)",
-        at=(570, 30), fontsize=17, color="#222222",
+        fontsize=17, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(310, 52),
     )

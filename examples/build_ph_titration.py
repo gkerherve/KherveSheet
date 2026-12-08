@@ -85,6 +85,9 @@ round(Ca * Va / Cb, 3)
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Titration")
+    s.explain(
+        'Titration of a strong acid with a strong base, pH against the volume of base added.\nChange the acid concentration (B5), the acid volume (B6) or the base concentration (B7): the equivalence volume in B9 and the curve follow after Ctrl+Enter on the =PY cell.\nLook for: the steep jump at equivalence, where pH = 7.')
+    s.equation(r"V_{eq} = \frac{C_{a}\,V_{a}}{C_{b}}, \quad \mathrm{pH} = -\log_{10}[H^{+}]", fontsize=18)
 
     # Title
     s.title_block("pH Titration Curve",

@@ -80,6 +80,9 @@ round(Ea_kJ, 2)
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Arrhenius")
+    s.explain(
+        'Rate constants k at several temperatures T give the activation energy through an Arrhenius plot.\nEdit the T and k values in A6:B13: the fitted Ea in E4 and the plot change after Ctrl+Enter on the =PY cell.\nLook for: ln k against 1/T is a straight line whose slope is -Ea/R.')
+    s.equation(r"k = A\,e^{-E_{a}/RT} \quad\Rightarrow\quad \ln k = \ln A - \frac{E_{a}}{R T}", fontsize=18)
 
     # Title
     s.title_block("Arrhenius Plot",

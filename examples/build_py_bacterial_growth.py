@@ -23,6 +23,9 @@ OUT = os.path.join(REPO, "examples", "python", "Biology",
 def build() -> str:
     wb = Workbook(min_rows=45, min_cols=14)
     s = wb.add_sheet("Bacterial Growth")
+    s.explain(
+        'Unrestricted bacterial growth: the population doubles every t_d hours.\nChange N0 (B5), the doubling time (B6) or the time span (B7) and the plots, the doublings count and the snapshot table follow. Re-run the =PY cells with Ctrl+Enter.\nLook for: a straight line on the log plot means a constant doubling time.')
+    s.equation(r"N(t) = N_{0}\cdot 2^{\,t/t_{d}}", fontsize=18)
 
     # Title
     s.title_block("Bacterial Growth",
@@ -122,8 +125,8 @@ def build() -> str:
     s.fmt(8, 0, bold=True, font_color=PALETTE["header"])
     s.formula(9, 0, py_plot)
     s.fmt(9, 0, bg=PALETTE["band"], bold=True, align="center")
-    s.set(9, 1, "← Python cell: linear and log-scale growth curves")
-    s.fmt(9, 1, italic=True, font_color="#555555")
+    s.set(8, 1, "↓ Python cell: linear and log-scale growth curves")
+    s.fmt(8, 1, italic=True, font_color="#555555")
 
     # Second =PY cell: spills a time/population table (hourly snapshots)
     py_table = (

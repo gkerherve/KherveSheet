@@ -33,6 +33,9 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 12, min_cols=14)
     s = wb.add_sheet("Rolling Statistics")
+    s.explain(
+        'A rolling window slides along a noisy series and gives a local mean and standard deviation.\nChange the window size (B5) or the noise seed (B6) and re-run the =PY cell; columns C and D hold the results.\nLook for: a larger window gives a smoother mean but lags behind sudden changes.')
+    s.equation(r"\bar{y}_{i} = \frac{1}{w}\sum_{j=i-w+1}^{i} y_{j}", fontsize=18)
 
     # ── Title ──────────────────────────────────────────────────────────
     s.title_block(

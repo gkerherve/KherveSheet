@@ -23,6 +23,9 @@ OUT = os.path.join(REPO, "examples", "python", "Biology",
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Hardy-Weinberg")
+    s.explain(
+        'Genotype frequencies of a population at Hardy-Weinberg equilibrium for allele frequency p.\nChange p (B5): q, f(AA), f(Aa) and f(aa) and the plot update after Ctrl+Enter on the =PY cell.\nLook for: heterozygotes peak at 50% when p = 0.5, and the three frequencies always sum to 1.')
+    s.equation(r"p^{2} + 2pq + q^{2} = 1", fontsize=18)
 
     # Title
     s.title_block("Hardy-Weinberg Equilibrium",
@@ -148,8 +151,8 @@ def build() -> str:
     s.fmt(9, 0, bold=True, font_color=PALETTE["header"])
     s.formula(10, 0, py_plot)
     s.fmt(10, 0, bg=PALETTE["band"], bold=True, align="center")
-    s.set(10, 1, "← Python cell: genotype frequency curves + bar chart at chosen p")
-    s.fmt(10, 1, italic=True, font_color="#555555")
+    s.set(9, 1, "↓ Python cell: genotype frequency curves + bar chart at chosen p")
+    s.fmt(9, 1, italic=True, font_color="#555555")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     wb.save(OUT)

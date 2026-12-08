@@ -58,6 +58,9 @@ P3p_nom = V_NOM ** 2 / R3_NOM
 def _build_problem(wb: Workbook):
     """Sheet 1: Problem statement + blank answer cells."""
     s = wb.add_sheet("Problem")
+    s.explain(
+        "A DC supply V drives three resistors R1, R2, R3, wired first in series and then in parallel.\nRead the Given values (V, R1-R3) and work out the totals, currents and powers with Ohm's law. Use the answer cells.\nThe Solution sheet holds the live answers: change V or any R there and everything recalculates.")
+    s.equation(r"V = I\,R \qquad R_{s} = R_{1}+R_{2}+R_{3}", fontsize=18)
 
     # ── Column widths ──────────────────────────────────────────────────
     s.col_width(0, 40)   # narrow left margin
@@ -179,6 +182,10 @@ def _build_problem(wb: Workbook):
 def _build_solution(wb: Workbook):
     """Sheet 2: Self-contained solution with live formulas + chart."""
     s = wb.add_sheet("Solution")
+    s.col_width(9, 40)   # gutter before the explanation panel
+    s.explain(
+        'Full solution: series and parallel networks built from the amber inputs V (C4) and R1-R3 (C5:C7).\nChange any of them and the totals, branch currents, powers, the summary table and the bar chart all update.\nLook for: series gives one current but small power; parallel gives the same voltage across each resistor and much more total power.')
+    s.equation(r"I = \frac{V}{R_{s}}, \quad P = \frac{V^{2}}{R}", fontsize=18)
 
     # ── Column widths ──────────────────────────────────────────────────
     s.col_width(0, 30)   # left margin

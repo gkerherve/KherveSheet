@@ -43,6 +43,9 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 20, min_cols=16)
     s = wb.add_sheet("Group and Summarize")
+    s.explain(
+        'Raw rows with a category and a value are grouped, and each group gets a count, a mean and a sum.\nChange the noise seed (B5) or edit the values in column B and re-run the =PY cell; the summary table appears in D:G.\nLook for: the group means differ even when the counts are equal.')
+    s.equation(r"\bar{x}_{g} = \frac{1}{n_{g}}\sum_{i\in g} x_{i}", fontsize=18)
 
     # ── Title ──────────────────────────────────────────────────────────
     s.title_block(

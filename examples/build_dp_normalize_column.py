@@ -31,6 +31,8 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 10, min_cols=10)
     s = wb.add_sheet("Normalize")
+    s.explain(
+        'A raw data column is rescaled two ways: min-max to the range 0 to 1, and as z-scores.\nEdit the raw values in column A and re-run the =PY cell; columns B and C update.\nLook for: min-max sets the smallest value to 0 and the largest to 1; z-scores have mean 0 and standard deviation 1.')
 
     # ── Title ─────────────────────────────────────────────────────────
     s.title_block(
@@ -134,7 +136,7 @@ plt.gcf()
     s.equation(
         r"\hat{x} = \frac{x - x_{min}}{x_{max} - x_{min}}, \quad"
         r" z = \frac{x - \mu}{\sigma}",
-        at=(580, 30), fontsize=16, color="#222222",
+        fontsize=16, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(330, 50),
     )

@@ -22,6 +22,9 @@ OUT = os.path.join(REPO, "examples", "python", "Biology",
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Logistic Growth")
+    s.explain(
+        'Logistic population growth: exponential at first, levelling off at the carrying capacity K.\nChange r (B5), K (B6), N0 (B7) or the time span (B8), then re-run the =PY cell.\nLook for: the S-shaped curve, the fastest growth at K/2, and the time to reach 50% of K in E4.')
+    s.equation(r"N(t) = \frac{K}{1+\frac{K-N_{0}}{N_{0}}\,e^{-r t}}", fontsize=18)
 
     # Title
     s.title_block("Logistic Population Growth",
@@ -106,8 +109,8 @@ def build() -> str:
     s.fmt(9, 0, bold=True, font_color=PALETTE["header"])
     s.formula(10, 0, py_plot)
     s.fmt(10, 0, bg=PALETTE["band"], bold=True, align="center")
-    s.set(10, 1, "← Python cell: edit inputs above, then Ctrl+Enter here")
-    s.fmt(10, 1, italic=True, font_color="#555555")
+    s.set(9, 1, "↓ Python cell: edit inputs above, then Ctrl+Enter here")
+    s.fmt(9, 1, italic=True, font_color="#555555")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     wb.save(OUT)

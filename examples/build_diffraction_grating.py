@@ -59,6 +59,9 @@ def build() -> str:
     # SHEET 1 — PROBLEM
     # ================================================================
     prob = wb.add_sheet("Problem")
+    prob.explain(
+        'Monochromatic light of wavelength lambda hits a grating of N lines per mm at normal incidence.\nThe Given values are N (C16) and lambda (C17). Find the grating spacing d, the angle of each bright order and the highest observable order.\nCheck on the Solution sheet.')
+    prob.equation(r"d\,\sin\theta = m\,\lambda", fontsize=18)
 
     prob.title_block(
         "Diffraction Grating",
@@ -188,6 +191,10 @@ def build() -> str:
     # SHEET 2 — SOLUTION
     # ================================================================
     sol = wb.add_sheet("Solution")
+    sol.col_width(5, 40)   # gutter before the explanation panel
+    sol.explain(
+        'Edit N (B5) or lambda in nm (B6): the spacing d, sin(theta) and the angle of each order, and the Observable? column update.\nThe chart plots the angle of each order.\nLook for: an order disappears once sin(theta) would exceed 1, and a finer grating (larger N) spreads the orders wider.')
+    sol.equation(r"\sin\theta_{m} = \frac{m\,\lambda}{d}", fontsize=18)
 
     sol.title_block(
         "Diffraction Grating — Solution",

@@ -66,6 +66,9 @@ list(np.round(epsilon * ell * c, 4))
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Beer-Lambert")
+    s.explain(
+        'Absorbance of a solution rises in proportion to its concentration.\nChange the molar absorptivity (B5), the path length (B6) or the concentrations in column A. The absorbance spills into column C; re-run the =PY cell to replot.\nLook for: a straight line through the origin with slope epsilon times l.')
+    s.equation(r"A = \varepsilon\,l\,c", fontsize=18)
 
     # Title
     s.title_block("Beer-Lambert Law",

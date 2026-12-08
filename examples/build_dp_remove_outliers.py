@@ -37,6 +37,8 @@ def build() -> str:
 
     wb = Workbook(min_rows=N + 15, min_cols=12)
     s = wb.add_sheet("Remove Outliers")
+    s.explain(
+        'Outliers are flagged with the interquartile range (IQR) rule and removed from the data.\nChange the IQR factor (B4) or the noise seed (B5) and re-run the =PY cell; B7 counts the outliers, and column D flags them.\nLook for: a smaller factor removes more points.')
 
     # ── Title ─────────────────────────────────────────────────────────
     s.title_block(
@@ -171,9 +173,9 @@ plt.gcf()
 
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
-        r"x_i \text{ is outlier if } x_i < Q_1 - k \cdot IQR"
-        r" \text{ or } x_i > Q_3 + k \cdot IQR",
-        at=(560, 30), fontsize=14, color="#222222",
+        r"x_i \mathrm{\ is\ outlier\ if\ } x_i < Q_1 - k \cdot IQR"
+        r" \mathrm{\ or\ } x_i > Q_3 + k \cdot IQR",
+        fontsize=14, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(390, 46),
     )

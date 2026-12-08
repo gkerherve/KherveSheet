@@ -25,6 +25,9 @@ OUTPUT = os.path.join(
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Beam Deflection")
+    s.explain(
+        'A cantilever beam of length L carries a point load P at its free end.\nChange L (B5), P (B6) or the flexural rigidity EI (B7): the tip deflection in B9 updates at once, and the curve after Ctrl+Enter on the =PY cell.\nLook for: the deflection grows as L cubed, so doubling the length gives eight times the sag.')
+    s.equation(r"\delta(x) = \frac{P x^{2}}{6EI}(3L - x), \quad \delta_{max} = \frac{P L^{3}}{3EI}", fontsize=18)
 
     # Title
     s.title_block(

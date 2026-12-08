@@ -22,6 +22,9 @@ OUT = os.path.join(REPO, "examples", "python", "Biology",
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("MM Kinetics")
+    s.explain(
+        'Enzyme kinetics: the reaction rate v saturates as substrate concentration [S] rises.\nChange Vmax (B5), Km (B6) or the maximum [S] (B7), then re-run the =PY cell.\nLook for: v = Vmax/2 exactly at [S] = Km, and a straight Lineweaver-Burk line whose intercepts give Vmax and Km.')
+    s.equation(r"v = \frac{V_{max}\,[S]}{K_{m}+[S]}", fontsize=18)
 
     # Title
     s.title_block("Michaelis-Menten Kinetics",
@@ -134,8 +137,8 @@ def build() -> str:
     s.fmt(9, 0, bold=True, font_color=PALETTE["header"])
     s.formula(10, 0, py_plot)
     s.fmt(10, 0, bg=PALETTE["band"], bold=True, align="center")
-    s.set(10, 1, "← Python cell: shows MM curve + Lineweaver-Burk plot")
-    s.fmt(10, 1, italic=True, font_color="#555555")
+    s.set(9, 1, "↓ Python cell: shows MM curve + Lineweaver-Burk plot")
+    s.fmt(9, 1, italic=True, font_color="#555555")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     wb.save(OUT)
