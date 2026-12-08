@@ -101,10 +101,10 @@ fig.tight_layout()
 plt.gcf()
 """
 
-    s.formula(10, 0, py_plot)
-    s.fmt(10, 0, font_family="Consolas", font_size=9, wrap=True)
+    s.formula(16, 0, py_plot)
+    s.fmt(16, 0, font_family="Consolas", font_size=9, wrap=True)
 
-    s.note(10, 0,
+    s.note(16, 0,
            "This =PY cell generates the multi-peak signal, calls "
            "find_peaks, and marks detected peaks with orange triangles.",
            kind="note")
@@ -139,12 +139,12 @@ for i in peaks:
 rows
 """
 
-    s.formula(10, 4, py_spill)
-    s.fmt(10, 4, font_family="Consolas", font_size=9, wrap=True)
-    s.set(9, 4, "Detected Peaks")
-    s.fmt(9, 4, bold=True, font_color=PALETTE["header"])
+    s.formula(4, 4, py_spill)
+    s.fmt(4, 4, font_family="Consolas", font_size=9, wrap=True)
+    s.set(3, 4, "Detected Peaks")
+    s.fmt(3, 4, bold=True, font_color=PALETTE["header"])
 
-    s.note(10, 4,
+    s.note(4, 4,
            "This second =PY cell spills the detected peak positions "
            "and amplitudes into the cells below.",
            kind="note")
@@ -153,6 +153,12 @@ rows
     s.col_width(5, 100)
 
     # --- Save --------------------------------------------------------
+    s.explain(
+        'A noisy signal with several peaks. scipy.signal.find_peaks marks the ones that pass your thresholds and lists them.\n'
+        'Change the noise B6, the seed B7, the prominence threshold B8 or the minimum distance B9, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: a low prominence picks up noise bumps; a high one keeps only the main peaks.')
+    s.equation(r'\mathrm{prominence} = x_{peak} - \max(\mathrm{base}_{left},\ \mathrm{base}_{right})', fontsize=18)
+
     out = os.path.join(
         _REPO, "examples", "python", "Signal Processing",
         "Peak Detection.ksheet",

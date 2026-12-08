@@ -89,8 +89,8 @@ def build() -> str:
     s.formula(7, 0, py_plot)
 
     # ── =PY scalar: empirical mean bin ────────────────────────────────
-    s.set(7, 3, "Empirical mean slot:")
-    s.fmt(7, 3, bold=True, align="right")
+    s.set(3, 3, "Empirical mean slot:")
+    s.fmt(3, 3, bold=True, align="right")
     s.col_width(3, 200)
     s.col_width(4, 110)
 
@@ -105,12 +105,18 @@ def build() -> str:
         "slots = deflections.sum(axis=1)",
         "round(float(slots.mean()), 4)",
     ])
-    s.formula(7, 4, py_mean)
-    s.fmt(7, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 4, py_mean)
+    s.fmt(3, 4, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
 
-    s.set(8, 3, "(expected = n / 2)")
-    s.fmt(8, 3, italic=True, font_color="#666666")
+    s.set(4, 3, "(expected = n / 2)")
+    s.fmt(4, 3, italic=True, font_color="#666666")
+
+    s.explain(
+        'Balls fall through rows of pegs, going left or right at each one. The slots fill in a bell shape that matches the binomial law.\n'
+        'Change the peg rows B4, the balls B5 or the seed B6, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: more balls follow the curve more closely; the mean slot is about n/2.')
+    s.equation(r'P(k) = \binom{n}{k}\,2^{-n}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Galton Board.ksheet")

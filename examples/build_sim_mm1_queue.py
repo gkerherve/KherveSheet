@@ -161,6 +161,12 @@ def build() -> str:
     ])
     s.formula(10, 0, py_plot)
 
+    s.explain(
+        'A single-server queue with random arrivals and random service times. The simulated waiting time is compared with theory.\n'
+        'Change the arrival rate B4, the service rate B5, the customers B6 or the seed B7, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: as lambda approaches mu the wait grows very fast. Theory needs lambda < mu.')
+    s.equation(r'\rho = \frac{\lambda}{\mu}, \qquad W_q = \frac{\rho}{\mu - \lambda}', fontsize=18)
+
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "MM1 Queue.ksheet")
     wb.save(out)

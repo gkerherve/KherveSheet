@@ -1,0 +1,6 @@
+{
+ "explain": "Circular particles move in a square box and collide elastically with each other and with the walls. Each run advances one frame.\nChange the particle count B3, box size B4, speed B5, seed B6 or radius B7, then re-run the =PY cell (Ctrl+Enter). Right-click the cell and choose Python loop (0.1 s) to animate it; B8 counts the frames.\nLook for: collisions change directions but never the speeds' sum of squares, so the total kinetic energy stays constant.",
+ "equations": [
+  "E = \\frac{1}{2}\\sum_i m\\,|\\mathbf{v}_i|^2 = \\mathrm{constant}, \\qquad \\sum_i m\\,\\mathbf{v}_i = \\mathrm{constant}\\ \\ (\\mathrm{between\\ walls})"
+ ]
+}

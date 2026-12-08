@@ -99,6 +99,12 @@ def build():
         "optimal r and h are written back into B8/B9.")
     s.col_width(0, 200)
 
+    s.explain(
+        'Find the can with the least surface area for a fixed volume, like the Solver dialog does.\n'
+        'Change the target volume B7 or the starting radius and height B8:B9, then press Ctrl+Enter on the =PY cell. The optimum is written back into B8:B10.\n'
+        'Look for: the best can has height equal to twice its radius.')
+    s.equation(r'\min\; S = 2\pi r^2 + 2\pi r h \quad \mathrm{subject\ to} \quad \pi r^2 h = V', fontsize=18)
+
     out = os.path.join(os.path.dirname(__file__), "python", "Solver",
                        "Optimization Solver.ksheet")
     wb.save(out)

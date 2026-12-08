@@ -79,8 +79,8 @@ def build() -> str:
         "plt.gcf()",
     ])
     s.formula(9, 0, plot_code)
-    s.set(9, 2, "<-- Plot cell (Ctrl+Enter to rerun)")
-    s.fmt(9, 2, italic=True, font_color="#777777")
+    s.set(8, 0, "Plot cell below (Ctrl+Enter to rerun)")
+    s.fmt(8, 0, italic=True, font_color="#777777")
 
     # Python cell: summary statistics
     stats_code = "\n".join([
@@ -100,12 +100,18 @@ def build() -> str:
         "    ['Max',       round(float(np.max(data)), 4),    ''],",
         "]",
     ])
-    s.formula(11, 0, stats_code)
+    s.formula(4, 3, stats_code)
     s.note(
-        11, 0,
+        4, 3,
         "This cell spills a table of sample vs theoretical statistics.",
         kind="note",
     )
+
+    s.explain(
+        'Random samples from a normal distribution, shown as a histogram with the exact bell curve on top, and sample statistics next to the inputs.\n'
+        'Change the mean B5, the standard deviation B6, the sample size B7 or the seed B8, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: a larger sample matches the curve better; sigma sets the width.')
+    s.equation(r'f(x) = \frac{1}{\sigma\sqrt{2\pi}}\,\exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right)', fontsize=18)
 
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),

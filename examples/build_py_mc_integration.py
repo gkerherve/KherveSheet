@@ -82,10 +82,10 @@ def build() -> str:
     s.formula(8, 0, py_plot)
 
     # ── =PY cell: return numerical results ────────────────────────────
-    s.set(8, 4, "MC Estimate:")
-    s.set(9, 4, "True value:")
-    s.set(10, 4, "Error (%):")
-    for r in range(8, 11):
+    s.set(3, 4, "MC Estimate:")
+    s.set(4, 4, "True value:")
+    s.set(5, 4, "Error (%):")
+    for r in range(3, 6):
         s.fmt(r, 4, bold=True, align="right")
     s.col_width(4, 130)
 
@@ -102,22 +102,28 @@ def build() -> str:
         "estimate = (b - a) * np.exp(-xs**2).mean()",
         "true_val = (np.pi**0.5 / 2) * (erf(b) - erf(a))",
         "err_pct = abs(estimate - true_val) / true_val * 100",
-        "ks_set('F9', round(estimate, 6))",
-        "ks_set('F10', round(true_val, 6))",
-        "ks_set('F11', round(err_pct, 4))",
+        "ks_set('F4', round(estimate, 6))",
+        "ks_set('F5', round(true_val, 6))",
+        "ks_set('F6', round(err_pct, 4))",
         "round(estimate, 6)",
     ])
-    s.formula(8, 5, py_results)
-    for r in range(8, 11):
+    s.formula(3, 5, py_results)
+    for r in range(3, 6):
         s.fmt(r, 5, bg=PALETTE["good"], bold=True, align="center",
               number_format="0.000000")
-    s.box(8, 4, 10, 5, color=PALETTE["header"], width=1.0)
+    s.box(3, 4, 5, 5, color=PALETTE["header"], width=1.0)
     s.col_width(5, 110)
 
     s.note(8, 0,
            "The plot shows the function and random sample points. "
            "Increase N to reduce the error.",
            kind="note")
+
+    s.explain(
+        'Monte Carlo integration of exp(-x^2): random points are averaged and scaled by the interval length.\n'
+        'Change the samples B4, the seed B5 or the limits B6:B7, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the error falls roughly as 1/sqrt(N), so 100 times more samples give about 10 times less error.')
+    s.equation(r'\int_a^b f(x)\,dx \approx \frac{b-a}{N}\sum_{i=1}^{N} f(x_i), \qquad f(x) = e^{-x^2}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Monte Carlo Integration.ksheet")

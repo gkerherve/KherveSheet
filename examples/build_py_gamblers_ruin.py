@@ -110,10 +110,10 @@ def build() -> str:
     s.formula(9, 0, py_plot)
 
     # ── =PY cell: numerical results ───────────────────────────────────
-    s.set(9, 4, "Simulated P(win):")
-    s.set(10, 4, "Theoretical P(win):")
-    s.set(11, 4, "Difference:")
-    for r in range(9, 12):
+    s.set(3, 4, "Simulated P(win):")
+    s.set(4, 4, "Theoretical P(win):")
+    s.set(5, 4, "Difference:")
+    for r in range(3, 6):
         s.fmt(r, 4, bold=True, align="right")
     s.col_width(4, 160)
     s.col_width(5, 110)
@@ -144,24 +144,30 @@ def build() -> str:
         "    ratio = q / p",
         "    prob_theory = (1 - ratio**start) / (1 - ratio**target)",
         "diff = prob_sim - prob_theory",
-        "ks_set('F10', round(prob_sim, 4))",
-        "ks_set('F11', round(prob_theory, 4))",
-        "ks_set('F12', round(diff, 4))",
+        "ks_set('F4', round(prob_sim, 4))",
+        "ks_set('F5', round(prob_theory, 4))",
+        "ks_set('F6', round(diff, 4))",
         "round(prob_sim, 4)",
     ])
-    s.formula(9, 5, py_result)
-    s.fmt(9, 5, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 5, py_result)
+    s.fmt(3, 5, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
-    s.fmt(10, 5, bg=PALETTE["band"], bold=True, align="center",
+    s.fmt(4, 5, bg=PALETTE["band"], bold=True, align="center",
           number_format="0.0000")
-    s.fmt(11, 5, bg=PALETTE["warn"], bold=True, align="center",
+    s.fmt(5, 5, bg=PALETTE["warn"], bold=True, align="center",
           number_format="0.0000")
-    s.box(9, 4, 11, 5, color=PALETTE["header"], width=1.0)
+    s.box(3, 4, 5, 5, color=PALETTE["header"], width=1.0)
 
     s.note(9, 0,
            "Blue = gambler reached target; orange = gambler went broke. "
            "Shows up to 40 sample trajectories.",
            kind="note")
+
+    s.explain(
+        'A gambler bets one unit at a time until reaching the target or going broke. Paths are drawn and the win rate is compared with theory.\n'
+        'Change the starting capital B4, the win probability B5, the target B6, the games B7 or the seed B8, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: even a small casino edge (p = 0.48) makes ruin much more likely.')
+    s.equation(r'P_{win} = \frac{1 - (q/p)^{i}}{1 - (q/p)^{N}}, \qquad q = 1 - p', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Gambler's Ruin.ksheet")

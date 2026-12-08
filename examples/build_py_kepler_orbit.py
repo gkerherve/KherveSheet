@@ -194,12 +194,18 @@ if period is not None:
 else:
     f"Period not detected in {N} steps   Kepler T: {T_kepler:.4f} yr"
 """
-    s.set(11, 3, "Orbital Period")
-    s.fmt(11, 3, bold=True, font_color=PALETTE["header"])
-    s.formula(12, 3, py_period)
-    s.fmt(12, 3, bg=PALETTE["good"], font_family="Courier New", font_size=9,
+    s.set(3, 3, "Orbital Period")
+    s.fmt(3, 3, bold=True, font_color=PALETTE["header"])
+    s.formula(4, 3, py_period)
+    s.fmt(4, 3, bg=PALETTE["good"], font_family="Courier New", font_size=9,
           wrap=True)
     s.col_width(3, 280)
+
+    s.explain(
+        'A planet orbits a star (G = M = 1, units AU and years). The path is integrated with velocity-Verlet.\n'
+        'Change the start position B5:B6, start velocity B7:B8, time step B9 or steps B10, then press Ctrl+Enter on both =PY cells.\n'
+        "Look for: vy0 = 2 pi (6.28) gives a circle; smaller values give ellipses. The orbital period follows Kepler's third law.")
+    s.equation(r'\ddot{\mathbf{r}} = -\frac{G M}{r^3}\,\mathbf{r}, \qquad T^2 = \frac{4\pi^2}{G M}\,a^3', fontsize=18)
 
     os.makedirs(OUT_DIR, exist_ok=True)
     wb.save(OUT_PATH)

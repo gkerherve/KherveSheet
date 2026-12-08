@@ -175,6 +175,12 @@ else:
     s.col_width(5, 230)
     s.col_width(6, 130)
 
+    s.explain(
+        'Two travelling sine waves and their sum. A summary of the combined wave sits beside the plot.\n'
+        'Change amplitude, wavelength and phase of wave 1 in B5:B7 and of wave 2 in D5:D7, and the x range B8, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: equal waves 180 degrees apart cancel; slightly different wavelengths give beats.')
+    s.equation(r'y(x) = A_1\sin\left(\frac{2\pi x}{\lambda_1} + \varphi_1\right) + A_2\sin\left(\frac{2\pi x}{\lambda_2} + \varphi_2\right)', fontsize=18)
+
     wb.save(OUT_PATH)
     return OUT_PATH
 

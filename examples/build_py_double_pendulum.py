@@ -145,6 +145,12 @@ plt.gcf()
     s.formula(14, 0, py_code)
     s.fmt(14, 0, bg=PALETTE["band"], font_family="Courier New", font_size=9)
 
+    s.explain(
+        'Two rods, two bobs, no friction: the path of the lower bob is integrated with RK4 and coloured by time.\n'
+        'Change the start angles B5:B6, lengths B7:B8, masses B9:B10, duration B11 or steps B12, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: nudging theta2 from -30 to -31 degrees gives a completely different path after a few seconds. That is chaos.')
+    s.equation(r'\frac{d}{dt}\frac{\partial L}{\partial \dot{\theta}_i} = \frac{\partial L}{\partial \theta_i}, \quad L = T - V', fontsize=18)
+
     os.makedirs(OUT_DIR, exist_ok=True)
     wb.save(OUT_PATH)
     return OUT_PATH

@@ -336,10 +336,19 @@ def layout(sheet, primary="#2563eb", tint="#dbeafe") -> None:
     title_rows = {title[0], title[0] + 1} if title else set()
     body = [r for r in rects
             if not any(ys[t] <= r[1] < ys[t + 1] for t in title_rows)]
-    right = max([x + w for x, y, w, h, _ in body + plots] + [0])
-
-    # Explanation panel: merged, wrapped cells right of everything.
+    # The panel (and the equations under it) only needs free space in
+    # its own rows: a long table further down does not push it away.
     explain = getattr(sheet, "_explain", None)
+    band_h = 0
+    if explain:
+        band_h = (len(explain[1]) // 40 + 4) * DEFAULT_ROW
+    band_h += sum(eq_size(e)[1] + 12 for e in sheet._equations
+                  if e.get("auto")) + 40
+    y0, y1 = ys[top], ys[top] + band_h
+    right = max([x + w for x, y, w, h, _ in body + plots
+                 if y < y1 and y + h > y0] + [0])
+
+    # Explanation panel: merged, wrapped cells right of its rows' data.
     panel_bottom = ys[top]
     col = next(c for c in range(len(xs)) if xs[c] >= right + GAP - 4)
     if explain:
@@ -482,7 +491,8 @@ class _FileSheet:
                 (t.font_size or 0) >= 16:
             span = next((m[3] for m in self._merges
                          if m[0] == 0 and m[1] == 0), 6)
-            self._title = (0, 0, span, bool(self._cells.get((1, 0))))
+            self._title = (0, 0, span, bool(self._cells.get((1, 0)))
+                           and not self._cells.get((1, 1)))
 
     def merge(self, row, col, row_span, col_span):
         self._merges.append((row, col, row_span, col_span))

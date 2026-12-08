@@ -137,12 +137,18 @@ total_power = sigma * T**4                       # Stefan-Boltzmann (W/m^2)
     ["Total irradiance (W/m^2)",  round(total_power, 1)],
 ]
 """
-    s.set(9, 3, "Summary (spilled by Python)")
-    s.fmt(9, 3, bold=True, font_color=PALETTE["header"])
-    s.formula(10, 3, py_summary)
-    s.fmt(10, 3, bg=PALETTE["band_alt"], font_family="Courier New", font_size=9)
+    s.set(3, 3, "Summary (spilled by Python)")
+    s.fmt(3, 3, bold=True, font_color=PALETTE["header"])
+    s.formula(4, 3, py_summary)
+    s.fmt(4, 3, bg=PALETTE["band_alt"], font_family="Courier New", font_size=9)
     s.col_width(3, 240)
     s.col_width(4, 140)
+
+    s.explain(
+        'The spectrum of light emitted by a hot body, plotted over a wavelength window, with a summary beside it.\n'
+        'Change the temperature B5 (5778 K is the Sun) and the window B6:B7, then press Ctrl+Enter on both =PY cells.\n'
+        "Look for: the peak moves to shorter wavelengths as T rises (Wien's law) and the total power climbs steeply.")
+    s.equation(r'B_\lambda(T) = \frac{2 h c^2}{\lambda^5}\,\frac{1}{e^{hc/(\lambda k_B T)} - 1}', fontsize=18)
 
     wb.save(OUT_PATH)
     return OUT_PATH

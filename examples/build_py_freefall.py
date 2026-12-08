@@ -95,6 +95,12 @@ def build() -> str:
            "Press Ctrl+Enter here after editing the time column above.",
            kind="note")
 
+    s.explain(
+        'Distance fallen from rest after each time in column A, with g = 9.81 m/s^2. Column B is filled by a =PY cell.\n'
+        'Edit any time in A4:A23, then press Ctrl+Enter on the =PY cells under the table to recompute and replot.\n'
+        'Look for: doubling the time quadruples the distance, so the points lie on a parabola.')
+    s.equation(r'd = \frac{1}{2}\,g\,t^2', fontsize=18)
+
     out = os.path.join(_REPO, "examples", "python", "Physics",
                        "Free Fall.ksheet")
     wb.save(out)

@@ -86,8 +86,8 @@ def build() -> str:
         "plt.gcf()",
     ])
     s.formula(9, 0, plot_code)
-    s.set(9, 2, "<-- Plot cell (Ctrl+Enter to rerun)")
-    s.fmt(9, 2, italic=True, font_color="#777777")
+    s.set(8, 0, "Plot cell below (Ctrl+Enter to rerun)")
+    s.fmt(8, 0, italic=True, font_color="#777777")
 
     # Python cell: key numerical summary
     summary_code = "\n".join([
@@ -106,12 +106,18 @@ def build() -> str:
         "    ['Std of means',   round(float(np.std(means)), 5),  round(sigma_theory, 5)],",
         "]",
     ])
-    s.formula(11, 0, summary_code)
+    s.formula(4, 3, summary_code)
     s.note(
-        11, 0,
+        4, 3,
         "Spills observed vs theoretical standard error of the mean.",
         kind="note",
     )
+
+    s.explain(
+        'Averages of samples from a skewed exponential distribution become bell-shaped as the sample size grows.\n'
+        'Change the sample size B6, the number of draws B7 or the seed B8, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: with n = 1 the histogram is skewed; by n = 30 it follows the normal curve.')
+    s.equation(r'\bar{X}_n \approx \mathcal{N}\left(\mu,\ \frac{\sigma^2}{n}\right)', fontsize=18)
 
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),

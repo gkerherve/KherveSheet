@@ -114,6 +114,12 @@ def build() -> str:
     ])
     s.formula(8, 0, py_plot)
 
+    s.explain(
+        'The chance that two people in a group share a birthday, found by simulation and compared with the exact formula.\n'
+        'Change the group size B4, the trials B5 or the seed B6, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: 23 people are already enough for about 50 %, and 70 people for almost certainty.')
+    s.equation(r'P(n) = 1 - \prod_{k=0}^{n-1}\frac{365 - k}{365}', fontsize=18)
+
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Birthday Paradox.ksheet")
     wb.save(out)

@@ -128,6 +128,12 @@ def build() -> str:
             "Press Ctrl+Enter here after editing the lengths above.",
             kind="note")
 
+    s2.explain(
+        'Period of a simple pendulum for a range of lengths (small swings, g = 9.81 m/s^2). Column B is filled by a =PY cell.\n'
+        'Edit any length in A4:A23, then press Ctrl+Enter on the =PY cells under the table to recompute and replot.\n'
+        'Look for: the period grows with the square root of the length, so four times the length doubles it.')
+    s2.equation(r'T = 2\pi\sqrt{\frac{L}{g}}', fontsize=18)
+
     out = os.path.join(_REPO, "examples", "python", "Physics",
                        "Pendulum Period.ksheet")
     wb2.save(out)

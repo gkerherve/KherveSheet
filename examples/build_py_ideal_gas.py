@@ -135,6 +135,12 @@ plt.gcf()
     s.formula(10, 0, py_code)
     s.fmt(10, 0, bg=PALETTE["band"], font_family="Courier New", font_size=9)
 
+    s.explain(
+        'N particles bounce elastically in a 2-D box. The histogram of their speeds is compared with the Maxwell-Boltzmann curve.\n'
+        'Change the particle count B5, temperature B6, steps B7 or seed B8, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: a higher T moves the peak to higher speeds and widens it. More particles give a smoother histogram.')
+    s.equation(r'f(v) = \frac{m v}{k_B T}\,\exp\left(-\frac{m v^2}{2 k_B T}\right)', fontsize=18)
+
     os.makedirs(OUT_DIR, exist_ok=True)
     wb.save(OUT_PATH)
     return OUT_PATH

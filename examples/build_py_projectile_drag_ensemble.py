@@ -157,12 +157,18 @@ for i in range(n_proj):
 ranges = np.array(landing_ranges)
 f"Mean range: {ranges.mean():.2f} m,  Std: {ranges.std():.2f} m"
 """
-    s.set(12, 3, "Landing Range Statistics")
-    s.fmt(12, 3, bold=True, font_color=PALETTE["header"])
-    s.formula(13, 3, py_stats)
-    s.fmt(13, 3, bg=PALETTE["good"], font_family="Courier New", font_size=9,
+    s.set(3, 3, "Landing Range Statistics")
+    s.fmt(3, 3, bold=True, font_color=PALETTE["header"])
+    s.formula(4, 3, py_stats)
+    s.fmt(4, 3, bg=PALETTE["good"], font_family="Courier New", font_size=9,
           wrap=True)
     s.col_width(3, 260)
+
+    s.explain(
+        'Many projectiles are launched with random speed and angle, and slowed by quadratic air drag. The statistics give the spread of landing distances.\n'
+        'Change the mean and spread of speed B5:B6 and angle B7:B8, the drag coefficient B9, the count B10 or the seed B11, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: with C_d = 0 the paths are parabolas; drag shortens the range and skews the landing spread.')
+    s.equation(r'\dot{\mathbf{v}} = \mathbf{g} - C_d\,|\mathbf{v}|\,\mathbf{v}', fontsize=18)
 
     os.makedirs(OUT_DIR, exist_ok=True)
     wb.save(OUT_PATH)

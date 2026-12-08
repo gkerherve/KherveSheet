@@ -84,10 +84,10 @@ def build() -> str:
     s.formula(6, 0, py_plot)
 
     # ── =PY cell: numerical results ───────────────────────────────────
-    s.set(6, 4, "Estimated e:")
-    s.set(7, 4, "True e:")
-    s.set(8, 4, "Error (%):")
-    for r in range(6, 9):
+    s.set(3, 4, "Estimated e:")
+    s.set(4, 4, "True e:")
+    s.set(5, 4, "Error (%):")
+    for r in range(3, 6):
         s.fmt(r, 4, bold=True, align="right")
     s.col_width(4, 130)
     s.col_width(5, 110)
@@ -108,24 +108,30 @@ def build() -> str:
         "    counts[i] = k",
         "e_est = counts.mean()",
         "err_pct = abs(e_est - np.e) / np.e * 100",
-        "ks_set('F7', round(e_est, 6))",
-        "ks_set('F8', round(np.e, 6))",
-        "ks_set('F9', round(err_pct, 4))",
+        "ks_set('F4', round(e_est, 6))",
+        "ks_set('F5', round(np.e, 6))",
+        "ks_set('F6', round(err_pct, 4))",
         "round(e_est, 6)",
     ])
-    s.formula(6, 5, py_result)
-    s.fmt(6, 5, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 5, py_result)
+    s.fmt(3, 5, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.000000")
-    s.fmt(7, 5, bg=PALETTE["band"], bold=True, align="center",
+    s.fmt(4, 5, bg=PALETTE["band"], bold=True, align="center",
           number_format="0.000000")
-    s.fmt(8, 5, bg=PALETTE["warn"], bold=True, align="center",
+    s.fmt(5, 5, bg=PALETTE["warn"], bold=True, align="center",
           number_format="0.0000")
-    s.box(6, 4, 8, 5, color=PALETTE["header"], width=1.0)
+    s.box(3, 4, 5, 5, color=PALETTE["header"], width=1.0)
 
     s.note(6, 0,
            "The running mean of counts-until-sum>1 converges to e = 2.71828... "
            "Larger N gives a tighter estimate.",
            kind="note")
+
+    s.explain(
+        'Add uniform random numbers until the sum passes 1. The average count of numbers needed tends to e.\n'
+        'Change the number of trials B4 or the seed B5, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: the running estimate wanders at first, then settles near 2.71828 with an error under a percent.')
+    s.equation(r'e = E[n], \qquad n = \min\{k : U_1 + U_2 + \cdots + U_k > 1\}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Estimating e.ksheet")

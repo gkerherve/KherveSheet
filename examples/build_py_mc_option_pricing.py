@@ -100,10 +100,10 @@ def build() -> str:
     s.formula(11, 0, py_plot)
 
     # ── =PY cell: numerical results ───────────────────────────────────
-    s.set(11, 4, "MC Call Price:")
-    s.set(12, 4, "Black-Scholes:")
-    s.set(13, 4, "Difference:")
-    for r in range(11, 14):
+    s.set(3, 4, "MC Call Price:")
+    s.set(4, 4, "Black-Scholes:")
+    s.set(5, 4, "Difference:")
+    for r in range(3, 6):
         s.fmt(r, 4, bold=True, align="right")
     s.col_width(4, 140)
     s.col_width(5, 110)
@@ -129,24 +129,30 @@ def build() -> str:
         "d2 = d1 - sig * np.sqrt(T)",
         "bs_price = S0 * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)",
         "diff = mc_price - bs_price",
-        "ks_set('F12', round(mc_price, 4))",
-        "ks_set('F13', round(bs_price, 4))",
-        "ks_set('F14', round(diff, 4))",
+        "ks_set('F4', round(mc_price, 4))",
+        "ks_set('F5', round(bs_price, 4))",
+        "ks_set('F6', round(diff, 4))",
         "round(mc_price, 4)",
     ])
-    s.formula(11, 5, py_price)
-    s.fmt(11, 5, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 5, py_price)
+    s.fmt(3, 5, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
-    s.fmt(12, 5, bg=PALETTE["band"], bold=True, align="center",
+    s.fmt(4, 5, bg=PALETTE["band"], bold=True, align="center",
           number_format="0.0000")
-    s.fmt(13, 5, bg=PALETTE["warn"], bold=True, align="center",
+    s.fmt(5, 5, bg=PALETTE["warn"], bold=True, align="center",
           number_format="0.0000")
-    s.box(11, 4, 13, 5, color=PALETTE["header"], width=1.0)
+    s.box(3, 4, 5, 5, color=PALETTE["header"], width=1.0)
 
     s.note(11, 0,
            "Left: terminal price histogram with strike line. "
            "Right: in-the-money payoff distribution.",
            kind="note")
+
+    s.explain(
+        'A European call option priced by simulating price paths, and checked against the Black-Scholes value.\n'
+        'Change the spot B4, strike B5, volatility B6, rate B7, maturity B8, paths B9 or seed B10, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the Monte Carlo price lands close to Black-Scholes, and more paths tighten it.')
+    s.equation(r'C = e^{-rT}\,E\left[\max(S_T - K,\,0)\right], \quad S_T = S_0\,e^{(r - \sigma^2/2)T + \sigma\sqrt{T}\,Z}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Monte Carlo Option Pricing.ksheet")

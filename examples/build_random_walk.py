@@ -82,8 +82,8 @@ def build() -> str:
         "plt.gcf()",
     ])
     s.formula(9, 0, plot_code)
-    s.set(9, 2, "<-- Plot cell (Ctrl+Enter to rerun)")
-    s.fmt(9, 2, italic=True, font_color="#777777")
+    s.set(8, 0, "Plot cell below (Ctrl+Enter to rerun)")
+    s.fmt(8, 0, italic=True, font_color="#777777")
 
     # Python cell: RMS summary
     rms_code = "\n".join([
@@ -104,12 +104,18 @@ def build() -> str:
         "    ['Ratio observed / predicted',   round(rms_final / theoretical, 4)],",
         "]",
     ])
-    s.formula(11, 0, rms_code)
+    s.formula(4, 3, rms_code)
     s.note(
-        11, 0,
+        4, 3,
         "Spills the RMS final displacement and the sqrt(N) prediction.",
         kind="note",
     )
+
+    s.explain(
+        'Many one-dimensional random walks, with their RMS distance compared with the square-root law.\n'
+        'Change the steps B5, the number of walks B6, the walks plotted B7 or the seed B8, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the RMS distance grows as the square root of the number of steps, not in proportion to it.')
+    s.equation(r'x_{rms}(N) = \sqrt{\langle x_N^2 \rangle} = \sqrt{N}', fontsize=18)
 
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),

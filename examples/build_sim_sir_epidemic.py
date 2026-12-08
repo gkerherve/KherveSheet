@@ -114,6 +114,12 @@ def build() -> str:
     ])
     s.formula(10, 0, py_plot)
 
+    s.explain(
+        'The SIR model: susceptible, infected and recovered people over time, with R0 shown beside the plot.\n'
+        'Change the population B4, the infection rate B5, the recovery rate B6, the first infected B7 or the days B8, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: when R0 is below 1 the outbreak fades; above 1 it peaks and then burns out.')
+    s.equation(r'\frac{dS}{dt} = -\frac{\beta S I}{N}, \quad \frac{dI}{dt} = \frac{\beta S I}{N} - \gamma I, \quad \frac{dR}{dt} = \gamma I', fontsize=18)
+
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "SIR Epidemic.ksheet")
     wb.save(out)

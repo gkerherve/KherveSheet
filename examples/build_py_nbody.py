@@ -146,6 +146,12 @@ plt.gcf()
     s.formula(10, 0, py_code)
     s.fmt(10, 0, bg=PALETTE["band"], font_family="Courier New", font_size=9)
 
+    s.explain(
+        'Up to five bodies attract each other with Newtonian gravity. Positions are advanced with the leapfrog scheme and drawn as trajectories.\n'
+        'Change the number of bodies B5, time step B6, steps B7 or the random seed B8 (a new start), then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: close encounters throw bodies far out; a small dt keeps the energy steady.')
+    s.equation(r'\ddot{\mathbf{r}}_i = \sum_{j \neq i} \frac{G\, m_j\,(\mathbf{r}_j - \mathbf{r}_i)}{|\mathbf{r}_j - \mathbf{r}_i|^3}', fontsize=18)
+
     os.makedirs(OUT_DIR, exist_ok=True)
     wb.save(OUT_PATH)
     return OUT_PATH

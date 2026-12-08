@@ -133,6 +133,12 @@ plt.gcf()
     s.formula(10, 0, py_code)
     s.fmt(10, 0, bg=PALETTE["band"], font_family="Courier New", font_size=9)
 
+    s.explain(
+        'Each atom decays with probability p at every step. The noisy count is compared with the smooth exponential expectation (linear and log scales).\n'
+        'Change the number of atoms B5, the probability B6, the steps B7 or the seed B8, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: with N0 = 50 the curve is very noisy; with 100000 atoms it follows the exponential closely.')
+    s.equation(r'\langle N(k)\rangle = N_0\,(1-p)^k = N_0\,e^{-\lambda k}, \qquad t_{1/2} = \frac{\ln 2}{\lambda}', fontsize=18)
+
     os.makedirs(OUT_DIR, exist_ok=True)
     wb.save(OUT_PATH)
     return OUT_PATH

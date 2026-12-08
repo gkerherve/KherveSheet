@@ -91,9 +91,9 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(4, 3, plot_code)
-    s.set(4, 5, "<-- Plot (Ctrl+Enter to rerun)")
-    s.fmt(4, 5, italic=True, font_color="#777777")
+    s.formula(11, 3, plot_code)
+    s.set(10, 3, "Plot (Ctrl+Enter to rerun)")
+    s.fmt(10, 3, italic=True, font_color="#777777")
 
     # Python cell: return slope, intercept, R^2
     stats_code = "\n".join([
@@ -114,12 +114,18 @@ def build() -> str:
         "    ['R-squared  R2',  round(r2, 5)],",
         "]",
     ])
-    s.formula(10, 3, stats_code)
+    s.formula(4, 3, stats_code)
     s.note(
-        10, 3,
+        4, 3,
         "Spills: slope, intercept, and R-squared of the fit.",
         kind="note",
     )
+
+    s.explain(
+        'A straight line fitted to noisy points by least squares, with slope, intercept and R squared listed above the plot.\n'
+        'Edit the x and y values in A6:B25, then press Ctrl+Enter on both =PY cells to refit.\n'
+        'Look for: slope near 2.5 and intercept near 1; a high R squared means the line explains the data well.')
+    s.equation(r'y = m x + c, \qquad m = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{\sum (x_i - \bar{x})^2}', fontsize=18)
 
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),

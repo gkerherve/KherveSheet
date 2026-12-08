@@ -97,10 +97,10 @@ def build() -> str:
     s.formula(8, 0, py_plot)
 
     # ── =PY cell: numerical result ─────────────────────────────────────
-    s.set(8, 4, "π estimate:")
-    s.set(9, 4, "True π:")
-    s.set(10, 4, "Error (%):")
-    for r in range(8, 11):
+    s.set(3, 4, "π estimate:")
+    s.set(4, 4, "True π:")
+    s.set(5, 4, "Error (%):")
+    for r in range(3, 6):
         s.fmt(r, 4, bold=True, align="right")
     s.col_width(4, 120)
     s.col_width(5, 110)
@@ -120,21 +120,27 @@ def build() -> str:
         "p_cross = crosses.mean()",
         "pi_est = 2 * L / (d * p_cross) if p_cross > 0 else float('nan')",
         "err_pct = abs(pi_est - np.pi) / np.pi * 100",
-        "ks_set('F9', round(pi_est, 6))",
-        "ks_set('F10', round(np.pi, 6))",
-        "ks_set('F11', round(err_pct, 4))",
+        "ks_set('F4', round(pi_est, 6))",
+        "ks_set('F5', round(np.pi, 6))",
+        "ks_set('F6', round(err_pct, 4))",
         "round(pi_est, 6)",
     ])
-    s.formula(8, 5, py_result)
-    for r in range(8, 11):
+    s.formula(3, 5, py_result)
+    for r in range(3, 6):
         s.fmt(r, 5, bg=PALETTE["good"], bold=True, align="center",
               number_format="0.000000")
-    s.box(8, 4, 10, 5, color=PALETTE["header"], width=1.0)
+    s.box(3, 4, 5, 5, color=PALETTE["header"], width=1.0)
 
     s.note(8, 0,
            "Orange needles cross a ruled line; blue needles do not. "
            "More drops = better π estimate.",
            kind="note")
+
+    s.explain(
+        'Needles dropped at random on ruled paper. The share that cross a line gives an estimate of pi.\n'
+        'Change the drops B4, the needle length B5 (not above the spacing), the line spacing B6 or the seed B7, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: orange needles cross a line; the estimate of pi tightens as N grows.')
+    s.equation(r'P(\mathrm{cross}) = \frac{2L}{\pi d} \quad\Rightarrow\quad \pi \approx \frac{2 L N}{d\, N_{cross}}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Buffon's Needle.ksheet")

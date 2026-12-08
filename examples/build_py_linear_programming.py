@@ -117,6 +117,12 @@ def build():
         "redrawn.")
     s.col_width(0, 190)
 
+    s.explain(
+        'A product-mix problem: how many units of A and B give the most profit within the labour and material limits.\n'
+        'Change the profits B4:B5, the resource use B8:C9 or the limits D8:D9, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: the best plan sits at a corner of the shaded feasible region. B11:B13 are written by the solver.')
+    s.equation(r'\max\; c_A x_A + c_B x_B \quad \mathrm{subject\ to} \quad A\mathbf{x} \leq \mathbf{b},\ \ \mathbf{x} \geq 0', fontsize=18)
+
     out = os.path.join(os.path.dirname(__file__), "python", "Solver",
                        "Linear Programming.ksheet")
     wb.save(out)

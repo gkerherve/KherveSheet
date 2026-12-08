@@ -80,18 +80,24 @@ def build() -> str:
     s.formula(7, 0, py_plot)
 
     # ── =PY cell: return period T = 1/f ───────────────────────────────
-    s.set(7, 3, "Period  T  (s)  =  1/f :")
-    s.fmt(7, 3, bold=True, align="right")
+    s.set(3, 3, "Period  T  (s)  =  1/f :")
+    s.fmt(3, 3, bold=True, align="right")
     py_period = "\n".join([
         "=PY",
         "f = ks('B5')",
         "round(1.0 / f, 4)",
     ])
-    s.formula(7, 4, py_period)
-    s.fmt(7, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 4, py_period)
+    s.fmt(3, 4, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
     s.col_width(3, 200)
     s.col_width(4, 100)
+
+    s.explain(
+        'A mass on an ideal spring: displacement against time, with the period 1/f shown next to the inputs.\n'
+        'Change the amplitude B4, the frequency B5 or the duration B6, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the curve repeats every 1/f seconds, and a larger amplitude changes only the height.')
+    s.equation(r'x(t) = A\cos(2\pi f t), \qquad T = \frac{1}{f}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Physics",
                        "Simple Harmonic Motion.ksheet")

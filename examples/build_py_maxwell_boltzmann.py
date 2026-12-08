@@ -145,12 +145,18 @@ v_rms = np.sqrt(3 * kB * T / m)
     ["v_rms (RMS speed, m/s)",     round(v_rms, 2)],
 ]
 """
-    s.set(9, 4, "Characteristic speeds")
-    s.fmt(9, 4, bold=True, font_color=PALETTE["header"])
-    s.formula(10, 4, py_speeds)
-    s.fmt(10, 4, bg=PALETTE["band_alt"], font_family="Courier New", font_size=9)
+    s.set(3, 4, "Characteristic speeds")
+    s.fmt(3, 4, bold=True, font_color=PALETTE["header"])
+    s.formula(4, 4, py_speeds)
+    s.fmt(4, 4, bg=PALETTE["band_alt"], font_family="Courier New", font_size=9)
     s.col_width(4, 220)
     s.col_width(5, 130)
+
+    s.explain(
+        'The distribution of molecular speeds in an ideal gas, with its most probable, mean and RMS speeds listed beside it.\n'
+        'Change the temperature B5, the particle mass in atomic units B6 (4 He, 28 N2, 40 Ar) or the plot limit B7, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: heavier gas is slower and narrower; hotter gas is faster and broader.')
+    s.equation(r'f(v) = 4\pi\left(\frac{m}{2\pi k_B T}\right)^{3/2} v^2\,\exp\left(-\frac{m v^2}{2 k_B T}\right)', fontsize=18)
 
     wb.save(OUT_PATH)
     return OUT_PATH

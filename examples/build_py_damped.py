@@ -83,18 +83,24 @@ def build() -> str:
     s.formula(7, 0, py_plot)
 
     # ── =PY cell: return time constant tau = 1/gamma ──────────────────
-    s.set(7, 3, "Time constant  τ  =  1/γ  (s):")
-    s.fmt(7, 3, bold=True, align="right")
+    s.set(3, 3, "Time constant  τ  =  1/γ  (s):")
+    s.fmt(3, 3, bold=True, align="right")
     py_tau = "\n".join([
         "=PY",
         "gamma = ks('B5')",
         "round(1.0 / gamma, 4) if gamma != 0 else float('inf')",
     ])
-    s.formula(7, 4, py_tau)
-    s.fmt(7, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 4, py_tau)
+    s.fmt(3, 4, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
     s.col_width(3, 230)
     s.col_width(4, 100)
+
+    s.explain(
+        'A damped oscillator: a cosine whose amplitude shrinks with an exponential envelope.\n'
+        'Change the amplitude B4, the damping coefficient B5 or the angular frequency B6, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: the envelope falls to 37 % after one time constant tau = 1/gamma, shown next to the inputs.')
+    s.equation(r'x(t) = A\,e^{-\gamma t}\cos(\omega t), \qquad \tau = \frac{1}{\gamma}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Physics",
                        "Damped Oscillation.ksheet")

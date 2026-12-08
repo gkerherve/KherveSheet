@@ -83,8 +83,8 @@ def build() -> str:
     s.formula(7, 0, py_plot)
 
     # ── =PY scalar: mean squared displacement ─────────────────────────
-    s.set(7, 3, "Mean squared displacement:")
-    s.fmt(7, 3, bold=True, align="right")
+    s.set(3, 3, "Mean squared displacement:")
+    s.fmt(3, 3, bold=True, align="right")
     s.col_width(3, 210)
     s.col_width(4, 110)
 
@@ -102,12 +102,18 @@ def build() -> str:
         "msd = float(np.mean(np.sum(paths[:, -1, :]**2, axis=1)))",
         "round(msd, 3)",
     ])
-    s.formula(7, 4, py_msd)
-    s.fmt(7, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 4, py_msd)
+    s.fmt(3, 4, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.00")
 
-    s.set(8, 3, "(expected  ≈  N  =  steps)")
-    s.fmt(8, 3, italic=True, font_color="#666666")
+    s.set(4, 3, "(expected  ≈  2N  =  twice the steps)")
+    s.fmt(4, 3, italic=True, font_color="#666666")
+
+    s.explain(
+        'Several walkers step at random on a plane: one step of +1 or -1 in x and in y each time.\n'
+        'Change the number of steps B4, the walkers B5 or the seed B6, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the mean squared displacement grows in proportion to the number of steps (about 2N here).')
+    s.equation(r'\langle r^2 \rangle = 2N\,\ell^2 \qquad (\ell = 1)', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "2D Random Walk.ksheet")

@@ -106,6 +106,12 @@ plt.gcf()
            kind="note")
 
     # --- Save --------------------------------------------------------
+    s.explain(
+        'A noisy sine wave smoothed by fitting a low-order polynomial in a sliding window.\n'
+        'Change the noise B7, the window length B9 (odd) or the polynomial order B10, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: a longer window smooths more; a higher order follows peaks better but keeps more noise.')
+    s.equation(r'\hat{y}_i = \sum_{j=-m}^{m} c_j\,y_{i+j}, \qquad W = 2m + 1', fontsize=18)
+
     out = os.path.join(
         _REPO, "examples", "python", "Signal Processing",
         "Savitzky-Golay Smoothing.ksheet",

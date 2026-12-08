@@ -1,0 +1,6 @@
+{
+ "explain": "A simulated STM image of the Si(111)-(7x7) surface reconstruction, written into a matrix of intensities.\nChange the matrix size, unit cells across or noise seed in B4:B6, then re-run the =PY cell (Ctrl+Enter).\nLook for: the hexagonal pattern of bright adatoms repeating once per 7x7 unit cell.",
+ "equations": [
+  "I(x, y) = \\sum_{\\mathbf{R}} e^{-|\\mathbf{r} - \\mathbf{R}|^{2} / 2w^{2}}"
+ ]
+}

@@ -96,9 +96,9 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(4, 3, plot_code)
-    s.set(4, 5, "<-- Plot (Ctrl+Enter to rerun)")
-    s.fmt(4, 5, italic=True, font_color="#777777")
+    s.formula(11, 3, plot_code)
+    s.set(10, 3, "Plot (Ctrl+Enter to rerun)")
+    s.fmt(10, 3, italic=True, font_color="#777777")
 
     # Python cell: return fit parameters
     params_code = "\n".join([
@@ -125,12 +125,18 @@ def build() -> str:
         "    ['R-squared',     round(r2, 5),               ''],",
         "]",
     ])
-    s.formula(10, 3, params_code)
+    s.formula(4, 3, params_code)
     s.note(
-        10, 3,
+        4, 3,
         "Spills: fitted amplitude, centre, width, and R-squared.",
         kind="note",
     )
+
+    s.explain(
+        'Noisy data fitted with a Gaussian peak. The fitted parameters are listed above the plot.\n'
+        'Edit the x and y values in A6:B35, then press Ctrl+Enter on both =PY cells to refit.\n'
+        'Look for: amplitude near 3, centre near 5 and width near 1.2 from the noisy points.')
+    s.equation(r'y = A\,\exp\left(-\frac{(x - \mu)^2}{2\sigma^2}\right)', fontsize=18)
 
     out = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),

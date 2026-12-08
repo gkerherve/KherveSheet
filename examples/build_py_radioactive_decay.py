@@ -121,12 +121,18 @@ t_q    = float(ks("B7"))
 N_q = N0 * (0.5 ** (t_q / t_half))
 round(N_q, 4)
 """
-    s.set(9, 3, "Amount remaining at t = B7")
-    s.fmt(9, 3, bold=True, font_color=PALETTE["header"])
-    s.formula(10, 3, py_query)
-    s.fmt(10, 3, bg=PALETTE["good"], align="center",
+    s.set(3, 3, "Amount remaining at t = B7")
+    s.fmt(3, 3, bold=True, font_color=PALETTE["header"])
+    s.formula(4, 3, py_query)
+    s.fmt(4, 3, bg=PALETTE["good"], align="center",
           number_format="0.0000", bold=True)
     s.col_width(3, 220)
+
+    s.explain(
+        'The amount of a radioactive sample left over time, plus the amount left at one chosen time.\n'
+        'Change the starting amount B5, the half-life B6, the query time B7 or the plot end time B8, then press Ctrl+Enter on both =PY cells.\n'
+        'Look for: after each half-life the amount is halved. Try Po-210 with t1/2 = 0.378 years.')
+    s.equation(r'N(t) = N_0\left(\frac{1}{2}\right)^{t/t_{1/2}}', fontsize=18)
 
     wb.save(OUT_PATH)
     return OUT_PATH

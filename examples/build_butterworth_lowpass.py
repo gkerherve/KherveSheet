@@ -117,6 +117,12 @@ plt.gcf()
            kind="note")
 
     # --- Save --------------------------------------------------------
+    s.explain(
+        'A noisy signal made of a low and a high frequency is filtered forwards and backwards with a Butterworth low-pass filter.\n'
+        'Change the signal and noise settings in B5:B10, the cutoff fc B11 or the order B12, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: the 200 Hz part disappears when fc is below it; a higher order gives a sharper cut.')
+    s.equation(r'|H(j\omega)|^2 = \frac{1}{1 + (\omega/\omega_c)^{2n}}', fontsize=18)
+
     out = os.path.join(
         _REPO, "examples", "python", "Signal Processing",
         "Butterworth Lowpass.ksheet",

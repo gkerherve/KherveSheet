@@ -142,6 +142,12 @@ plt.gcf()
     s.fmt(8, 3, bg=PALETTE["band"], font_family="Courier New", font_size=9)
     s.col_width(3, 210)
 
+    s.explain(
+        'The current through a resistor for each voltage in column A. A =PY cell fills the currents in mA and a second one plots the I-V line.\n'
+        'Change the resistance B5 or any voltage in A9 and below, then press Ctrl+Enter on the compute cell and then on the plot cell.\n'
+        'Look for: a straight line through the origin whose slope is 1/R.')
+    s.equation(r'I = \frac{V}{R}', fontsize=18)
+
     wb.save(OUT_PATH)
     return OUT_PATH
 

@@ -91,8 +91,8 @@ def build() -> str:
     s.formula(9, 0, py_plot)
 
     # ── =PY scalar: empirical vs theoretical variance ─────────────────
-    s.set(9, 3, "Empirical var / theoretical var:")
-    s.fmt(9, 3, bold=True, align="right")
+    s.set(3, 3, "Empirical var / theoretical var:")
+    s.fmt(3, 3, bold=True, align="right")
     s.col_width(3, 230)
     s.col_width(4, 110)
 
@@ -112,12 +112,18 @@ def build() -> str:
         "theor_var = sigma**2 * N * dt",
         "round(emp_var / theor_var, 4)",
     ])
-    s.formula(9, 4, py_var)
-    s.fmt(9, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 4, py_var)
+    s.fmt(3, 4, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
 
-    s.set(10, 3, "(should be close to 1.0)")
-    s.fmt(10, 3, italic=True, font_color="#666666")
+    s.set(4, 3, "(should be close to 1.0)")
+    s.fmt(4, 3, italic=True, font_color="#666666")
+
+    s.explain(
+        'Random-walk paths of a Wiener process, with the plus and minus one-sigma envelope.\n'
+        'Change the steps B4, the time step B5, the volatility B6, the paths B7 or the seed B8, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the paths spread like the square root of time, and the variance ratio next to the inputs is close to 1.')
+    s.equation(r'W(t) \sim \mathcal{N}(0,\ \sigma^2 t), \qquad \mathrm{Var}[W(t)] = \sigma^2 t', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Simulations",
                        "Brownian Motion.ksheet")

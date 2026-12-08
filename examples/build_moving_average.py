@@ -113,6 +113,12 @@ plt.gcf()
            kind="note")
 
     # --- Save --------------------------------------------------------
+    s.explain(
+        'A noisy sine wave smoothed by a sliding-window average.\n'
+        'Change the number of samples B5, the signal frequency B6, the noise B7, the seed B8 or the window size W in B9, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: a wider window removes more noise but flattens the peaks and lags behind the signal.')
+    s.equation(r'y_i = \frac{1}{W}\sum_{j=0}^{W-1} x_{i+j-\lfloor W/2 \rfloor}', fontsize=18)
+
     out = os.path.join(
         _REPO, "examples", "python", "Signal Processing",
         "Moving Average.ksheet",

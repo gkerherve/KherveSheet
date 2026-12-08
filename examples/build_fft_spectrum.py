@@ -111,6 +111,12 @@ plt.gcf()
            kind="note")
 
     # --- Save --------------------------------------------------------
+    s.explain(
+        'The spectrum of a signal made of two sine waves plus noise, computed with the FFT.\n'
+        'Change the sample rate B5, the number of samples B6, the two frequencies B7 and B9 and the amplitudes B8 and B10, then press Ctrl+Enter on the =PY cell.\n'
+        'Look for: two peaks at f1 and f2 with heights A1 and A2. More samples give narrower peaks.')
+    s.equation(r'X_k = \sum_{n=0}^{N-1} x_n\,e^{-2\pi i\,k n/N}', fontsize=18)
+
     out = os.path.join(
         _REPO, "examples", "python", "Signal Processing", "FFT Spectrum.ksheet"
     )

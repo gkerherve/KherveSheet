@@ -74,8 +74,8 @@ def build() -> str:
 
     # ── =PY cell: return horizontal range ─────────────────────────────
     # 0-based row 6, col 3 → sheet E7
-    s.set(6, 3, "Horizontal range (m):")
-    s.fmt(6, 3, bold=True, align="right")
+    s.set(3, 3, "Horizontal range (m):")
+    s.fmt(3, 3, bold=True, align="right")
     py_range = "\n".join([
         "=PY",
         "import numpy as np",
@@ -85,11 +85,17 @@ def build() -> str:
         "a_rad = np.radians(angle)",
         "round(v0**2 * np.sin(2 * a_rad) / g, 3)",
     ])
-    s.formula(6, 4, py_range)
-    s.fmt(6, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(3, 4, py_range)
+    s.fmt(3, 4, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.00")
     s.col_width(3, 180)
     s.col_width(4, 100)
+
+    s.explain(
+        'A projectile launched from the ground without air resistance: the trajectory, and the horizontal range next to the inputs.\n'
+        'Change the launch speed B4 or the angle B5, then press Ctrl+Enter on the =PY cells.\n'
+        'Look for: the range is largest at 45 degrees, and complementary angles such as 30 and 60 land at the same place.')
+    s.equation(r'R = \frac{v_0^2\,\sin 2\theta}{g}', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Physics",
                        "Projectile Motion.ksheet")
