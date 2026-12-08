@@ -191,6 +191,19 @@ class CellFormatDelegate(QStyledItemDelegate):
             self.editor_hook(ed)
         return ed
 
+    #: ``hook(index) -> str | None``: the text to edit instead of the
+    #: shown value (a formula cell is edited as its formula).
+    editor_text_hook = None
+
+    def setEditorData(self, editor, index):
+        hook = self.editor_text_hook
+        text = hook(index) if hook is not None else None
+        from PyQt5.QtWidgets import QLineEdit
+        if text is not None and isinstance(editor, QLineEdit):
+            editor.setText(text)
+            return
+        super().setEditorData(editor, index)
+
     def eventFilter(self, editor, event):
         from PyQt5.QtCore import QEvent
         if (event.type() == QEvent.FocusOut

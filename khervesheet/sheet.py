@@ -1425,6 +1425,10 @@ class SheetWidget(CellValues, QWidget):
         from .excel_keys import InlineEditorKeys
         self._editor_keys = InlineEditorKeys(self)
         self._fmt_delegate.editor_hook = self._editor_keys.attach
+        # Double-click / F2 on a formula cell edits the formula, as in
+        # Excel, not the number it shows.
+        self._fmt_delegate.editor_text_hook = (
+            lambda ix: self._cell_formulas.get((ix.row(), ix.column())))
         self._fmt_delegate.focus_out_hook = self._inline_editor_focus_out
         # Typing in the formula bar shows in the cell too, and the
         # references of a formula are coloured in both.
@@ -1785,13 +1789,21 @@ class SheetWidget(CellValues, QWidget):
                 self._formula_bar.clear()
             return
 
+        editor = self._find_inline_editor()
+        # A formula entry that ended without its clean-up (no "=" left in
+        # the bar or a cell editor) would keep the bar blank for good.
+        if self._formula_entry_cell is not None and not (
+                self._formula_bar.text().startswith("=")
+                or (editor and editor.text().startswith("="))):
+            self._formula_entry_cell = None
+            self._clear_ref_highlights()
+
         # Don't overwrite formula bar when actively editing a formula
         # (click-to-insert-ref or arrow-key nav).
         if self._formula_entry_cell is not None:
             return
 
         # Also check for inline editor with "=" text.
-        editor = self._find_inline_editor()
         if editor and editor.text().startswith("="):
             return
 
