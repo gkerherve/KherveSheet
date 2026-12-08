@@ -160,6 +160,10 @@ class PageOverlay(QWidget):
         t = sheet.table
         t.viewport().installEventFilter(self)
         for sb in (t.horizontalScrollBar(), t.verticalScrollBar()):
+            # Scrolling moves the viewport's children with the cells;
+            # the overlay must stay over the view or it scrolls away
+            # with page 1 and nothing after it is drawn.
+            sb.valueChanged.connect(self._pin)
             sb.valueChanged.connect(self.update)
             sb.valueChanged.connect(lambda *_: self.mode == PAGE_LAYOUT
                                     and _report_pages(self.win))
@@ -183,6 +187,11 @@ class PageOverlay(QWidget):
         self.setGeometry(self.parentWidget().rect())
         self.show()
         self.raise_()
+
+    def _pin(self, *_):
+        vp = self.parentWidget()
+        if vp is not None and self.geometry() != vp.rect():
+            self.setGeometry(vp.rect())
 
     def _dirty(self, *_):
         self._cache_key = None
@@ -324,7 +333,9 @@ class PageOverlay(QWidget):
                 if r.right() < 0 or r.left() > W or r.bottom() < 0 \
                         or r.top() > H:
                     continue
-                p.drawText(r, Qt.AlignCenter, f"Page {i * n_rows + j + 1}")
+                # Centred on the part in view, so it is always readable.
+                p.drawText(r.intersected(QRectF(0, 0, W, H)),
+                           Qt.AlignCenter, f"Page {i * n_rows + j + 1}")
         p.setBrush(Qt.NoBrush)
         p.setPen(_pen(1.6, BLUE, Qt.DashLine))
         for x in xs[1:-1]:
