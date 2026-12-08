@@ -111,6 +111,16 @@ class _Builder:
         return self.act(text, icon, menu=menu, menu_only=True)
 
 
+def _checkbox_act(b, w, xh):
+    """Insert ▸ Checkbox: lit on a checkbox cell, where it removes it."""
+    a = b.act("Checkbox", xh.checkbox_small(), w._insert_checkbox,
+              checkable=True,
+              tip="Put a checkbox in the cell (ticked = 1, empty = 0).\n"
+                  "On a checkbox cell, click again to remove it.")
+    w._checkbox_act = a
+    return a
+
+
 def build_ribbon(win) -> Ribbon:
     """Build the ribbon, hide the classic toolbars, return the ribbon."""
     b = _Builder(win)
@@ -179,7 +189,7 @@ def build_ribbon(win) -> Ribbon:
         (b.act("Sparkline", xh.sparkline(),
                w._insert_sparklines_bulk, menu=spark), "Line")])
     ins.add_group("Controls", rows=[
-        [b.act("Checkbox", xh.checkbox_small(), w._insert_checkbox)],
+        [_checkbox_act(b, w, xh)],
         [b.act("Button", xh.button_small(), w._insert_button)],
         [b.act("Dropdown", xh.dropdown_small(), w._insert_dropdown)]])
     ins.add_group("Links", large=[

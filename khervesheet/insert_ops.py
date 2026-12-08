@@ -15,6 +15,7 @@ import re
 from PyQt5.QtCore import Qt, QTimer, QEvent, QObject
 from PyQt5.QtGui import QColor, QFont
 from PyQt5.QtWidgets import (
+    QUndoCommand,
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QLineEdit, QGridLayout, QWidget, QTableWidgetItem,
     QComboBox, QTextEdit, QDialogButtonBox, QFormLayout,
@@ -52,6 +53,56 @@ def insert_checkbox(sheet, row=None, col=None, checked=False):
         from .sheet import CellEditCmd
         sheet._undo_stack.push(
             CellEditCmd(sheet, row, col, old, new_val))
+
+
+def has_checkbox(sheet, row, col) -> bool:
+    it = sheet.table.item(row, col) if row >= 0 and col >= 0 else None
+    return it is not None and it.data(Qt.CheckStateRole) is not None
+
+
+def remove_checkbox(sheet, row=None, col=None):
+    """Take the checkbox off a cell (and its TRUE/FALSE), undoably."""
+    if row is None:
+        row = sheet.table.currentRow()
+    if col is None:
+        col = sheet.table.currentColumn()
+    if not has_checkbox(sheet, row, col):
+        return
+    cmd = _CheckboxRemoveCmd(sheet, row, col)
+    if sheet._undo_stack is not None:
+        sheet._undo_stack.push(cmd)
+    else:
+        cmd.redo()
+
+
+class _CheckboxRemoveCmd(QUndoCommand):
+    def __init__(self, sheet, row, col):
+        super().__init__("Remove Checkbox")
+        self.sheet, self.row, self.col = sheet, row, col
+        it = sheet.table.item(row, col)
+        self.checked = it.checkState() == Qt.Checked
+        self.text = it.text()
+
+    def redo(self):
+        t = self.sheet.table
+        it = t.item(self.row, self.col)
+        if it is None:
+            return
+        it.setData(Qt.CheckStateRole, None)
+        it.setFlags(it.flags() & ~Qt.ItemIsUserCheckable)
+        it.setText("")
+        self.sheet._shadow[(self.row, self.col)] = ""
+
+    def undo(self):
+        t = self.sheet.table
+        it = t.item(self.row, self.col)
+        if it is None:
+            it = QTableWidgetItem()
+            t.setItem(self.row, self.col, it)
+        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+        it.setCheckState(Qt.Checked if self.checked else Qt.Unchecked)
+        it.setText(self.text)
+        self.sheet._shadow[(self.row, self.col)] = self.text
 
 
 def toggle_checkbox(sheet, row, col):

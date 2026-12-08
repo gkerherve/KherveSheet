@@ -179,6 +179,8 @@ class MainWindow(QMainWindow):
             if not getattr(s, '_fmt_connected', False):
                 s.table.currentCellChanged.connect(
                     lambda *_: self._update_format_toolbar())
+                s.table.currentCellChanged.connect(
+                    lambda *_: self._sync_checkbox_button())
                 s.table.itemSelectionChanged.connect(
                     self._update_selection_summary)
                 s._fmt_connected = True
@@ -3631,7 +3633,26 @@ class MainWindow(QMainWindow):
         s = self._active_sheet()
         if s:
             from . import insert_ops
-            insert_ops.insert_checkbox(s)
+            # Excel's toggle: on a checkbox cell the button takes it off.
+            if insert_ops.has_checkbox(s, s.table.currentRow(),
+                                       s.table.currentColumn()):
+                insert_ops.remove_checkbox(s)
+            else:
+                insert_ops.insert_checkbox(s)
+            self._sync_checkbox_button()
+
+    def _sync_checkbox_button(self):
+        """Light the ribbon's Checkbox button on a checkbox cell."""
+        a = getattr(self, "_checkbox_act", None)
+        s = self._active_sheet()
+        if a is None or s is None:
+            return
+        from . import insert_ops
+        try:
+            a.setChecked(insert_ops.has_checkbox(
+                s, s.table.currentRow(), s.table.currentColumn()))
+        except RuntimeError:
+            pass
 
     def _insert_dropdown(self):
         s = self._active_sheet()
