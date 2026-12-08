@@ -25,7 +25,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.font_manager import FontProperties
 
-from PyQt5.QtCore import Qt, QRect, QSize
+from PyQt5.QtCore import QPointF, Qt, QRect, QSize
 from PyQt5.QtGui import QPixmap, QPainter, QPen, QColor
 from PyQt5.QtWidgets import (
     QWidget, QMenu, QDialog, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -304,12 +304,18 @@ class EmbeddedEquation(QWidget):
             p.drawRect(br)
         target = self.rect().adjusted(4, 4, -4, -4)
         if not self._pixmap.isNull():
-            scaled = self._pixmap.scaled(
-                target.size(), Qt.KeepAspectRatio,
+            # Scale to the screen's real pixels (2x on Retina), not to
+            # the logical size, or the equation is upscaled and blurred.
+            dpr = self.devicePixelRatioF()
+            src = self._sharp_pixmap(target.width() * dpr)
+            scaled = src.scaled(
+                target.size() * dpr, Qt.KeepAspectRatio,
                 Qt.SmoothTransformation)
-            x = target.x() + (target.width() - scaled.width()) // 2
-            y = target.y() + (target.height() - scaled.height()) // 2
-            p.drawPixmap(x, y, scaled)
+            scaled.setDevicePixelRatio(dpr)
+            sw, sh = scaled.width() / dpr, scaled.height() / dpr
+            p.drawPixmap(QPointF(target.x() + (target.width() - sw) / 2,
+                                 target.y() + (target.height() - sh) / 2),
+                         scaled)
         if self._selected:
             pen = QPen(QColor("#3078c6"), 2, Qt.DashLine)
             p.setPen(pen)
@@ -320,6 +326,20 @@ class EmbeddedEquation(QWidget):
                 p.drawRect(hx - _HANDLE // 2, hy - _HANDLE // 2,
                            _HANDLE, _HANDLE)
         p.end()
+
+    def _sharp_pixmap(self, need_w: float):
+        """The rendered equation, re-rendered larger when the box is
+        enlarged past it, so it is never stretched (and blurred)."""
+        pm = self._pixmap
+        if pm.isNull() or need_w <= pm.width() * 1.05:
+            return pm
+        k = min(8, int(need_w / max(pm.width(), 1)) + 1)
+        key = (self._latex, self._fontsize, self._color, k)
+        if getattr(self, "_sharp_key", None) != key:
+            self._sharp = render_latex(self._latex, self._fontsize * k,
+                                       self._color)
+            self._sharp_key = key
+        return self._sharp
 
     def _handle_positions(self):
         r = self.rect()
