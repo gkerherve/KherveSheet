@@ -1882,6 +1882,12 @@ class MainWindow(QMainWindow):
                             ig.attrs['keep_aspect_ratio'] = False
                         if d.get('group_id') is not None:
                             ig.attrs['group_id'] = int(d['group_id'])
+                        # A =PY cell's plot: its cell, so a re-run after
+                        # opening replaces it instead of adding another.
+                        for (pr, pc), pimg in getattr(
+                                sheet, '_py_figures', {}).items():
+                            if pimg is img:
+                                ig.attrs['py_cell'] = json.dumps([pr, pc])
                         # Store PNG data as raw bytes (uint8 array
                         # to avoid VLEN string null-byte issues).
                         import base64
@@ -2416,6 +2422,8 @@ class MainWindow(QMainWindow):
                                 ig.attrs['keep_aspect_ratio'])
                         if 'group_id' in ig.attrs:
                             imd["group_id"] = int(ig.attrs['group_id'])
+                        if 'py_cell' in ig.attrs:
+                            imd["py_cell"] = json.loads(ig.attrs['py_cell'])
                         deferred_images.append(imd)
                     if deferred_images:
                         sheet._deferred_images = deferred_images
@@ -2509,9 +2517,8 @@ class MainWindow(QMainWindow):
                 if not hasattr(sheet, '_images'):
                     sheet._images = []
                 viewport = sheet.table.viewport()
-                for imd in img_dicts:
-                    img = EmbeddedImage.from_dict(imd, viewport)
-                    sheet._images.append(img)
+                from .py_figure_restore import restore_images
+                restore_images(sheet, img_dicts, viewport)
                 del sheet._deferred_images
 
             # Create shapes.
