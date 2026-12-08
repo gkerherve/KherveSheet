@@ -146,6 +146,10 @@ MIN_ROWS = CV_LAST_SR + 8   # comfortable padding
 def build() -> str:
     wb = Workbook(min_rows=MIN_ROWS, min_cols=14)
     s = wb.add_sheet("CV Analysis")
+    s.explain(
+        "A cyclic voltammogram of a redox couple on a capacitive baseline, plus a Randles-Sevcik scan-rate study.\n"
+        "Edit the peak potentials and currents in B5:B10, or n, A, C and D in I5:I8.\n"
+        "Watch the peak separation (about 59/n mV when reversible), the half-wave potential E1/2 and the diffusion coefficient D derived from the slope of Ip against the square root of scan rate.")
 
     # ── Column widths ─────────────────────────────────────────────────────────
     s.col_width(0, 130)   # A  E (V)

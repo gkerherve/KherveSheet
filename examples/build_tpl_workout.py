@@ -76,6 +76,10 @@ COL_SUM_V  = 8   # I — value
 def build() -> str:
     wb = Workbook(min_rows=30, min_cols=10)
     s = wb.add_sheet("Workout Log")
+    s.explain(
+        "A training log.\n"
+        "Record date, exercise, sets, reps and weight in columns A to E.\n"
+        "Volume is computed per row, and the totals, heaviest lift and average volume in the panel update.")
 
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(COL_DATE, 105)

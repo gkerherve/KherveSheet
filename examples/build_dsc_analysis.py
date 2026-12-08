@@ -132,6 +132,10 @@ SR_TM_ROW = FIRST_DATA_SR + Tm_i           # 42
 def build() -> str:
     wb = Workbook(min_rows=60, min_cols=14)
     s = wb.add_sheet("DSC Analysis")
+    s.explain(
+        "A DSC heat-flow curve with a baseline, a glass transition and a melting peak.\n"
+        "Edit the scan rate and baseline anchors in B5:B9, or the Tg onset and peak range limits.\n"
+        "The baseline, corrected heat flow, Tg step height, Tm and melting enthalpy (trapezoidal area / scan rate) update with the chart.")
 
     # ── Column widths ────────────────────────────────────────────────
     s.col_width(0, 125)   # A — Temperature

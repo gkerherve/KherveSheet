@@ -33,6 +33,11 @@ def _save(wb, name):
 def sales_dashboard():
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Sales")
+    s.explain(
+        "A monthly sales table with profit and margin.\n"
+        "Type your revenue (column B) and cost (column C) for each month.\n"
+        "Profit, margin %, the totals and the bar chart recalculate. Look for the months where the margin dips.")
+    s.equation(r"\mathrm{Margin} = \frac{\mathrm{Revenue} - \mathrm{Cost}}{\mathrm{Revenue}} \times 100", fontsize=18)
     s.title_block("Sales Dashboard",
                   "Monthly revenue, cost, profit and margin", span=6)
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -76,6 +81,11 @@ def sales_dashboard():
 def employee_directory():
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Employees")
+    s.explain(
+        "A staff list with a payroll summary.\n"
+        "Add or change names, roles and salaries in the table (column E is the salary).\n"
+        "Head count, total payroll, average and highest salary in the panel update.")
+    s.equation(r"\mathrm{Average\ salary} = \frac{\sum \mathrm{Salary}}{N}", fontsize=18)
     s.title_block("Employee Directory",
                   "Staff list with payroll summary", span=7)
     data = [
@@ -115,6 +125,11 @@ def employee_directory():
 def inventory_tracker():
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Inventory")
+    s.explain(
+        "A stock list with value and reorder status.\n"
+        "Edit quantity (C), unit cost (D) and reorder level (E).\n"
+        "Value = Qty x Unit cost, the total value updates, and the status turns to REORDER when stock falls below the reorder level.")
+    s.equation(r"\mathrm{Value} = \mathrm{Qty} \times \mathrm{Unit\ cost}", fontsize=18)
     s.title_block("Inventory Tracker",
                   "Stock value and reorder status", span=7)
     items = [
@@ -157,6 +172,11 @@ def inventory_tracker():
 def project_timeline():
     wb = Workbook(min_rows=40, min_cols=12)
     s = wb.add_sheet("Timeline")
+    s.explain(
+        "A project plan with start, duration and progress.\n"
+        "Edit the start day (B), duration (C) and % complete (F) of each task.\n"
+        "The end day and the project length update, and the chart shows the schedule. Chain tasks by setting a start equal to the previous end.")
+    s.equation(r"\mathrm{End} = \mathrm{Start} + \mathrm{Duration}", fontsize=18)
     s.title_block("Project Timeline",
                   "Tasks, durations and progress", span=7)
     tasks = [
@@ -200,6 +220,11 @@ def project_timeline():
 def survey_results():
     wb = Workbook(min_rows=36, min_cols=10)
     s = wb.add_sheet("Survey")
+    s.explain(
+        "Survey answers with counts and percentages.\n"
+        "Type the number of responses in column B.\n"
+        "The total and each percentage recalculate and the chart redraws. The percentages always add up to 100.")
+    s.equation(r"\%_{i} = \frac{n_{i}}{\sum n} \times 100", fontsize=18)
     s.title_block("Survey Results",
                   "Response counts and percentages", span=5)
     opts = [("Very satisfied", 48), ("Satisfied", 71),
@@ -233,6 +258,11 @@ def survey_results():
 def soccer_league():
     wb = Workbook(min_rows=36, min_cols=14)
     s = wb.add_sheet("League")
+    s.explain(
+        "A league table with goal difference and points.\n"
+        "Edit the wins, draws, losses and goals for / against of each team.\n"
+        "Played, goal difference and points recalculate: 3 points for a win, 1 for a draw.")
+    s.equation(r"\mathrm{Pts} = 3\,W + D, \quad \mathrm{GD} = GF - GA", fontsize=18)
     s.title_block("Soccer League Table",
                   "Standings with goal difference and points", span=9)
     teams = [

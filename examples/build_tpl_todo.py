@@ -46,6 +46,10 @@ N = len(TASKS)
 def build() -> str:
     wb = Workbook(min_rows=50, min_cols=16)
     s = wb.add_sheet("Todo List")
+    s.explain(
+        "A task list with a progress summary.\n"
+        "Add tasks, priorities and due dates, and set Done to 1 when finished (column F).\n"
+        "The totals and % complete in the panel on the right update.")
 
     # ── Column widths ─────────────────────────────────────────────────
     # Col 0=#  1=Task  2=Priority  3=Due Date  4=Status  5=Done(0/1)

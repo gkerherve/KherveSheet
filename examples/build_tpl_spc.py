@@ -114,6 +114,10 @@ L_LCL  = "E"
 def build() -> str:
     wb = Workbook(min_rows=max(N + TABLE_START + 12, 55), min_cols=14)
     s = wb.add_sheet("Control Chart")
+    s.explain(
+        "A Shewhart X-bar control chart of 28 measurements with process-capability indices.\n"
+        "Replace the measurements in column B, or change the spec limits USL and LSL in I5:I6.\n"
+        "The centre line, +/-3 sigma limits, OUT flags, Cp, Cpk and the chart recalculate. Look for points outside the limits and for Cpk below about 1.33.")
 
     # ── Column widths ─────────────────────────────────────────────────────────
     s.col_width(COL_SAMPLE, 90)   # A  Sample #

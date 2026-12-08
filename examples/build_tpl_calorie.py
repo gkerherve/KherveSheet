@@ -78,6 +78,10 @@ DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 def build() -> str:
     wb = Workbook(min_rows=56, min_cols=16)
     s = wb.add_sheet("Calorie Tracker")
+    s.explain(
+        "A week of meals with calories and macros.\n"
+        "Set your daily goal in B4, then log each meal (calories, protein, carbs, fat) from row 7.\n"
+        "Daily totals, averages, the difference from your goal and the chart recalculate.")
 
     # ── Column widths ────────────────────────────────────────────────
     # Col layout (0-based):

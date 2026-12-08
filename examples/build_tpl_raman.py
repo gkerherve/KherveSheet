@@ -130,6 +130,10 @@ CORR_RANGE = f"$D$14:$D$54"
 def build() -> str:
     wb = Workbook(min_rows=max(N + TABLE_START + 10, 60), min_cols=14)
     s = wb.add_sheet("Raman Processing")
+    s.explain(
+        "The Raman processing workflow: baseline subtraction, smoothing and normalisation.\n"
+        "Edit the two baseline anchor intensities in B5:B6, or paste your own shift / intensity data.\n"
+        "The corrected, smoothed and normalised columns, the D and G band peaks and the I(D)/I(G) ratio update with the charts.")
 
     # ── Column widths ─────────────────────────────────────────────────────
     s.col_width(COL_SHIFT,  110)  # Raman Shift

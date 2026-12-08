@@ -131,6 +131,10 @@ def build() -> str:
     # ── Workbook ──────────────────────────────────────────────────────
     wb = Workbook(min_rows=50, min_cols=16)
     s  = wb.add_sheet("Air Quality")
+    s.explain(
+        "A 36-hour air-quality log with PM2.5, NO2 and O3 each hour.\n"
+        "Edit the WHO and EPA limits in B5:B6, or paste your own readings into D14:F49.\n"
+        "The 8-hour rolling mean, the AQI sub-index, the Exceeds/OK flag, the summary panel and both charts update. Look for the evening episodes where PM2.5 passes the EPA limit.")
 
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0,  46)   # A: Hour #

@@ -73,6 +73,10 @@ def _category(sys_val, dia_val):
 def build() -> str:
     wb = Workbook(min_rows=50, min_cols=16)
     s = wb.add_sheet("BP Log")
+    s.explain(
+        "A blood-pressure diary with the ACC/AHA category for each reading.\n"
+        "Add your date, time, systolic, diastolic and pulse values in columns B to F.\n"
+        "The category in column G follows the table on the right, and the summary and chart update. Look for readings that reach Stage 1 or Stage 2.")
 
     # ── Column layout ────────────────────────────────────────────────
     # col 0: #  (reading index)

@@ -171,6 +171,10 @@ def build() -> str:
     # SHEET 1 — Peak Analysis
     # ══════════════════════════════════════════════════════════════════════════
     s = wb.add_sheet("Peak Analysis")
+    s.explain(
+        "HPLC/GC peak table: each row is one peak with its retention time, area, height and widths.\n"
+        "Edit the yellow cells C12:H21 (tR, area, height, W1/2, a, b) or the flow rate in B8.\n"
+        "Resolution, plate count, tailing factor and area % update, together with the PASS/FAIL checks in column O and the chart. Look for Rs below 1.5 (peaks not separated) and TF above 2.")
 
     # ── Column widths ─────────────────────────────────────────────────────────
     s.col_width(C_PEAK_NUM, 55)
@@ -468,6 +472,9 @@ def build() -> str:
     # Peak parameters are mirrored in a helper block (cols E-G, rows 5-14).
     # ══════════════════════════════════════════════════════════════════════════
     s2 = wb.add_sheet("Chromatogram")
+    s2.explain(
+        "A simulated trace: the sum of one Gaussian per peak, drawn from the tR / height / W1/2 helper block in E5:G14.\n"
+        "Change a retention time or width there and the peak moves or broadens in the chart.")
 
     s2.col_width(0, 110)   # A  Time
     s2.col_width(1, 120)   # B  Intensity

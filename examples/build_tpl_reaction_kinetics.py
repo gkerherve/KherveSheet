@@ -109,6 +109,10 @@ def build() -> str:
     # ── Workbook ──────────────────────────────────────────────────────
     wb = Workbook(min_rows=40, min_cols=14)
     s  = wb.add_sheet("Kinetics")
+    s.explain(
+        "First-order kinetics A -> P, with an Arrhenius study of the rate constant.\n"
+        "Edit [A]0 in B5, k in B6, or the pre-exponential factor A and Ea in H5:H6.\n"
+        "The table, half-life and both charts follow. A straight ln[A] against time line confirms first order (slope = -k); the Arrhenius line has slope -Ea/R, recovered in H7.")
 
     # ── Title block ───────────────────────────────────────────────────
     s.title_block(

@@ -107,6 +107,10 @@ L_PCT  = col_letter(COL_PCT)    # "M"
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Attendance")
+    s.explain(
+        "A class register: 1 = present, 0 = absent, one column per day.\n"
+        "Overwrite the names and the 1/0 marks in B6:K15.\n"
+        "Days present and attendance % update for each person, and the chart compares the group.")
 
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(COL_NAME, 140)

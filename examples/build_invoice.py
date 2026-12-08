@@ -55,6 +55,11 @@ ITEMS = [
 def build() -> str:
     wb = Workbook(min_rows=48, min_cols=10)
     s = wb.add_sheet("Invoice")
+    s.explain(
+        "A printable invoice. Yellow cells are the inputs.\n"
+        "Fill in the line items (quantity, unit price, discount %), the tax rate in G28, shipping in G30 and the amount paid in G32.\n"
+        "Line totals, subtotal, tax, total due and balance due recalculate. Blank rows stay blank.")
+    s.equation(r"\mathrm{Total} = \left( \sum q\,p\,(1 - d) \right)(1 + t) + \mathrm{Shipping}", fontsize=18)
     for c, w in enumerate([100, 290, 60, 75, 100, 85, 120]):
         s.col_width(c, w)
     s.col_width(7, 30)

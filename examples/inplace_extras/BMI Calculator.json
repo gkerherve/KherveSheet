@@ -1,0 +1,1 @@
+{"explain": "Body mass index with the WHO category.\nEnter your weight and height in B5:B6 (metric), or in B9:B11 (pounds, feet, inches), which are converted to kg and m in B12:B13.\nThe BMI value, its category and the healthy-weight range update. A BMI from 18.5 to 24.9 is the normal range."}

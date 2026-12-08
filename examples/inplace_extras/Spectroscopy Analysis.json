@@ -1,0 +1,1 @@
+{"explain": "A UV-Vis spectrum: absorbance and %T conversion, linear baseline correction and a Gaussian band.\nEdit the two baseline anchors in B5:B6 and the Gaussian amplitude, centre and width in B7:B9.\nThe baseline-corrected absorbance, %T, the peak values in the summary and the charts update. Compare the raw and corrected curves."}

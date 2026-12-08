@@ -54,6 +54,11 @@ ITEMS = [
 def build() -> str:
     wb = Workbook(min_rows=50, min_cols=8)
     s = wb.add_sheet("Purchase Order")
+    s.explain(
+        "A purchase order matching the invoice layout. Yellow cells are the inputs.\n"
+        "Enter items, quantities and unit prices from row 19, the tax rate in E32, shipping in E34 and other fees in E35.\n"
+        "Line totals, subtotal, tax and the order total recalculate.")
+    s.equation(r"\mathrm{Total} = \left( \sum q\,p \right)(1 + t) + \mathrm{Shipping} + \mathrm{Other}", fontsize=18)
     for c, w in enumerate([115, 340, 80, 110, 130]):
         s.col_width(c, w)
     s.col_width(5, 30)

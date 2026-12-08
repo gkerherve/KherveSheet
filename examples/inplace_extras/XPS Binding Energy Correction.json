@@ -1,0 +1,1 @@
+{"explain": "XPS charge correction and processing: shift the energy scale, subtract a linear background and normalise.\nEdit the C 1s reference and measured positions in B5:B6, the background anchors in B10:B11, or paste your own spectrum from row 15.\nThe corrected binding energy, background-subtracted and normalised columns, summary and charts update."}

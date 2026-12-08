@@ -134,6 +134,10 @@ L_PK_SIZE = "E"
 def build() -> str:
     wb = Workbook(min_rows=max(N + TABLE_START + 20, 70), min_cols=14)
     s = wb.add_sheet("XRD Analysis")
+    s.explain(
+        "A powder diffraction pattern with smoothing, d-spacing and crystallite size.\n"
+        "Edit the X-ray wavelength in B5 and the Scherrer factor K in B6, or paste your own 2-theta / intensity data.\n"
+        "The 5-point smoothed trace, peak-to-background ratio, Bragg d-spacings and Scherrer size update with the charts.")
 
     # ── Column widths ─────────────────────────────────────────────────────────
     s.col_width(COL_2THETA, 100)   # 2θ

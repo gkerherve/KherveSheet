@@ -1,0 +1,1 @@
+{"explain": "FTIR processing: %T to absorbance, linear baseline correction and normalisation.\nEdit the two anchor rows in I5:I6 (the wavenumbers and absorbances at the anchors follow), or paste your own spectrum from row 14.\nThe baseline, corrected absorbance, normalised curve, summary and charts update. Absorbance is A = -log10(T)."}

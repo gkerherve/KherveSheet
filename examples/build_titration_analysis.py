@@ -96,6 +96,10 @@ SUM_VAL_C     = 1    # B
 def build() -> str:
     wb = Workbook(min_rows=55, min_cols=14)
     s  = wb.add_sheet("Titration Analysis")
+    s.explain(
+        "A strong acid - strong base titration curve with its first and second derivatives.\n"
+        "Replace the volume (column A) and pH (column B) values with your own readings.\n"
+        "The derivative columns, the equivalence-point helper and both charts recompute. The equivalence volume is where d(pH)/dV peaks and d2(pH)/dV2 crosses zero.")
 
     # ── Column widths ────────────────────────────────────────────────
     s.col_width(COL_V,     120)   # Volume (mL)

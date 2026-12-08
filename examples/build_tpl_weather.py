@@ -118,6 +118,10 @@ def col_letter(c: int) -> str:
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=14)
     s = wb.add_sheet("Weather Data")
+    s.explain(
+        "A daily weather log.\n"
+        "Type the high, low and rainfall of each day and a short condition.\n"
+        "The daily mean, the averages, the extremes and the total rainfall update, and the chart plots the temperatures.")
 
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(COL_DATE, 90)
@@ -306,7 +310,6 @@ def build() -> str:
     # ── LaTeX equation ─────────────────────────────────────────────────
     s.equation(
         r"\bar{T} = \frac{T_{high} + T_{low}}{2}",
-        at=(CHART_TEMP_X, CHART_TEMP_Y + CHART_TEMP_H + 10),
         fontsize=18,
         color="#222222",
         bg_color="#ffffff",

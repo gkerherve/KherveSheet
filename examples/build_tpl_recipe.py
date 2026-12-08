@@ -50,6 +50,10 @@ INGREDIENTS = [
 def build() -> str:
     wb = Workbook(min_rows=40, min_cols=10)
     s  = wb.add_sheet("Recipe Scaler")
+    s.explain(
+        "A recipe whose quantities scale to the number of servings you want.\n"
+        "Edit the original servings in H4 and the desired servings in H5, or replace the ingredients in column C.\n"
+        "The scale factor in H8 and the scaled quantities in column E follow.")
 
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0, 30)    # A: left margin / spacer

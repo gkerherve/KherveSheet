@@ -50,6 +50,10 @@ STATUS_OPTIONS = ["To Read", "Reading", "Read"]
 def build() -> str:
     wb = Workbook(min_rows=50, min_cols=16)
     s = wb.add_sheet("Book Collection")
+    s.explain(
+        "A personal reading catalogue.\n"
+        "Add titles, genre, year, pages, rating and status (Read / Reading / To read) from row 7.\n"
+        "The panel on the right shows the number of books, average rating, total pages and longest book.")
 
     # ── Column widths ─────────────────────────────────────────────────
     # Cols: 0=Title  1=Author  2=Genre  3=Year  4=Pages  5=Rating  6=Status
