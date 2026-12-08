@@ -507,7 +507,10 @@ def update(win) -> None:
                 or getattr(win, "_data_slot", None) != _slot(ch)):
             win._data_series.setCurrentIndex(0)
         win._data_sheet, win._data_slot = sheet, _slot(ch)
-    show = target(win)[1] is not None
+    # Shown while a chart is selected, like Chart Design; kept while
+    # the tab is open, where picking cells for a range deselects it.
+    show = target(win)[1] is not None and (
+        ch is not None or rb.currentWidget() is tab)
     if show:
         refresh(win)
     if show == win._data_ribbon_shown:

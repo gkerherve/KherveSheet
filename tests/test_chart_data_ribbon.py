@@ -80,7 +80,8 @@ def test_tab_shows_with_the_chart_and_stays_for_the_grid(chart):
     rb = win._ribbon
     assert rb.isTabVisible(rb.indexOf(win._data_ribbon))
     assert rb.tabText(rb.indexOf(win._data_ribbon)) == "Chart Data"
-    # Clicking the grid deselects the chart: the tab stays.
+    # Clicking the grid while the tab is open (picking a range): it stays.
+    rb.setCurrentWidget(win._data_ribbon)
     ch._set_selected(False)
     sheet._selected_chart = None
     chart_ribbon.update(win)
@@ -88,6 +89,10 @@ def test_tab_shows_with_the_chart_and_stays_for_the_grid(chart):
     assert _live(win) is ch
     assert [win._data_series.itemText(i)
             for i in range(win._data_series.count())] == ["All Series", "B"]
+    # From any other tab, deselecting the chart hides it.
+    rb.setCurrentIndex(0)
+    chart_ribbon.update(win)
+    assert not rb.isTabVisible(rb.indexOf(win._data_ribbon))
 
 
 def test_y_error_bars_from_a_column_and_undo(chart):
