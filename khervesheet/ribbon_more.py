@@ -36,6 +36,12 @@ def _set(w, **kw) -> None:
     page_views.refresh(w)
 
 
+def _tick(menu, value) -> None:
+    for a in menu.actions():
+        if a.isCheckable():
+            a.setChecked(a.data() == value)
+
+
 def _state(w) -> dict:
     if not hasattr(w, "_page_setup_state") or w._page_setup_state is None:
         w._page_setup_state = {}
@@ -49,14 +55,35 @@ def page_layout(rb, b, w, ic, accent, ico, grid, heads) -> None:
         margins.addAction(name, lambda m=m: _set(w, margins=dict(m)))
     margins.addSeparator()
     margins.addAction("Custom Margins…", w._open_print_dialog)
+    from . import page_icons
     orient = QMenu(w)
     for name in ("Portrait", "Landscape"):
-        orient.addAction(name, lambda n=name.lower():
-                         _set(w, orientation=n))
+        a = orient.addAction(page_icons.page(name == "Landscape"), name,
+                             lambda n=name.lower(): _set(w, orientation=n))
+        a.setCheckable(True)
+        a.setData(name.lower())
+    orient.aboutToShow.connect(lambda: _tick(orient, _state(w).get(
+        "orientation", "portrait")))
     size = QMenu(w)
     from .printing import PAPER_SIZES
-    for key in PAPER_SIZES:
-        size.addAction(key, lambda k=key: _set(w, paper_key=k, paper_mm=None))
+    for key, (pw, ph) in PAPER_SIZES.items():
+        a = size.addAction(
+            page_icons.paper(pw, ph),
+            f"{key}\t{pw / 10:g} cm \u00d7 {ph / 10:g} cm",
+            lambda k=key: _set(w, paper_key=k, paper_mm=None))
+        a.setCheckable(True)
+        a.setData(key)
+    size.aboutToShow.connect(lambda: _tick(size, _state(w).get(
+        "paper_key", "A4")))
+    from .printing import FIT_MODES, fit_mode
+    fit = QMenu(w)
+    for key, text in FIT_MODES.items():
+        a = fit.addAction(page_icons.fit(key), text,
+                          lambda k=key: _set(w, fit=k,
+                                             fit_to_page=bool(k)))
+        a.setCheckable(True)
+        a.setData(key)
+    fit.aboutToShow.connect(lambda: _tick(fit, fit_mode(_state(w))))
     size.addSeparator()
     size.addAction("More Paper Sizes…", w._open_print_dialog)
     from .printing import clear_print_area, set_print_area
@@ -73,6 +100,9 @@ def page_layout(rb, b, w, ic, accent, ico, grid, heads) -> None:
         b.menu_act("Size", xi.size(), size),
         b.menu_act("Print\nArea", xi.print_area(), area),
         b.act("Page\nSetup", xi.page_setup(), w._open_print_dialog)])
+    # Excel's Scale to Fit: the print area (or the sheet) on one page.
+    pl.add_group("Scale to Fit", large=[
+        b.menu_act("Fit to\nPage", page_icons.fit("sheet", 32), fit)])
     pl.add_group("Sheet Options", large=[_sheet_option("Gridlines", grid),
                                          _sheet_option("Headings", heads)])
     pl.add_group("Arrange", large=[

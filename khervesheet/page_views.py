@@ -235,11 +235,19 @@ class PageOverlay(QWidget):
             dw, dh = page_geometry(state, show_head)
             col_ws = [max(t.columnWidth(c), 1) for c in range(c0, c1 + 1)]
             row_hs = [max(t.rowHeight(r), 1) for r in range(r0, r1 + 1)]
-            if state.get("fit_to_page"):
-                total = sum(col_ws)
-                s = min(1.0, dw / total) if total else 1.0
-                cols = [c0]
-                rows = breaks(row_hs, dh / s, r0)
+            from .printing import fit_mode
+            fit = fit_mode(state)
+            if fit:
+                tw, th = sum(col_ws), sum(row_hs)
+                s = 1.0
+                if fit in ("cols", "sheet") and tw:
+                    s = min(s, dw / tw)
+                if fit in ("rows", "sheet") and th:
+                    s = min(s, dh / th)
+                cols = [c0] if fit in ("cols", "sheet") else \
+                    breaks(col_ws, dw / s, c0)
+                rows = [r0] if fit in ("rows", "sheet") else \
+                    breaks(row_hs, dh / s, r0)
             else:
                 cols = breaks(col_ws, dw, c0)
                 rows = breaks(row_hs, dh, r0)

@@ -37,6 +37,21 @@ if TYPE_CHECKING:
 _SCREEN_DPI = 96.0
 
 # Standard paper sizes: name → (width_mm, height_mm)
+#: Scale to fit: "" (none), "sheet" (one page), "cols" (all columns on
+#: one page wide), "rows" (all rows on one page tall).
+FIT_MODES = {"": "No Scaling", "sheet": "Fit Sheet on One Page",
+             "cols": "Fit All Columns on One Page",
+             "rows": "Fit All Rows on One Page"}
+
+
+def fit_mode(state: dict) -> str:
+    """The fit mode of a page-setup state (old files: fit_to_page)."""
+    f = state.get("fit")
+    if f in FIT_MODES:
+        return f
+    return "cols" if state.get("fit_to_page") else ""
+
+
 PAPER_SIZES = {
     "A4":     (210, 297),
     "A3":     (297, 420),
@@ -188,8 +203,16 @@ class SheetRenderer:
         avail_dev_w = float(page_rect.width())
         avail_dev_h = float(page_rect.height()) - footer_dev
 
-        if self._fit_to_page and total_w > 0:
-            scale = min(avail_dev_w / total_w, base)
+        fit = self._fit_to_page
+        if fit is True:
+            fit = "cols"
+        total_h = sum(row_hs) + ch_h
+        if fit in ("cols", "sheet", "rows") and total_w > 0 and total_h > 0:
+            scale = base
+            if fit in ("cols", "sheet"):
+                scale = min(scale, avail_dev_w / total_w)
+            if fit in ("rows", "sheet"):
+                scale = min(scale, avail_dev_h / total_h)
         else:
             scale = base * (self._scale_pct / 100.0)
         if scale <= 0:
@@ -617,11 +640,14 @@ class PrintDialog(QDialog):
         self._scale_spin.valueChanged.connect(self._refresh_preview)
         sh.addWidget(self._scale_spin)
         sv.addLayout(sh)
-        self._fit_cb = QCheckBox("Fit all columns on one page")
-        self._fit_cb.setChecked(bool(st.get("fit_to_page", False)))
-        self._fit_cb.toggled.connect(self._on_fit_toggled)
-        self._scale_spin.setEnabled(not self._fit_cb.isChecked())
-        sv.addWidget(self._fit_cb)
+        self._fit_combo = QComboBox()
+        for key, text in FIT_MODES.items():
+            self._fit_combo.addItem(text, key)
+        self._fit_combo.setCurrentIndex(
+            list(FIT_MODES).index(fit_mode(st)))
+        self._fit_combo.currentIndexChanged.connect(self._on_fit_toggled)
+        self._scale_spin.setEnabled(not self._fit_combo.currentData())
+        sv.addWidget(self._fit_combo)
         sg.setLayout(sv)
         side.addWidget(sg)
 
@@ -687,8 +713,8 @@ class PrintDialog(QDialog):
         return {s: self._margin_spins[s].value()
                 for s in self._margin_spins}
 
-    def _on_fit_toggled(self, on):
-        self._scale_spin.setEnabled(not on)
+    def _on_fit_toggled(self, *_):
+        self._scale_spin.setEnabled(not self._fit_combo.currentData())
         self._refresh_preview()
 
     # ── Rendering ────────────────────────────────────────────────────
@@ -701,7 +727,7 @@ class PrintDialog(QDialog):
             orientation=self._orientation(),
             paper_mm=PAPER_SIZES.get(self._paper_key(), (210, 297)),
             scale_percent=self._scale_spin.value(),
-            fit_to_page=self._fit_cb.isChecked(),
+            fit_to_page=self._fit_combo.currentData() or False,
             selection_only=(what == "selection"),
             use_print_area=(what == "area"),
             sheet_name=self._sheet_name,
@@ -789,7 +815,8 @@ class PrintDialog(QDialog):
             "paper_mm": PAPER_SIZES.get(self._paper_key(), (210, 297)),
             "margins": self._read_margins(),
             "scale_percent": self._scale_spin.value(),
-            "fit_to_page": self._fit_cb.isChecked(),
+            "fit": self._fit_combo.currentData(),
+            "fit_to_page": bool(self._fit_combo.currentData()),
             "show_gridlines": self._grid_cb.isChecked(),
             "show_headings": self._head_cb.isChecked(),
         }

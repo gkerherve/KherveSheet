@@ -1648,6 +1648,13 @@ class MainWindow(QMainWindow):
                 f.attrs['version'] = 1
                 f.attrs['sheet_count'] = len(sheet_tabs)
 
+                # Orientation, paper, margins and fit print with the file.
+                if getattr(self, '_page_setup_state', None):
+                    try:
+                        f.attrs['page_setup'] = json.dumps(
+                            self._page_setup_state)
+                    except Exception:
+                        pass
                 ct = getattr(wb, '_combined_tab', None)
                 if ct is not None:
                     try:
@@ -1978,6 +1985,15 @@ class MainWindow(QMainWindow):
                     return
 
                 sheet_count = int(f.attrs['sheet_count'])
+                ps_raw = f.attrs.get('page_setup')
+                page_setup = {}
+                if ps_raw is not None:
+                    try:
+                        page_setup = json.loads(
+                            ps_raw.decode('utf-8')
+                            if isinstance(ps_raw, bytes) else ps_raw)
+                    except Exception:
+                        page_setup = {}
                 layout_settings = None
                 ls_raw = f.attrs.get('layout_settings')
                 if ls_raw is not None:
@@ -2532,6 +2548,7 @@ class MainWindow(QMainWindow):
             wb.ensure_layout_tabs()
             if layout_settings:
                 wb._combined_tab.apply_settings(layout_settings)
+            self._page_setup_state = dict(page_setup or {})
             wb.sync_layout_tab()
 
             # Now that every sheet exists, resolve cross-sheet formulas
