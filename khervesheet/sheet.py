@@ -3339,7 +3339,13 @@ class SheetWidget(CellValues, QWidget):
             plt.close(figure)
         except Exception:
             pass
-        self._place_py_embed(img, pm, row, col)
+        # Shown at about 70 dpi (half the rendered pixels, sharp on a
+        # Retina screen) and kept within an embedded chart's size: the
+        # default 6.4 x 4.8 in figure lands at about 450 x 340.
+        w, h = pm.width() / 2, pm.height() / 2
+        k = min(1.0, 560 / max(w, 1), 420 / max(h, 1))
+        self._place_py_embed(img, pm, row, col,
+                             size=(int(w * k), int(h * k)))
 
     def _embed_py_image(self, pixmap, row, col):
         """Embed a picture (QPixmap) produced by a =PY cell near the cell."""
@@ -3349,12 +3355,12 @@ class SheetWidget(CellValues, QWidget):
         img = EmbeddedImage(pixmap, self.table.viewport())
         self._place_py_embed(img, pixmap, row, col)
 
-    def _place_py_embed(self, img, pixmap, row, col):
+    def _place_py_embed(self, img, pixmap, row, col, size=None):
         """Position a =PY plot/image overlay and size it to the rendered
         picture (capped) so it shows at a usable size by default — the
         user can still drag the handles to resize it further."""
-        tw = min(pixmap.width(), 1100)
-        th = min(pixmap.height(), 850)
+        tw, th = size or (min(pixmap.width(), 1100),
+                          min(pixmap.height(), 850))
         if tw > 0 and th > 0:
             img.resize(tw + 4, th + 4)
         x = (self.table.columnViewportPosition(col)

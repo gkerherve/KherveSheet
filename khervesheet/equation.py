@@ -93,6 +93,10 @@ def render_latex(latex: str, fontsize: int = 20,
                 mathbox.parse_latex(body), fontsize * _RENDER_DPI / 144,
                 display=True, ink=QColor(color))
             if not img.isNull():
+                # One image pixel per pixmap pixel: the widget scales it
+                # itself, and a 2x ratio would draw it at half size in
+                # the top-left corner of the box.
+                img.setDevicePixelRatio(1.0)
                 return QPixmap.fromImage(img)
         except Exception:
             pass
