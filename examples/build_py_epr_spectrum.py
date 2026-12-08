@@ -301,12 +301,15 @@ def build() -> str:
     # ── LaTeX equation ────────────────────────────────────────────────
     s.equation(
         r"g = \frac{h \nu}{\mu_B B_{res}}",
-        at=(560, 40), fontsize=20, color="#1a1a2e",
+        fontsize=20, color="#1a1a2e",
         bg_color="#f8f8ff", border_color=PALETTE["header"],
         border_width=1.2, size=(200, 60),
     )
 
     # ── Save ──────────────────────────────────────────────────────────
+    s.explain(
+        'A first-derivative EPR spectrum of an organic radical: the zero crossing gives the resonance field, and the g-factor follows from the microwave frequency.\nChange the frequency in D2 (or paste your own field and signal into columns A and B), then re-run the =PY cell.\nLook for: g close to 2.0023 and the integrated absorption line on the right axis.')
+
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",
         "EPR Spectrum.ksheet",

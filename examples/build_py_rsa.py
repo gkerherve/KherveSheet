@@ -82,14 +82,13 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(8, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: return jamming coverage fraction ────────────────────
-    s.set(8, 4, "Coverage fraction:")
-    s.set(9, 4, "Particles placed:")
-    for r in range(8, 10):
-        s.fmt(r, 4, bold=True, align="right")
-    s.col_width(4, 160)
+    s.set(7, 0, "Coverage fraction:")
+    s.set(8, 0, "Particles placed:")
+    for r in range(7, 9):
+        s.fmt(r, 0, bold=True, align="right")
 
     py_stats = "\n".join([
         "=PY",
@@ -111,19 +110,18 @@ def build() -> str:
         "        grid[r, c] = 1",
         "        placed += 1",
         "coverage = placed / (L * L)",
-        "ks_set('F9', round(coverage, 4))",
-        "ks_set('F10', placed)",
+        "ks_set('B8', round(coverage, 4))",
+        "ks_set('B9', placed)",
         "round(coverage, 4)",
     ])
-    s.formula(8, 5, py_stats)
-    s.fmt(8, 5, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(7, 1, py_stats)
+    s.fmt(7, 1, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
-    s.fmt(9, 5, bg=PALETTE["band"], bold=True, align="center",
+    s.fmt(8, 1, bg=PALETTE["band"], bold=True, align="center",
           number_format="0")
-    s.box(8, 4, 9, 5, color=PALETTE["header"], width=1.0)
-    s.col_width(5, 90)
+    s.box(7, 0, 8, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(8, 0,
+    s.note(3, 3,
            "Coverage converges as attempts → ∞ to the jamming limit.\n"
            "Increase attempts to approach ~0.546.",
            kind="note")
@@ -131,10 +129,13 @@ def build() -> str:
     # ── Equation: RSA jamming limit ───────────────────────────────────
     s.equation(
         r"\theta_{\mathrm{jam}} \approx 0.546\quad(\mathrm{1D\ RSA\ analytic})",
-        at=(520, 300), fontsize=15, color="#222222",
+        fontsize=15, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(380, 46),
     )
+
+    s.explain(
+        'Random sequential adsorption: particles are dropped at random and kept only if they do not overlap one already placed.\nChange the grid size, number of attempts or seed in B4:B6, then re-run the =PY cell.\nLook for: the coverage saturating below full density because gaps become too small to fill.')
 
     out = os.path.join(_REPO, "examples", "python", "Materials Science",
                        "Random Sequential Adsorption.ksheet")

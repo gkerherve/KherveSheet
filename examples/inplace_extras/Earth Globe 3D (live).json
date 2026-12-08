@@ -1,0 +1,6 @@
+{
+ "explain": "A real 3D sphere wrapped with an Earth texture, lit by the Sun and rotated step by step.\nChange tilt, rotation, spin step, resolution or the texture URL in B3:B7, then re-run the =PY cell (Ctrl+Enter).\nLook for: the lit hemisphere, and the texture-source cell telling you whether the live image or a fallback is used.",
+ "equations": [
+  "x = \\cos\\phi\\,\\cos\\theta, \\quad y = \\cos\\phi\\,\\sin\\theta, \\quad z = \\sin\\phi"
+ ]
+}

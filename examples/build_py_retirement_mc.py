@@ -116,20 +116,18 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(12, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: probability and summary stats ────────────────────────
-    s.set(12, 4, "Retirement statistics")
-    s.fmt(12, 4, bold=True, font_color=PALETTE["header"])
+    s.set(12, 0, "Retirement statistics")
+    s.fmt(12, 0, bold=True, font_color=PALETTE["header"])
     stat_labels = ["P(reach target)  (%)",
                    "Median final balance  (£)",
                    "10th percentile  (£)",
                    "90th percentile  (£)"]
     for i, lbl in enumerate(stat_labels):
-        s.set(13 + i, 4, lbl)
-        s.fmt(13 + i, 4, bold=True, align="right")
-    s.col_width(4, 195)
-    s.col_width(5, 115)
+        s.set(13 + i, 0, lbl)
+        s.fmt(13 + i, 0, bold=True, align="right")
 
     py_stats = "\n".join([
         "=PY",
@@ -154,24 +152,28 @@ def build() -> str:
         "med_v = round(float(np.median(final)), 2)",
         "p10_v = round(float(np.percentile(final, 10)), 2)",
         "p90_v = round(float(np.percentile(final, 90)), 2)",
-        "ks_set('F14', prob)",
-        "ks_set('F15', med_v)",
-        "ks_set('F16', p10_v)",
-        "ks_set('F17', p90_v)",
+        "ks_set('B14', prob)",
+        "ks_set('B15', med_v)",
+        "ks_set('B16', p10_v)",
+        "ks_set('B17', p90_v)",
         "prob",
     ])
-    s.formula(13, 5, py_stats)
+    s.formula(13, 1, py_stats)
     bg_cycle = [PALETTE["good"], PALETTE["band"], PALETTE["band_alt"],
                 PALETTE["band"]]
     for i in range(4):
-        s.fmt(13 + i, 5, bg=bg_cycle[i], bold=True, align="center",
+        s.fmt(13 + i, 1, bg=bg_cycle[i], bold=True, align="center",
               number_format="0.00")
-    s.box(12, 4, 16, 5, color=PALETTE["header"], width=1.0)
+    s.box(12, 0, 16, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(12, 4,
+    s.note(12, 0,
            "P(reach target) is the fraction of simulations that meet or "
            "exceed the retirement goal. Increase N sims for a more stable estimate.",
            kind="note")
+
+    s.explain(
+        "Each simulation grows a nest egg for many years with a yearly contribution and a random return; the chart shows the spread and the target.\nChange savings, contribution, return, volatility, years, target, number of simulations or seed in B4:B11, then re-run the =PY cells.\nLook for: P(reach target) rises with contributions and years and drops as volatility increases.")
+    s.equation(r'S_{t+1} = S_t (1 + r_t) + C, \quad r_t \sim N(\mu, \sigma^2)', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Finance Simulations",
                        "Retirement Monte Carlo.ksheet")

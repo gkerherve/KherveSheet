@@ -135,6 +135,10 @@ def build():
     s.col_width(1, 430)
     s.col_width(2, 240)
 
+    s.explain(
+        'Reads an RSS news feed and shows the latest headlines with their pictures.\nChange the feed URL in B3 or the number of headlines in B4, then re-run the =PY cell (Ctrl+Enter).\nLook for: the status and update time in B5:B6; offline you get sample headlines.')
+    s.equation(r'\mathrm{Headlines} = N_{\mathrm{feed}}\ \mathrm{newest\ items}', fontsize=18)
+
     out = os.path.join(os.path.dirname(__file__), "python", "Live Data",
                        "News (live).ksheet")
     wb.save(out)

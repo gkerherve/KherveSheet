@@ -1,0 +1,6 @@
+{
+ "explain": "Prices an arithmetic-average Asian call by Monte Carlo and compares it with the European call from Black-Scholes; the plot shows simulated paths and payoffs.\nChange spot, strike, volatility, rate, maturity, number of paths or seed in B4:B10, then re-run the =PY cells (Ctrl+Enter).\nLook for: the Asian price below the European one, because averaging lowers the effective volatility.",
+ "equations": [
+  "C_{\\mathrm{Asian}} = e^{-rT}\\,E\\left[\\max\\left(\\bar{S} - K,\\, 0\\right)\\right], \\quad \\bar{S} = \\frac{1}{n}\\sum_i S_{t_i}"
+ ]
+}

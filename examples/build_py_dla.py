@@ -102,12 +102,11 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(8, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: return number of stuck particles ────────────────────
-    s.set(8, 4, "Particles stuck:")
-    s.fmt(8, 4, bold=True, align="right")
-    s.col_width(4, 145)
+    s.set(7, 0, "Particles stuck:")
+    s.fmt(7, 0, bold=True, align="right")
 
     py_count = "\n".join([
         "=PY",
@@ -148,13 +147,12 @@ def build() -> str:
         "            break",
         "int(grid.sum()) - 1",
     ])
-    s.formula(8, 5, py_count)
-    s.fmt(8, 5, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(7, 1, py_count)
+    s.fmt(7, 1, bg=PALETTE["good"], bold=True, align="center",
           number_format="0")
-    s.box(8, 4, 8, 5, color=PALETTE["header"], width=1.0)
-    s.col_width(5, 80)
+    s.box(7, 0, 7, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(8, 0,
+    s.note(3, 3,
            "The branching fractal structure arises because walkers\n"
            "are more likely to hit protruding tips than re-entrant gaps.",
            kind="note")
@@ -162,10 +160,13 @@ def build() -> str:
     # ── Equation: DLA fractal dimension ──────────────────────────────
     s.equation(
         r"D_f \approx 1.71\quad(\mathrm{2D\ DLA})",
-        at=(520, 300), fontsize=16, color="#222222",
+        fontsize=16, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(280, 48),
     )
+
+    s.explain(
+        'A fractal cluster grown by diffusion-limited aggregation: random walkers stick on first touching the growing cluster.\nChange the grid size, number of walkers or seed in B4:B6, then re-run the =PY cell.\nLook for: thin branching arms (tips catch walkers, fjords are screened) and a fractal dimension near 1.71.')
 
     out = os.path.join(_REPO, "examples", "python", "Materials Science",
                        "Diffusion-Limited Aggregation.ksheet")

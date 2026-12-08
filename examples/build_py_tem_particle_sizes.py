@@ -113,13 +113,13 @@ def build() -> str:
 
     # ── Column widths ─────────────────────────────────────────────────
     s.col_width(0, 120)   # A: Diameter
-    s.col_width(1, 20)    # B: spacer
+    s.col_width(1, 40)    # B: spacer
     s.col_width(2, 180)   # C: param labels
-    s.col_width(3, 20)    # D: spacer
+    s.col_width(3, 40)    # D: spacer
     s.col_width(4, 120)   # E: results
-    s.col_width(5, 20)    # F: spacer
-    s.col_width(6, 20)    # G: spacer
-    s.col_width(7, 20)    # H: =PY cell col
+    s.col_width(5, 40)    # F: spacer
+    s.col_width(6, 40)    # G: spacer
+    s.col_width(7, 40)    # H: =PY cell col
 
     # ── Title (rows 0 = title row; data header at row 0 col 0) ────────
     # Put title in cols 2-7, data header in A1/B1
@@ -240,12 +240,15 @@ def build() -> str:
     s.equation(
         r"f(d) = \frac{1}{d\,\sigma\sqrt{2\pi}}"
         r"\exp\!\left(-\frac{(\ln d - \mu)^2}{2\sigma^2}\right)",
-        at=(560, 40), fontsize=16, color="#1a1a2e",
+        fontsize=16, color="#1a1a2e",
         bg_color="#f8f8ff", border_color=PALETTE["header"],
         border_width=1.2, size=(360, 56),
     )
 
     # ── Save ──────────────────────────────────────────────────────────
+    s.explain(
+        'TEM particle diameters (column A) fitted with a log-normal distribution; the histogram and fitted curve are plotted.\nChange the seed or true parameters in the yellow cells, or paste your own diameters in column A, then re-run the =PY cell.\nLook for: fitted geometric mean and sigma matching the true values, and a right-skewed histogram.')
+
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",
         "TEM Particle Sizes.ksheet",

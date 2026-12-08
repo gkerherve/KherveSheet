@@ -132,6 +132,11 @@ def build() -> str:
         kind="note",
     )
 
+    s.explain(
+        'Compares sin(x) and exp(x) with their truncated Taylor polynomials.\nChange the number of terms N and M or the x range half-width in B4:B6, then re-run the =PY cells.\nLook for: the polynomial hugging the true curve near x = 0 and diverging further out; more terms widen the good region.')
+    s.equation(r'\sin x = \sum_{k=0}^{N} \frac{(-1)^k x^{2k+1}}{(2k+1)!}', fontsize=18)
+    s.equation(r'e^x = \sum_{k=0}^{M} \frac{x^k}{k!}', fontsize=18)
+
     out = os.path.join(
         _ROOT, "examples", "python", "Numerical Methods",
         "Taylor Series.ksheet",

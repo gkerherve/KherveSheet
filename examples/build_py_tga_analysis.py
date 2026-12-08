@@ -208,12 +208,15 @@ def build() -> str:
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"DTG = -\frac{dW}{dT}",
-        at=(550, 50), fontsize=18, color="#222222",
+        fontsize=18, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(180, 52),
     )
 
     # ── Save ──────────────────────────────────────────────────────────
+    s.explain(
+        'Thermogravimetric analysis: sample weight versus temperature, with its derivative (DTG) to locate each decomposition step.\nChange the region start and end temperatures in B4:B9, then re-run the =PY cell.\nLook for: mass loss per region in column F and the DTG peak temperatures in column G.')
+
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",
         "TGA Analysis.ksheet",

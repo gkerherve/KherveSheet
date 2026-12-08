@@ -153,10 +153,13 @@ def build() -> str:
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"\langle R^2 \rangle \sim N^{2\nu},\quad \nu \approx 0.75",
-        at=(530, 50), fontsize=18, color="#222222",
+        fontsize=18, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(310, 52),
     )
+
+    s.explain(
+        'A 2-D polymer chain modelled as a self-avoiding walk: it may never revisit a site, so it swells compared with a free random walk.\nChange the chain length N, number of chains or seed in B4:B6, then re-run the =PY cell.\nLook for: mean R squared growing faster than N, consistent with the exponent nu of about 0.75.')
 
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",

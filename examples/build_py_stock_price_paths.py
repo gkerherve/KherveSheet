@@ -99,17 +99,15 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(10, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: terminal price statistics ───────────────────────────
-    s.set(10, 4, "Terminal price statistics")
-    s.fmt(10, 4, bold=True, font_color=PALETTE["header"])
+    s.set(10, 0, "Terminal price statistics")
+    s.fmt(10, 0, bold=True, font_color=PALETTE["header"])
     stats_labels = ["Mean", "5th percentile", "95th percentile"]
     for i, lbl in enumerate(stats_labels):
-        s.set(11 + i, 4, lbl)
-        s.fmt(11 + i, 4, bold=True, align="right")
-    s.col_width(4, 155)
-    s.col_width(5, 110)
+        s.set(11 + i, 0, lbl)
+        s.fmt(11 + i, 0, bold=True, align="right")
 
     py_stats = "\n".join([
         "=PY",
@@ -125,21 +123,25 @@ def build() -> str:
         "Z     = rng.standard_normal((N, days))",
         "daily = np.exp((mu - 0.5 * sig**2) * dt + sig * np.sqrt(dt) * Z)",
         "ST    = S0 * np.prod(daily, axis=1)",
-        "ks_set('F12', round(float(ST.mean()), 4))",
-        "ks_set('F13', round(float(np.percentile(ST, 5)), 4))",
-        "ks_set('F14', round(float(np.percentile(ST, 95)), 4))",
+        "ks_set('B12', round(float(ST.mean()), 4))",
+        "ks_set('B13', round(float(np.percentile(ST, 5)), 4))",
+        "ks_set('B14', round(float(np.percentile(ST, 95)), 4))",
         "round(float(ST.mean()), 4)",
     ])
-    s.formula(11, 5, py_stats)
+    s.formula(11, 1, py_stats)
     for i in range(3):
-        s.fmt(11 + i, 5, bg=PALETTE["band"], bold=True, align="center",
+        s.fmt(11 + i, 1, bg=PALETTE["band"], bold=True, align="center",
               number_format="0.00")
-    s.box(10, 4, 13, 5, color=PALETTE["header"], width=1.0)
+    s.box(10, 0, 13, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(10, 4,
+    s.note(10, 0,
            "Terminal statistics computed from the same seed as the plot — "
            "mean ≈ S0·exp(μ·T) by risk-neutral theory.",
            kind="note")
+
+    s.explain(
+        "A fan of simulated share-price trajectories following geometric Brownian motion.\nChange the start price, drift, volatility, days, number of paths or seed in B4:B9, then re-run the =PY cells.\nLook for: the fan widens with volatility, its centre drifts up with mu, and the mean terminal price stays near S0 exp(mu T).")
+    s.equation(r'S_{t+\Delta t} = S_t \exp\left[\left(\mu - \frac{\sigma^2}{2}\right)\Delta t + \sigma \sqrt{\Delta t}\, Z\right]', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Finance Simulations",
                        "Stock Price Paths.ksheet")

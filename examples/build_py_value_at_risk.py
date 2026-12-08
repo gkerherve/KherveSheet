@@ -106,17 +106,15 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(11, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: VaR and CVaR numbers ────────────────────────────────
-    s.set(11, 4, "Risk metrics")
-    s.fmt(11, 4, bold=True, font_color=PALETTE["header"])
+    s.set(11, 0, "Risk metrics")
+    s.fmt(11, 0, bold=True, font_color=PALETTE["header"])
     result_labels = ["VaR  (£)", "CVaR / ES  (£)", "VaR  (% of portfolio)"]
     for i, lbl in enumerate(result_labels):
-        s.set(12 + i, 4, lbl)
-        s.fmt(12 + i, 4, bold=True, align="right")
-    s.col_width(4, 185)
-    s.col_width(5, 115)
+        s.set(12 + i, 0, lbl)
+        s.fmt(12 + i, 0, bold=True, align="right")
 
     py_risk = "\n".join([
         "=PY",
@@ -138,23 +136,27 @@ def build() -> str:
         "losses   = -pnl",
         "cvar_val = losses[losses >= var_val].mean()",
         "var_pct  = round(100 * var_val / V, 4)",
-        "ks_set('F13', round(var_val, 2))",
-        "ks_set('F14', round(cvar_val, 2))",
-        "ks_set('F15', var_pct)",
+        "ks_set('B13', round(var_val, 2))",
+        "ks_set('B14', round(cvar_val, 2))",
+        "ks_set('B15', var_pct)",
         "round(var_val, 2)",
     ])
-    s.formula(12, 5, py_risk)
+    s.formula(12, 1, py_risk)
     bg_cycle = [PALETTE["bad"], PALETTE["warn"], PALETTE["band"]]
     for i in range(3):
-        s.fmt(12 + i, 5, bg=bg_cycle[i], bold=True, align="center",
+        s.fmt(12 + i, 1, bg=bg_cycle[i], bold=True, align="center",
               number_format="0.00")
-    s.box(11, 4, 14, 5, color=PALETTE["header"], width=1.0)
+    s.box(11, 0, 14, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(11, 4,
+    s.note(11, 0,
            "VaR = worst loss at confidence level. "
            "CVaR (Expected Shortfall) = mean loss in the tail — "
            "a more conservative risk measure.",
            kind="note")
+
+    s.explain(
+        "Monte Carlo estimate of how much a portfolio could lose over a few days: the histogram shows simulated profit and loss.\nChange the portfolio value, daily mu and sigma, horizon, confidence level, simulations or seed in B4:B10, then re-run the =PY cells.\nLook for: VaR is the loss at the chosen confidence; CVaR (expected shortfall) is always larger because it averages the tail beyond VaR.")
+    s.equation(r'\mathrm{VaR}_{\alpha} = -Q_{1-\alpha}(\Delta V), \quad \mathrm{CVaR}_{\alpha} = E\left[L \mid L \geq \mathrm{VaR}_{\alpha}\right]', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Finance Simulations",
                        "Value at Risk.ksheet")

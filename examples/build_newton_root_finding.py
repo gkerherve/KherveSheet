@@ -155,6 +155,10 @@ def build() -> str:
         kind="note",
     )
 
+    s.explain(
+        "Newton's method finds a root of the cubic x^3 + a x^2 + b x + c by repeatedly following the tangent line.\nChange a, b, c, the starting guess x0, max iterations or tolerance in B5:B10, then re-run the =PY cells.\nLook for: the error roughly squaring each step, and different starting guesses landing on different roots.")
+    s.equation(r"x_{n+1} = x_n - \frac{f(x_n)}{f'(x_n)}", fontsize=18)
+
     out = os.path.join(
         _ROOT, "examples", "python", "Numerical Methods",
         "Newton Root Finding.ksheet",

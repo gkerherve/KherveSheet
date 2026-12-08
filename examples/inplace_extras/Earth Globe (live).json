@@ -1,0 +1,6 @@
+{
+ "explain": "A 3D globe with the real-time day/night terminator computed from the current UTC time.\nChange the view latitude, rotation, step or Follow Sun in B3:B6, then re-run the =PY cell (Ctrl+Enter).\nLook for: the orange sunrise/sunset line, the subsolar point and solar declination listed below the inputs.",
+ "equations": [
+  "\\sin\\delta = \\sin\\varepsilon\\,\\sin\\lambda_{\\odot}, \\quad \\varepsilon \\approx 23.44^{\\circ}"
+ ]
+}

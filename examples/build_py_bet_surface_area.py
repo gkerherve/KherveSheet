@@ -211,19 +211,20 @@ def build() -> str:
     s.formula(12, 7, py_code)
     s.fmt(12, 7, italic=True, font_color="#555555")
     s.col_width(7, 280)
-    s.set(12, 8, "Analysis cell (col H) — Ctrl+Enter to re-run")
-    s.fmt(12, 8, italic=True, font_color="#888888")
 
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"\frac{1}{V\!\left(\frac{P_0}{P}-1\right)} = "
         r"\frac{C-1}{V_m C}\frac{P}{P_0} + \frac{1}{V_m C}",
-        at=(550, 50), fontsize=14, color="#222222",
+        fontsize=14, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(380, 52),
     )
 
     # ── Save ──────────────────────────────────────────────────────────
+    s.explain(
+        'BET analysis of a nitrogen adsorption isotherm: a straight-line fit in the BET region gives the monolayer volume and the specific surface area.\nChange the sample mass and the fit window (x_min, x_max) in B4:B6, then re-run the =PY cell.\nLook for: the linear BET plot, the monolayer capacity Vm and C constant, and how the area shifts when the fit window moves.')
+
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",
         "BET Surface Area.ksheet",

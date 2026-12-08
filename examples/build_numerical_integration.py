@@ -134,6 +134,10 @@ def build() -> str:
         kind="note",
     )
 
+    s.explain(
+        "Integrates tabulated data (here y = sin x) with the trapezoidal rule and Simpson's rule.\nEdit the x and y values in columns A and B (or replace them with your own data), then re-run the =PY cells.\nLook for: Simpson being much closer to the exact value (2 for sin x on 0 to pi) than the trapezoid.")
+    s.equation(r'\int_a^b f\,dx \approx \frac{h}{2}\left[f_0 + 2\sum f_i + f_n\right]', fontsize=18)
+
     out = os.path.join(
         _ROOT, "examples", "python", "Numerical Methods",
         "Numerical Integration.ksheet",

@@ -123,16 +123,17 @@ def build() -> str:
         "plt.gcf()",
     ])
     s.formula(10, 0, py_plot)
-    s.set(10, 3, "Grain map — edit inputs above, press Ctrl+Enter to rerun")
-    s.fmt(10, 3, italic=True, font_color="#555555")
 
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"H = -J \sum_{\langle ij \rangle} \delta(s_i, s_j)",
-        at=(540, 50), fontsize=18, color="#222222",
+        fontsize=18, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(310, 52),
     )
+
+    s.explain(
+        'Potts-model Monte Carlo of grain growth: each cell takes the orientation that lowers boundary energy, so large grains eat small ones.\nChange the grid size, number of orientations Q, Monte Carlo steps or seed in B4:B7, then re-run the =PY cell.\nLook for: fewer, larger grains as steps increase (count in E9).')
 
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",

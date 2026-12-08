@@ -108,6 +108,10 @@ def _make(name, subtitle, ticker, out_name):
            "Source: Yahoo Finance.")
     s.col_width(0, 95)
 
+    s.explain(
+        'Fetches recent daily closing prices from Yahoo Finance and plots the price and its daily change.\nChange the ticker in B3 (for example AAPL, MSFT, ETH-USD) and re-run the =PY cell (Ctrl+Enter); the status cell reports whether live or sample data is shown.\nLook for: the latest close in B6 and the trend over the period.')
+    s.equation(r'r_t = \frac{P_t - P_{t-1}}{P_{t-1}}', fontsize=18)
+
     out = os.path.join(os.path.dirname(__file__), "python", "Live Data",
                        out_name)
     wb.save(out)

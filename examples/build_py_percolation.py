@@ -74,14 +74,13 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(8, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: spanning cluster test + largest cluster fraction ────
-    s.set(8, 4, "Spanning cluster:")
-    s.set(9, 4, "Largest cluster (%):")
-    for r in range(8, 10):
-        s.fmt(r, 4, bold=True, align="right")
-    s.col_width(4, 175)
+    s.set(7, 0, "Spanning cluster:")
+    s.set(8, 0, "Largest cluster (%):")
+    for r in range(7, 9):
+        s.fmt(r, 0, bold=True, align="right")
 
     py_stats = "\n".join([
         "=PY",
@@ -106,18 +105,17 @@ def build() -> str:
         "            spans = True",
         "            break",
         "span_str = 'YES' if spans else 'NO'",
-        "ks_set('F9', span_str)",
-        "ks_set('F10', round(largest_frac * 100, 2))",
+        "ks_set('B8', span_str)",
+        "ks_set('B9', round(largest_frac * 100, 2))",
         "span_str",
     ])
-    s.formula(8, 5, py_stats)
-    s.fmt(8, 5, bg=PALETTE["good"], bold=True, align="center")
-    s.fmt(9, 5, bg=PALETTE["band"], bold=True, align="center",
+    s.formula(7, 1, py_stats)
+    s.fmt(7, 1, bg=PALETTE["good"], bold=True, align="center")
+    s.fmt(8, 1, bg=PALETTE["band"], bold=True, align="center",
           number_format="0.00")
-    s.box(8, 4, 9, 5, color=PALETTE["header"], width=1.0)
-    s.col_width(5, 80)
+    s.box(7, 0, 8, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(8, 0,
+    s.note(3, 3,
            "Each colour is a distinct connected cluster.\n"
            "Unoccupied sites are white.  Near p_c a cluster\n"
            "first spans the full grid top-to-bottom.",
@@ -126,10 +124,13 @@ def build() -> str:
     # ── Equation: percolation threshold label ────────────────────────
     s.equation(
         r"p_c \approx 0.5927\quad(\mathrm{2D\ square\ lattice})",
-        at=(520, 300), fontsize=15, color="#222222",
+        fontsize=15, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(340, 46),
     )
+
+    s.explain(
+        'Site percolation on a square lattice: each site is occupied with probability p, and colours mark connected clusters.\nChange the grid size, p or the seed in B4:B6, then re-run the =PY cell.\nLook for: a sudden spanning cluster as p crosses about 0.593, with the largest cluster jumping in size.')
 
     out = os.path.join(_REPO, "examples", "python", "Materials Science",
                        "Percolation.ksheet")

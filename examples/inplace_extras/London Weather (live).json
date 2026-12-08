@@ -1,0 +1,6 @@
+{
+ "explain": "Live hourly temperature and conditions for today, plus a multi-day forecast, from Open-Meteo.\nChange the latitude, longitude or forecast days in B3:B6, then re-run the =PY cell (Ctrl+Enter); the data-status cell says live or offline.\nLook for: the daily minimum and maximum table and the temperature curve peaking in the afternoon.",
+ "equations": [
+  "\\bar{T}_{\\mathrm{day}} \\approx \\frac{T_{\\min} + T_{\\max}}{2}"
+ ]
+}

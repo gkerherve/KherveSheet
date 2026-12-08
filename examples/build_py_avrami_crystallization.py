@@ -62,16 +62,14 @@ def build() -> str:
 
     # ── Output: fitted Avrami exponent (row 7 = sheet row 8) ──────────
     # set(7,3,...)→D8,  set(7,4,...)→E8
-    s.set(7, 3, "Fitted Avrami exponent  n_fit:")
-    s.fmt(7, 3, bold=True, align="right")
-    s.set(7, 4, "")   # filled by ks_set from the Avrami plot cell
-    s.fmt(7, 4, bg=PALETTE["good"], bold=True, align="center",
+    s.set(7, 0, "Fitted Avrami exponent  n_fit:")
+    s.fmt(7, 0, bold=True, align="right")
+    s.set(7, 1, "")   # filled by ks_set from the Avrami plot cell
+    s.fmt(7, 1, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
-    s.col_width(3, 240)
-    s.col_width(4, 110)
 
     s.note(
-        7, 4,
+        7, 1,
         "n_fit is recovered from the slope of ln(-ln(1-X)) vs ln(t).  "
         "Should match the input n exactly for noise-free JMAK data.",
         kind="note",
@@ -101,9 +99,7 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(8, 0, py_plot)
-    s.set(8, 3, "Sigmoid plot — edit k, n, t_max above, press Ctrl+Enter")
-    s.fmt(8, 3, italic=True, font_color="#555555")
+    s.formula(2, 3, py_plot)
 
     # ── =PY cell 2: Avrami plot + fitted n (row 9 = sheet row 10, col 3 = D) ─
     # Must run AFTER cell 1 since shared namespace, but =PY cells run
@@ -122,21 +118,22 @@ def build() -> str:
         "lnln = np.log(-np.log(1.0 - X[mask]))",
         "coeffs = np.polyfit(lt, lnln, 1)",
         "n_fit  = round(float(coeffs[0]), 4)",
-        "ks_set('E8', n_fit)",
+        "ks_set('B8', n_fit)",
         "n_fit",
     ])
-    s.formula(9, 3, py_avrami)
-    s.fmt(9, 3, italic=True, font_color="#555555")
-    s.set(9, 0, "Avrami plot cell (D10) writes fitted n to E8 via ks_set")
-    s.fmt(9, 0, italic=True, font_color="#888888")
+    s.formula(21, 3, py_avrami)
+    s.fmt(21, 3, italic=True, font_color="#555555")
 
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"X(t) = 1 - \exp\!\left(-(k t)^n\right)",
-        at=(540, 50), fontsize=18, color="#222222",
+        fontsize=18, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(280, 52),
     )
+
+    s.explain(
+        'Avrami kinetics of a phase transformation: the fraction transformed X(t) follows a sigmoid in time, and the Avrami plot (ln[-ln(1-X)] vs ln t) is a straight line.\nChange k, n and t_max in B4:B6, then re-run the =PY cells (Ctrl+Enter).\nLook for: a larger k shifts the sigmoid to shorter times, and the fitted n in B8 recovers your input n.')
 
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",

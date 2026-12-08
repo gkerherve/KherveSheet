@@ -1,0 +1,6 @@
+{
+ "explain": "An energy-dispersive X-ray spectrum: peaks above a threshold are matched to elemental X-ray lines within a tolerance.\nChange the matching tolerance or minimum peak height in E2:E3 (or paste your own energy and counts in columns A and B), then re-run the =PY cells.\nLook for: the identified elements and lines in the peak table and the peak count in E4.",
+ "equations": [
+  "E_{\\mathrm{peak}} \\approx E_{\\mathrm{line}} \\pm \\Delta E, \\quad I > I_{\\min}"
+ ]
+}

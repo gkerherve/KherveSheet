@@ -174,18 +174,19 @@ def build() -> str:
     s.formula(3, 6, py_code)
     s.fmt(3, 6, italic=True, font_color="#555555")
     s.col_width(6, 280)
-    s.set(3, 7, "Analysis cell (col G) — Ctrl+Enter to re-run")
-    s.fmt(3, 7, italic=True, font_color="#888888")
 
     # ── Equation ──────────────────────────────────────────────────────
     s.equation(
         r"at\%_i = \frac{A_i / S_i}{\sum_j A_j / S_j} \times 100",
-        at=(550, 50), fontsize=16, color="#222222",
+        fontsize=16, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(310, 52),
     )
 
     # ── Save ──────────────────────────────────────────────────────────
+    s.explain(
+        'XPS quantification: each peak area is divided by its relative sensitivity factor and normalised to give atomic percent.\nChange the peak areas (column C) or sensitivity factors (column D), then re-run the =PY cell.\nLook for: the atomic percentages in column E summing to 100.')
+
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",
         "XPS Quantification.ksheet",

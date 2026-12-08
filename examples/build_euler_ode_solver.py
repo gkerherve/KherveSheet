@@ -126,7 +126,7 @@ def build() -> str:
         "plt.tight_layout()\n"
         "plt.gcf()"
     )
-    s.formula(2, 3, py_plot)
+    s.formula(2, 6, py_plot)
 
     # ── Sticky notes ───────────────────────────────────────────────────
     s.note(
@@ -147,6 +147,10 @@ def build() -> str:
         "Right: absolute error on a log scale — note it grows with x.",
         kind="note",
     )
+
+    s.explain(
+        "Euler's forward method applied to dy/dx = -k y, compared step by step with the exact solution.\nChange the decay constant k, initial value y0, step size h or end of range in B4:B7, then re-run the =PY cells.\nLook for: the error growing with h; halving h roughly halves the error.")
+    s.equation(r'y_{n+1} = y_n + h\,f(x_n, y_n), \quad f = -k\,y', fontsize=18)
 
     out = os.path.join(
         _ROOT, "examples", "python", "Numerical Methods",

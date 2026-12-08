@@ -158,6 +158,10 @@ def build() -> str:
         kind="note",
     )
 
+    s.explain(
+        'Estimates pi by throwing random points into the unit square and counting those that land inside the quarter circle.\nChange the number of samples N or the seed in B4:B5, then re-run the =PY cells.\nLook for: the error shrinking slowly (about 1 over the square root of N), as the convergence table shows.')
+    s.equation(r'\pi \approx 4\,\frac{N_{\mathrm{inside}}}{N_{\mathrm{total}}}', fontsize=18)
+
     out = os.path.join(
         _ROOT, "examples", "python", "Numerical Methods",
         "Monte Carlo Pi.ksheet",

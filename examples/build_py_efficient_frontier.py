@@ -204,6 +204,18 @@ def build() -> str:
            "Increase N portfolios for a smoother frontier.",
            kind="note")
 
+    s.explain(
+        "Thousands of random 4-asset portfolios, each plotted by risk "
+        "(volatility) and expected return, coloured by Sharpe ratio.\n"
+        "Change the number of portfolios, the seed or the risk-free rate "
+        "in the yellow cells (B5:B7), or the asset returns, volatilities "
+        "and correlations, then re-run the =PY cells.\n"
+        "Look for: the upper-left edge of the cloud is the efficient "
+        "frontier; the star marks the best Sharpe ratio.")
+    s.equation(r"SR = \frac{\mu_p - r_f}{\sigma_p}, \quad "
+               r"\sigma_p^2 = \mathbf{w}^T \Sigma \mathbf{w}",
+               fontsize=18)
+
     out = os.path.join(_REPO, "examples", "python", "Finance Simulations",
                        "Efficient Frontier.ksheet")
     wb.save(out)

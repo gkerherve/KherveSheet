@@ -224,19 +224,20 @@ def build() -> str:
     s.formula(8, 11, py_code)
     s.fmt(8, 11, italic=True, font_color="#555555")
     s.col_width(11, 280)
-    s.set(8, 12, "Analysis cell (col L) — Ctrl+Enter to re-run")
-    s.fmt(8, 12, italic=True, font_color="#888888")
 
     # ── Equation ─────────────────────────────────────────────────────
     s.equation(
         r"d = \frac{\lambda}{2\sin\theta},\quad "
         r"D = \frac{K\lambda}{\beta\cos\theta}",
-        at=(550, 50), fontsize=16, color="#222222",
+        fontsize=16, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(320, 52),
     )
 
     # ── Save ──────────────────────────────────────────────────────────
+    s.explain(
+        "A powder X-ray diffraction pattern: peaks are located, converted to d-spacings with Bragg's law, and crystallite size comes from the Scherrer formula.\nChange the wavelength, Scherrer K or peak height threshold in B4:B6, then re-run the =PY cell.\nLook for: the peak table (2 theta, d, FWHM, size) and how the threshold changes which peaks count.")
+
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",
         "XRD Pattern.ksheet",

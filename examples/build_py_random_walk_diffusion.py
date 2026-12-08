@@ -120,16 +120,17 @@ def build() -> str:
         "plt.gcf()",
     ])
     s.formula(9, 0, py_plot)
-    s.set(9, 3, "MSD plot — edit inputs above, press Ctrl+Enter to rerun")
-    s.fmt(9, 3, italic=True, font_color="#555555")
 
     # ── Equation (mathtext) ───────────────────────────────────────────
     s.equation(
         r"\langle r^2 \rangle = 4 D \, t",
-        at=(540, 50), fontsize=20, color="#222222",
+        fontsize=20, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(220, 54),
     )
+
+    s.explain(
+        'Many atoms hop randomly on a lattice; the mean squared displacement (MSD) grows linearly with time, which defines diffusion.\nChange the number of atoms, steps, hop probability or seed in B4:B7, then re-run the =PY cell.\nLook for: a straight MSD line whose slope gives D (cell E9), larger for higher hop probability.')
 
     out = os.path.join(
         _REPO, "examples", "python", "Materials Science",

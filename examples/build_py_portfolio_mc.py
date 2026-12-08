@@ -106,17 +106,15 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(10, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: summary statistics ──────────────────────────────────
-    s.set(10, 4, "Final value statistics")
-    s.fmt(10, 4, bold=True, font_color=PALETTE["header"])
+    s.set(10, 0, "Final value statistics")
+    s.fmt(10, 0, bold=True, font_color=PALETTE["header"])
     stat_labels = ["Median", "10th percentile", "90th percentile", "% above initial"]
     for i, lbl in enumerate(stat_labels):
-        s.set(11 + i, 4, lbl)
-        s.fmt(11 + i, 4, bold=True, align="right")
-    s.col_width(4, 165)
-    s.col_width(5, 110)
+        s.set(11 + i, 0, lbl)
+        s.fmt(11 + i, 0, bold=True, align="right")
 
     py_stats = "\n".join([
         "=PY",
@@ -137,23 +135,27 @@ def build() -> str:
         "p10_v    = round(float(np.percentile(final, 10)), 2)",
         "p90_v    = round(float(np.percentile(final, 90)), 2)",
         "pct_up   = round(float(100 * np.mean(final > V0)), 2)",
-        "ks_set('F12', median_v)",
-        "ks_set('F13', p10_v)",
-        "ks_set('F14', p90_v)",
-        "ks_set('F15', pct_up)",
+        "ks_set('B12', median_v)",
+        "ks_set('B13', p10_v)",
+        "ks_set('B14', p90_v)",
+        "ks_set('B15', pct_up)",
         "median_v",
     ])
-    s.formula(11, 5, py_stats)
+    s.formula(11, 1, py_stats)
     bg_cycle = [PALETTE["good"], PALETTE["band"], PALETTE["band"], PALETTE["warn"]]
     for i in range(4):
-        s.fmt(11 + i, 5, bg=bg_cycle[i], bold=True, align="center",
+        s.fmt(11 + i, 1, bg=bg_cycle[i], bold=True, align="center",
               number_format="0.00")
-    s.box(10, 4, 14, 5, color=PALETTE["header"], width=1.0)
+    s.box(10, 0, 14, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(10, 4,
+    s.note(10, 0,
            "Stats from same RNG seed as the plot. "
            "'% above initial' shows probability of beating the starting value.",
            kind="note")
+
+    s.explain(
+        "Simulates many random yearly paths of a portfolio and shows the spread of its final value.\nChange the initial value, return, volatility, horizon, number of simulations or seed in B4:B9, then re-run the =PY cells (Ctrl+Enter).\nLook for: the median and the 10th-90th percentile band widen with volatility and horizon, and '% above initial' falls as sigma grows.")
+    s.equation(r'V_{t+1} = V_t \exp\left(\mu - \frac{\sigma^2}{2} + \sigma Z\right), \quad Z \sim N(0,1)', fontsize=18)
 
     out = os.path.join(_REPO, "examples", "python", "Finance Simulations",
                        "Portfolio Monte Carlo.ksheet")

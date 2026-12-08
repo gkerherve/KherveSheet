@@ -91,12 +91,11 @@ def build() -> str:
         "plt.tight_layout()",
         "plt.gcf()",
     ])
-    s.formula(8, 0, py_plot)
+    s.formula(3, 3, py_plot)
 
     # ── =PY cell: return average |magnetization| per spin ────────────
-    s.set(8, 4, "Mean |m| per spin:")
-    s.fmt(8, 4, bold=True, align="right")
-    s.col_width(4, 165)
+    s.set(8, 0, "Mean |m| per spin:")
+    s.fmt(8, 0, bold=True, align="right")
 
     py_mag = "\n".join([
         "=PY",
@@ -127,13 +126,12 @@ def build() -> str:
         "        spins[flip] = -spins[flip]",
         "round(float(np.abs(spins.mean())), 4)",
     ])
-    s.formula(8, 5, py_mag)
-    s.fmt(8, 5, bg=PALETTE["good"], bold=True, align="center",
+    s.formula(8, 1, py_mag)
+    s.fmt(8, 1, bg=PALETTE["good"], bold=True, align="center",
           number_format="0.0000")
-    s.box(8, 4, 8, 5, color=PALETTE["header"], width=1.0)
-    s.col_width(5, 100)
+    s.box(8, 0, 8, 1, color=PALETTE["header"], width=1.0)
 
-    s.note(8, 0,
+    s.note(3, 3,
            "The colour map shows +1 spins (blue) and -1 spins (red).\n"
            "Below T_c the lattice develops large domains.",
            kind="note")
@@ -141,10 +139,13 @@ def build() -> str:
     # ── Equation: Boltzmann acceptance criterion ──────────────────────
     s.equation(
         r"P(\mathrm{flip}) = \min\!\left(1,\; e^{-\Delta E / k_B T}\right)",
-        at=(520, 300), fontsize=16, color="#222222",
+        fontsize=16, color="#222222",
         bg_color="#ffffff", border_color=PALETTE["header"],
         border_width=1.2, size=(380, 52),
     )
+
+    s.explain(
+        '2-D Ising magnet simulated with Metropolis Monte Carlo: spins align below the critical temperature and scramble above it.\nChange the lattice size, temperature T, sweeps or seed in B4:B7, then re-run the =PY cell.\nLook for: large aligned domains and |m| near 1 for T below 2.27, and a noisy pattern with |m| near 0 above.')
 
     out = os.path.join(_REPO, "examples", "python", "Materials Science",
                        "Ising Model.ksheet")
