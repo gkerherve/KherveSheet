@@ -432,6 +432,8 @@ class _DragFilter(QObject):
                 self.bar.search.focus_search()
                 return True
             self._stop()
+            if sys.platform == "darwin" and _mac_native_drag(self.bar.win):
+                return True
             wh = self.bar.win.windowHandle()
             if (sys.platform != "darwin" and wh is not None
                     and hasattr(wh, "startSystemMove")
@@ -572,6 +574,51 @@ def _objc():
     def sel(n):
         return objc.sel_registerName(n.encode())
     return objc, fn, sel
+
+
+class _NSPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+def _mac_native_drag(win) -> bool:
+    """Hand the drag to macOS ([NSWindow performWindowDragWithEvent:]),
+    which moves the window smoothly, snaps and crosses Spaces, as a real
+    title bar does. Qt 5 delivers the press late, so [NSApp currentEvent]
+    is no longer the mouse-down; a mouse-down at the cursor is made
+    instead. Only while the left button is still held. False if it could
+    not start (the window then follows the cursor in Qt)."""
+    from PyQt5.QtGui import QGuiApplication
+    if QGuiApplication.platformName() != "cocoa":
+        return False
+    try:
+        objc, fn, sel = _objc()
+        NSEvent = objc.objc_getClass(b"NSEvent")
+        if not fn(ctypes.c_ulong)(NSEvent, sel("pressedMouseButtons")) & 1:
+            return False
+        view = ctypes.c_void_p(int(win.winId()))
+        window = fn(ctypes.c_void_p)(view, sel("window"))
+        if not window:
+            return False
+        loc = fn(_NSPoint)(window, sel("mouseLocationOutsideOfEventStream"))
+        number = fn(ctypes.c_long)(window, sel("windowNumber"))
+        info = fn(ctypes.c_void_p)(objc.objc_getClass(b"NSProcessInfo"),
+                                   sel("processInfo"))
+        now = fn(ctypes.c_double)(info, sel("systemUptime"))
+        make = fn(ctypes.c_void_p, ctypes.c_ulong, _NSPoint, ctypes.c_ulong,
+                  ctypes.c_double, ctypes.c_long, ctypes.c_void_p,
+                  ctypes.c_long, ctypes.c_long, ctypes.c_float)
+        # NSEventTypeLeftMouseDown = 1
+        event = make(NSEvent, sel("mouseEventWithType:location:"
+                                  "modifierFlags:timestamp:windowNumber:"
+                                  "context:eventNumber:clickCount:pressure:"),
+                     1, loc, 0, now, number, None, 0, 1, 1.0)
+        if not event:
+            return False
+        fn(None, ctypes.c_void_p)(window, sel("performWindowDragWithEvent:"),
+                                  event)
+        return True
+    except Exception:
+        return False
 
 
 def _merge_if_alive(win) -> None:
