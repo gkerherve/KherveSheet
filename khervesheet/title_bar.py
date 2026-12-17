@@ -357,42 +357,80 @@ class ExcelTitleBar(QWidget):
             self.win._save_file()
 
     # ── window dragging (the strip replaces the title bar) ─────────
-    # Dragging the window by any empty part of the bar. Qt 5.15 has no
-    # system move on macOS (startSystemMove returns False there), so the
-    # Mac asks the window to follow the mouse itself, which keeps the
-    # system's snapping and Spaces; anywhere else falls back to moving
-    # the window with the mouse.
-    def mousePressEvent(self, ev):
-        self._drag = None
-        if ev.button() == Qt.LeftButton:
-            if sys.platform == "darwin" and _mac_drag(self.win):
-                return
-            wh = self.win.windowHandle()
-            if (wh is not None and hasattr(wh, "startSystemMove")
-                    and wh.startSystemMove()):
-                return
-            self._drag = ev.globalPos() - self.win.pos()
-            return
-        super().mousePressEvent(ev)
-
-    def mouseMoveEvent(self, ev):
-        drag = getattr(self, "_drag", None)
-        if drag is not None and ev.buttons() & Qt.LeftButton:
-            if self.win.isMaximized():
-                return
-            self.win.move(ev.globalPos() - drag)
-            return
-        super().mouseMoveEvent(ev)
-
-    def mouseReleaseEvent(self, ev):
-        self._drag = None
-        super().mouseReleaseEvent(ev)
-
-    def mouseDoubleClickEvent(self, ev):
+    def toggle_zoom(self) -> None:
         if self.win.isMaximized():
             self.win.showNormal()
         else:
             self.win.showMaximized()
+
+
+class _DragFilter(QObject):
+    """Drag the window from any empty part of the strip; double-click
+    there zooms.
+
+    Installed on the strip, on its non-interactive children (labels,
+    plain containers) and on the QToolBar holding it, so a press is
+    caught wherever it lands, not only when it bubbles up to the strip.
+    Buttons and the search field are left alone.
+
+    The window follows the mouse in Qt. AppKit's own drag
+    (performWindowDragWithEvent:) cannot be started from here: Qt 5 on
+    the Mac queues mouse events, so when the press reaches a widget
+    [NSApp currentEvent] is already a later event (mouse-up, -exited,
+    -dragged) and the native drag never starts; and Qt 5.15 has no
+    startSystemMove on the Mac."""
+
+    def __init__(self, bar):
+        super().__init__(bar)
+        self.bar = bar
+        self._offset = None
+
+    def watch(self, obj) -> None:
+        obj.installEventFilter(self)
+
+    def _in_search(self, obj, ev) -> bool:
+        search = self.bar.search
+        w = obj
+        if obj is self.bar or obj is getattr(self.bar, "_toolbar", None):
+            w = obj.childAt(ev.pos())
+        while w is not None:
+            if w is search:
+                return True
+            w = w.parentWidget()
+        return False
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t == QEvent.MouseButtonPress and ev.button() == Qt.LeftButton:
+            if self._in_search(obj, ev):
+                self.bar.search.focus_search()
+                return True
+            self._offset = None
+            wh = self.bar.win.windowHandle()
+            if (sys.platform != "darwin" and wh is not None
+                    and hasattr(wh, "startSystemMove")
+                    and wh.startSystemMove()):
+                return True
+            self._offset = ev.globalPos() - self.bar.win.pos()
+            return True
+        if t == QEvent.MouseMove and self._offset is not None:
+            if ev.buttons() & Qt.LeftButton:
+                if not self.bar.win.isMaximized():
+                    self.bar.win.move(ev.globalPos() - self._offset)
+            else:
+                self._offset = None
+            return True
+        if t == QEvent.MouseButtonRelease and self._offset is not None:
+            self._offset = None
+            return True
+        if (t == QEvent.MouseButtonDblClick
+                and ev.button() == Qt.LeftButton):
+            if self._in_search(obj, ev):
+                return False
+            self._offset = None
+            self.bar.toggle_zoom()
+            return True
+        return False
 
 
 def _icon(name, color=""):
@@ -428,6 +466,13 @@ def install(win) -> ExcelTitleBar:
     tb.setStyleSheet(_toolbar_qss())
     tb.addWidget(bar)
     bar._toolbar = tb
+    drag = _DragFilter(bar)
+    bar._drag_filter = drag
+    for w in [tb, bar] + bar.findChildren(QWidget):
+        if w is tb or w is bar or not (
+                w.isWindow() or isinstance(w, (QAbstractButton, QMenu))
+                or drag._in_search(w, None)):
+            drag.watch(w)
     win.addToolBar(Qt.TopToolBarArea, tb)
     win.addToolBarBreak(Qt.TopToolBarArea)
     win._title_bar = bar
@@ -512,31 +557,6 @@ def _merge_if_alive(win) -> None:
     if sip.isdeleted(win) or not win.isVisible():
         return
     _mac_unified_title(win)
-
-
-def _mac_drag(win) -> bool:
-    """Start the native window drag for the mouse-down being handled
-    ([NSWindow performWindowDragWithEvent:]). False if it could not."""
-    from PyQt5.QtGui import QGuiApplication
-    if QGuiApplication.platformName() != "cocoa":
-        return False
-    try:
-        objc, fn, sel = _objc()
-        view = ctypes.c_void_p(int(win.winId()))
-        window = fn(ctypes.c_void_p)(view, sel("window"))
-        app = fn(ctypes.c_void_p)(objc.objc_getClass(b"NSApplication"),
-                                  sel("sharedApplication"))
-        event = fn(ctypes.c_void_p)(app, sel("currentEvent"))
-        if not window or not event:
-            return False
-        # Only a left mouse-down may start a drag (NSEventTypeLeftMouseDown).
-        if fn(ctypes.c_ulong)(event, sel("type")) != 1:
-            return False
-        fn(None, ctypes.c_void_p)(window, sel("performWindowDragWithEvent:"),
-                                  event)
-        return True
-    except Exception:
-        return False
 
 
 def _mac_unified_title(win) -> None:
