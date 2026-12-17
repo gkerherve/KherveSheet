@@ -384,6 +384,32 @@ class _DragFilter(QObject):
         super().__init__(bar)
         self.bar = bar
         self._offset = None
+        # The window follows the cursor on a steady ~60 Hz tick, not on
+        # each mouse-move event: Qt 5 on the Mac delivers moves late and
+        # in bursts while the window moves, so following them made the
+        # drag shake and stutter.
+        self._tick = QTimer(self)
+        self._tick.setInterval(15)
+        self._tick.timeout.connect(self._follow)
+
+    def _start(self) -> None:
+        self._offset = QCursor.pos() - self.bar.win.pos()
+        self._tick.start()
+
+    def _stop(self) -> None:
+        self._offset = None
+        self._tick.stop()
+
+    def _follow(self) -> None:
+        from PyQt5.QtWidgets import QApplication
+        win = self.bar.win
+        if (self._offset is None or win.isMaximized()
+                or not QApplication.mouseButtons() & Qt.LeftButton):
+            self._stop()
+            return
+        to = QCursor.pos() - self._offset
+        if to != win.pos():
+            win.move(to)
 
     def watch(self, obj) -> None:
         obj.installEventFilter(self)
@@ -405,32 +431,25 @@ class _DragFilter(QObject):
             if self._in_search(obj, ev):
                 self.bar.search.focus_search()
                 return True
-            self._offset = None
+            self._stop()
             wh = self.bar.win.windowHandle()
             if (sys.platform != "darwin" and wh is not None
                     and hasattr(wh, "startSystemMove")
                     and wh.startSystemMove()):
                 return True
-            # QCursor.pos(), not ev.globalPos(): on the Mac Qt works the
-            # event's global position out from the window's position,
-            # which lags while the window moves, so the window shook.
-            self._offset = QCursor.pos() - self.bar.win.pos()
+            self._start()
             return True
         if t == QEvent.MouseMove and self._offset is not None:
-            if ev.buttons() & Qt.LeftButton:
-                if not self.bar.win.isMaximized():
-                    self.bar.win.move(QCursor.pos() - self._offset)
-            else:
-                self._offset = None
             return True
         if t == QEvent.MouseButtonRelease and self._offset is not None:
-            self._offset = None
+            self._follow()
+            self._stop()
             return True
         if (t == QEvent.MouseButtonDblClick
                 and ev.button() == Qt.LeftButton):
             if self._in_search(obj, ev):
                 return False
-            self._offset = None
+            self._stop()
             self.bar.toggle_zoom()
             return True
         return False
