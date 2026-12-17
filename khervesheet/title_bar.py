@@ -22,7 +22,7 @@ import sys
 from PyQt5.QtCore import (
     QEvent, QObject, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal,
 )
-from PyQt5.QtGui import QColor, QPainter
+from PyQt5.QtGui import QColor, QCursor, QPainter
 from PyQt5.QtWidgets import (
     QAbstractButton, QHBoxLayout, QLabel, QMenu, QToolBar, QToolButton,
     QWidget,
@@ -411,12 +411,15 @@ class _DragFilter(QObject):
                     and hasattr(wh, "startSystemMove")
                     and wh.startSystemMove()):
                 return True
-            self._offset = ev.globalPos() - self.bar.win.pos()
+            # QCursor.pos(), not ev.globalPos(): on the Mac Qt works the
+            # event's global position out from the window's position,
+            # which lags while the window moves, so the window shook.
+            self._offset = QCursor.pos() - self.bar.win.pos()
             return True
         if t == QEvent.MouseMove and self._offset is not None:
             if ev.buttons() & Qt.LeftButton:
                 if not self.bar.win.isMaximized():
-                    self.bar.win.move(ev.globalPos() - self._offset)
+                    self.bar.win.move(QCursor.pos() - self._offset)
             else:
                 self._offset = None
             return True
