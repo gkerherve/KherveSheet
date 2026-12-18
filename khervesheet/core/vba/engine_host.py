@@ -1,0 +1,194 @@
+"""Running macros against the Qt-free ``core.engine.Workbook`` (tests,
+KherveCELL).  Formats live in a dict here; the engine keeps none.
+
+Copyright (C) 2026 Gwilherm Kerherve
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+"""
+
+from __future__ import annotations
+
+from ..compiler import run_formula
+from ..values import BLANK
+from .excel import Host
+from .values import VbaError
+
+
+class EngineHost(Host):
+    def __init__(self, workbook, name="Book1.xlsm", msgbox=None,
+                 inputbox=None):
+        self.wb = workbook
+        self.name = name
+        self.active = workbook.sheets[0].name if workbook.sheets else None
+        self.sel = None
+        self.formats = {}          # (sheet, r, c) → dict
+        self.widths = {}
+        self.heights = {}
+        self.notes = {}
+        self.messages = []
+        self._msgbox = msgbox
+        self._inputbox = inputbox
+        self.inputs = []
+
+    def _sheet(self, name):
+        s = self.wb.sheet_by_name(name)
+        if s is None:
+            raise VbaError(9)
+        return s
+
+    def sheet_names(self):
+        return self.wb.sheet_names()
+
+    def active_sheet(self):
+        if self.active not in self.wb.sheet_names():
+            self.active = self.wb.sheet_names()[0]
+        return self.active
+
+    def activate_sheet(self, name):
+        self.active = self._sheet(name).name
+        self.sel = None
+
+    def add_sheet(self, name=None, index=None):
+        n = len(self.wb.sheets) + 1
+        while name is None or self.wb.sheet_by_name(name) is not None:
+            name = f"Sheet{n}"
+            n += 1
+        s = self.wb.add_sheet(name)
+        if index is not None:
+            self.wb.sheets.remove(s)
+            self.wb.sheets.insert(index, s)
+        return s.name
+
+    def delete_sheet(self, name):
+        if len(self.wb.sheets) == 1:
+            raise VbaError(1004)
+        self.wb.remove_sheet(name)
+
+    def rename_sheet(self, old, new):
+        try:
+            self.wb.rename_sheet(old, new)
+        except ValueError as exc:
+            raise VbaError(1004, str(exc))
+        if self.active == old:
+            self.active = new
+
+    def move_sheet(self, name, index):
+        s = self._sheet(name)
+        self.wb.sheets.remove(s)
+        self.wb.sheets.insert(min(index, len(self.wb.sheets)), s)
+
+    def value(self, sheet, r, c):
+        v = self._sheet(sheet)._value(r, c)
+        return None if v is BLANK else v
+
+    def text(self, sheet, r, c):
+        return self._sheet(sheet).text(r, c)
+
+    def source(self, sheet, r, c):
+        return self._sheet(sheet).source(r, c)
+
+    def set_sources(self, sheet, cells):
+        s = self._sheet(sheet)
+        for r, c, text in cells:
+            s.set_cell(r, c, text)
+
+    def used_extent(self, sheet):
+        s = self._sheet(sheet)
+        if not s.sources:
+            return 0, 0
+        return (max(r for r, _c in s.sources) + 1,
+                max(c for _r, c in s.sources) + 1)
+
+    def get_format(self, sheet, r, c):
+        return dict(self.formats.get((sheet, r, c), {}))
+
+    def set_format(self, sheet, cells, props):
+        for r, c in cells:
+            f = self.formats.setdefault((sheet, r, c), {})
+            for k, v in props.items():
+                if v is None:
+                    f.pop(k, None)
+                else:
+                    f[k] = v
+
+    def clear_formats(self, sheet, cells):
+        for r, c in cells:
+            self.formats.pop((sheet, r, c), None)
+
+    def set_note(self, sheet, r, c, text):
+        self.notes[(sheet, r, c)] = text
+
+    def column_width(self, sheet, c):
+        return self.widths.get((sheet, c), 8.43)
+
+    def set_column_width(self, sheet, c, width):
+        self.widths[(sheet, c)] = width
+
+    def row_height(self, sheet, r):
+        return self.heights.get((sheet, r), 15.0)
+
+    def set_row_height(self, sheet, r, height):
+        self.heights[(sheet, r)] = height
+
+    def _move_block(self, sheet, mapping):
+        s = self._sheet(sheet)
+        old = dict(s.sources)
+        for (r, c) in list(old):
+            s.set_cell(r, c, "")
+        for (r, c), text in old.items():
+            new = mapping(r, c)
+            if new is not None:
+                s.set_cell(new[0], new[1], text)
+
+    def insert_rows(self, sheet, r, n):
+        self._move_block(sheet, lambda rr, cc: (rr + n if rr >= r else rr,
+                                                cc))
+
+    def delete_rows(self, sheet, r, n):
+        self._move_block(sheet, lambda rr, cc: None if r <= rr < r + n
+                         else (rr - n if rr >= r + n else rr, cc))
+
+    def insert_cols(self, sheet, c, n):
+        self._move_block(sheet, lambda rr, cc: (rr, cc + n if cc >= c
+                                                else cc))
+
+    def delete_cols(self, sheet, c, n):
+        self._move_block(sheet, lambda rr, cc: None if c <= cc < c + n
+                         else (rr, cc - n if cc >= c + n else cc))
+
+    def selection(self):
+        if self.sel is None or self.sel[0] != self.active_sheet():
+            return (self.active_sheet(), 0, 0, 0, 0, 0, 0)
+        return self.sel
+
+    def select(self, sheet, r1, c1, r2, c2, ar, ac):
+        self.active = sheet
+        self.sel = (sheet, r1, c1, r2, c2, ar, ac)
+
+    def msgbox(self, text, buttons, title):
+        self.messages.append(text)
+        if self._msgbox is not None:
+            return self._msgbox(text, buttons, title)
+        return 1 if buttons & 7 in (0, 1) else 6
+
+    def inputbox(self, prompt, title, default):
+        if self._inputbox is not None:
+            return self._inputbox(prompt, title, default)
+        if self.inputs:
+            return self.inputs.pop(0)
+        return default
+
+    def evaluate(self, sheet, formula):
+        return run_formula(self._sheet(sheet), formula)
+
+    def function(self, name):
+        s = self._sheet(self.active_sheet())
+        ns = s._build_eval_ns()
+        fn = ns.get(name) or ns.get(name.upper())
+        return fn if callable(fn) else None
+
+    def workbook_name(self):
+        return self.name

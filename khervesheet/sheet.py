@@ -3458,6 +3458,10 @@ class SheetWidget(CellValues, QWidget):
             return self._eval_ns
         self._eval_ns = build_namespace(self)
         self._eval_ns_lower = lower_names(self._eval_ns)
+        # the workbook's VBA Functions, callable as in Excel (=MyUdf(A1))
+        hook = getattr(self.window(), "_install_vba_udfs", None)
+        if hook is not None:
+            hook(self)
         return self._eval_ns
 
     # Names that look like cell refs but are functions (see core.compiler).

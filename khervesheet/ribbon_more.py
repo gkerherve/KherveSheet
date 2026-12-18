@@ -200,6 +200,14 @@ def view(rb, b, w, ic, grid, heads) -> None:
               lambda: zoom_to_selection(w))])
     vw.add_group("Window", large=[
         b.act("New\nWindow", ic("mdi.dock-window"), w._new_window)])
+    vw.add_group("Macros", large=[
+        b.act("Macros", ic("mdi.script-text-play-outline"), w._open_macros,
+              tip="View, run, create or delete the workbook's VBA macros "
+                  "(Alt+F8)"),
+        b.act("Visual\nBasic", ic("mdi.code-braces-box"),
+              w._open_vba_editor,
+              tip="Open the Visual Basic editor to write or change "
+                  "macros (Alt+F11)")])
 
 
 def _check(act: QAction, text: str, key: str = "") -> QCheckBox:

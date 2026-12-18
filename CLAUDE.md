@@ -151,6 +151,21 @@ into a new module and import.
     know belongs in these descriptions.
   - `peakfit.py`     — Qt-free lmfit peak-fitting core shared by
     `FittingDialog` and the tool layer.
+  - `core/vba/` — Excel VBA macros with **no Qt**: `extract` (modules out of
+    an .xlsm/.xls, MS-OVBA compression), `cfb` (compound-file reader/writer),
+    `lexer`/`parser`/`interp` (the language: Variants, ByRef, On Error,
+    classes, Collection/Dictionary), `builtins` (~120 VBA functions),
+    `excel`/`excel_range` (Application, Workbook, Worksheet, Range … over an
+    abstract `Host`, 0-based), `engine_host` (Host over `core.engine`),
+    `project_writer` + `package` (write vbaProject.bin and an .xlsm).
+    `install_udfs` puts public VBA Functions into a formula namespace.
+  - `vba_host.py`   — `DesktopHost`: the Host over the live grid; a macro's
+    writes become one `_BulkWriteUndo` macro on the undo stack.
+  - `macros.py`     — `MacroProject` (the window's modules, kept in
+    `.ksheet` attr `vba_project` and written into .xlsm on export), the
+    Macros dialog (Alt+F8), the Visual Basic editor (Alt+F11, Immediate
+    window), run/compile error dialogs. Code edits are `MacroCodeCmd`s.
+    Opening a file never runs a macro (no Workbook_Open).
 - `requirements.txt`, `LICENSE` (GPL-3.0).
 - Packaging — one PyInstaller spec, two platform tails:
   - `KherveSheet.spec` — shared Analysis; branches on `sys.platform` for

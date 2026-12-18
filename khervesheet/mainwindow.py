@@ -492,6 +492,14 @@ class MainWindow(QMainWindow):
         tools_menu.addSeparator()
         tools_menu.addAction("Curve Fitting\u2026", self._open_fitting)
         tools_menu.addAction("Solver\u2026", self._open_solver)
+        tools_menu.addSeparator()
+        # Excel's macros: View Macros (Alt+F8), the VBA editor (Alt+F11).
+        macro_menu = tools_menu.addMenu("Macro")
+        macro_menu.addAction("Macros\u2026\tAlt+F8", self._open_macros)
+        macro_menu.addAction("Visual Basic Editor\tAlt+F11",
+                             self._open_vba_editor)
+        QShortcut(QKeySequence("Alt+F8"), self, self._open_macros)
+        QShortcut(QKeySequence("Alt+F11"), self, self._open_vba_editor)
 
         # ── AI ───────────────────────────────────────────────────────
         ai_menu = mb.addMenu("&AI")
@@ -1028,6 +1036,8 @@ class MainWindow(QMainWindow):
         Returns True if the caller may proceed (saved or discarded),
         False if the user cancelled.
         """
+        from . import macros
+        macros._commit_editor(self)       # code typed in the VBA editor
         if self._undo_stack.isClean():
             return True
         reply = QMessageBox.question(
@@ -1066,6 +1076,8 @@ class MainWindow(QMainWindow):
         self._current_file = None
         if getattr(self, "_recent_bar", None) is not None:
             self._recent_bar.refresh()
+        from . import macros
+        macros.set_project(self, None)
         # Reset workbook
         wb = WorkbookWidget()
         self._replace_workbook(wb)
@@ -1324,8 +1336,14 @@ class MainWindow(QMainWindow):
         """Load a file by its extension (.ksheet / .csv / .xlsx / .xlsm).
         Returns True if the extension was recognised and loaded."""
         low = path.lower()
+        if low.endswith(self._OPENABLE_EXTS):
+            from . import macros
+            macros.set_project(self, None)   # the file brings its own
         if low.endswith(".ksheet"):
             self._load_ksheet(path)
+            from . import macros
+            if macros.project(self):
+                macros.sync_udfs(self)
         elif low.endswith(".csv"):
             self._load_csv(path)
         elif low.endswith((".xlsx", ".xlsm")):
@@ -1510,10 +1528,31 @@ class MainWindow(QMainWindow):
             self._save_to_csv(path)
 
     def _export_excel(self):
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export Excel", "", "Excel Files (*.xlsx)")
-        if path:
-            self._save_to_excel(path)
+        from . import macros
+        has_macros = bool(macros.project(self))
+        filters = ("Excel Macro-Enabled Workbook (*.xlsm);;"
+                   "Excel Workbook (*.xlsx)" if has_macros else
+                   "Excel Workbook (*.xlsx);;"
+                   "Excel Macro-Enabled Workbook (*.xlsm)")
+        path, chosen = QFileDialog.getSaveFileName(
+            self, "Export Excel", "", filters)
+        if not path:
+            return
+        if not path.lower().endswith((".xlsx", ".xlsm")):
+            path += ".xlsm" if "xlsm" in chosen else ".xlsx"
+        if has_macros and path.lower().endswith(".xlsx"):
+            # Excel's own warning: a plain workbook cannot hold macros.
+            ans = QMessageBox.question(
+                self, "Export Excel",
+                "This workbook has macros, which an .xlsx file cannot "
+                "keep.\n\nSave it as a macro-enabled workbook (.xlsm) "
+                "instead?", QMessageBox.Yes | QMessageBox.No |
+                QMessageBox.Cancel, QMessageBox.Yes)
+            if ans == QMessageBox.Cancel:
+                return
+            if ans == QMessageBox.Yes:
+                path = path[:-5] + ".xlsm"
+        self._save_to_excel(path)
 
     # ── CSV I/O ──────────────────────────────────────────────────────
     def _load_csv(self, path: str):
@@ -1591,6 +1630,10 @@ class MainWindow(QMainWindow):
             from .excel_import import load_xlsx
             n = load_xlsx(self, path)
             self._status_msg(f"Loaded {n} sheet(s) from {path}", 5000)
+            # VBA macros come along (read, never run on opening).
+            from . import macros
+            from .core.vba.extract import codenames_from_package
+            macros.load_from_excel(self, path, codenames_from_package(path))
         except Exception as e:
             import traceback
             traceback.print_exc()
@@ -1619,6 +1662,9 @@ class MainWindow(QMainWindow):
                 self._workbook, path,
                 progress_cb=self._progress.setValue,
                 process_events=QApplication.processEvents)
+            if path.lower().endswith(".xlsm"):
+                from . import macros
+                macros.write_to_xlsm(self, path)
             self._status_msg(f"Exported to {path}", 5000)
         except Exception as e:
             QMessageBox.warning(self, "Export Error", str(e))
@@ -1648,6 +1694,11 @@ class MainWindow(QMainWindow):
                 f.attrs['version'] = 1
                 f.attrs['sheet_count'] = len(sheet_tabs)
 
+                # The workbook's VBA macros (code only; run on request).
+                from . import macros
+                proj = macros.project(self)
+                if proj.modules:
+                    f.attrs['vba_project'] = json.dumps(proj.to_dict())
                 # Orientation, paper, margins and fit print with the file.
                 if getattr(self, '_page_setup_state', None):
                     try:
@@ -1991,6 +2042,16 @@ class MainWindow(QMainWindow):
                     return
 
                 sheet_count = int(f.attrs['sheet_count'])
+                vba_raw = f.attrs.get('vba_project')
+                if vba_raw is not None:
+                    from . import macros
+                    try:
+                        macros.set_project(self, macros.MacroProject.from_dict(
+                            json.loads(vba_raw.decode('utf-8')
+                                       if isinstance(vba_raw, bytes)
+                                       else vba_raw)))
+                    except (ValueError, TypeError):
+                        pass
                 ps_raw = f.attrs.get('page_setup')
                 page_setup = {}
                 if ps_raw is not None:
@@ -4574,6 +4635,22 @@ class MainWindow(QMainWindow):
         s = self._active_sheet()
         if s:
             s._open_insert_function()
+
+    def _install_vba_udfs(self, sheet):
+        """A sheet's formula namespace was built: add the VBA Functions."""
+        if getattr(self, "_macro_project", None):
+            from . import macros
+            macros.install_on(self, sheet)
+
+    def _open_macros(self):
+        """View ▸ Macros (Alt+F8): run, edit, create or delete one."""
+        from . import macros
+        macros.open_macros_dialog(self)
+
+    def _open_vba_editor(self):
+        """The Visual Basic editor (Alt+F11)."""
+        from . import macros
+        macros.open_editor(self)
 
     def _open_solver(self):
         """Open the Solver Parameters dialog (non-modal)."""
