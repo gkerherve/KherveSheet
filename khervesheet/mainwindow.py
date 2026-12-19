@@ -505,8 +505,12 @@ class MainWindow(QMainWindow):
         macro_menu.addSeparator()
         macro_menu.addAction("Visual Basic Editor\tAlt+F11",
                              self._open_vba_editor)
+        macro_menu.addAction("Python Editor\tAlt+Shift+F11",
+                             self._open_python_editor)
         QShortcut(QKeySequence("Alt+F8"), self, self._open_macros)
         QShortcut(QKeySequence("Alt+F11"), self, self._open_vba_editor)
+        QShortcut(QKeySequence("Alt+Shift+F11"), self,
+                  self._open_python_editor)
 
         # ── AI ───────────────────────────────────────────────────────
         ai_menu = mb.addMenu("&AI")
@@ -1358,8 +1362,9 @@ class MainWindow(QMainWindow):
         else:
             return False
         self._current_file = path
-        from . import macro_recorder, macro_security
+        from . import macro_recorder, macro_security, python_macros
         macro_security.after_open(self, path)
+        python_macros.after_open(self, path)
         macro_recorder.install_shortcuts(self)
         if add_recent:
             self._add_recent(path)
@@ -1709,6 +1714,11 @@ class MainWindow(QMainWindow):
                 proj = macros.project(self)
                 if proj.modules:
                     f.attrs['vba_project'] = json.dumps(proj.to_dict())
+                # … and its Python modules (shared code, Python macros).
+                from . import python_macros
+                py_mods = python_macros.to_save(self)
+                if py_mods:
+                    f.attrs['py_modules'] = json.dumps(py_mods)
                 # Orientation, paper, margins and fit print with the file.
                 if getattr(self, '_page_setup_state', None):
                     try:
@@ -2062,6 +2072,15 @@ class MainWindow(QMainWindow):
                                        else vba_raw)))
                     except (ValueError, TypeError):
                         pass
+                py_raw = f.attrs.get('py_modules')
+                if py_raw is not None:
+                    from . import python_macros
+                    try:
+                        python_macros.load(self, json.loads(
+                            py_raw.decode('utf-8')
+                            if isinstance(py_raw, bytes) else py_raw))
+                    except (ValueError, TypeError):
+                        pass
                 ps_raw = f.attrs.get('page_setup')
                 page_setup = {}
                 if ps_raw is not None:
@@ -2164,6 +2183,10 @@ class MainWindow(QMainWindow):
                     # code it carries.
                     trusted = (self._confirm_python_trust(path)
                                if pending_python else False)
+                    if trusted:
+                        # the file's Python modules run before its cells
+                        from . import python_macros
+                        python_macros.load_on_open(self, sheet)
                     if pending_python and trusted:
                         for r, c, src in pending_python:
                             sheet._register_py_deps(r, c, src)
@@ -4656,6 +4679,12 @@ class MainWindow(QMainWindow):
         """View ▸ Macros (Alt+F8): run, edit, create or delete one."""
         from . import macros
         macros.open_macros_dialog(self)
+
+    def _open_python_editor(self):
+        """Developer ▸ Python: the workbook's Python modules and =PY
+        cells in one editor."""
+        from . import python_macros
+        python_macros.open_editor(self)
 
     def _open_vba_editor(self):
         """The Visual Basic editor (Alt+F11)."""

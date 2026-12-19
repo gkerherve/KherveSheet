@@ -270,6 +270,9 @@ class ButtonDialog(QDialog):
         try:
             from . import macros
             self._macro.addItems(macros.project(parent).macros())
+            from . import python_macros
+            self._macro.addItems(
+                [n for n, _m in python_macros.project(parent).macros()])
         except Exception:
             pass
         self._macro.setCurrentText(spec.get("macro", ""))

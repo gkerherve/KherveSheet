@@ -25,20 +25,18 @@ def _act(win, text, slot, tip="", checkable=False, icon=None):
 
 
 def actions(win, ic=None) -> dict:
-    """The window's Developer actions, made once."""
+    """The window's Developer actions, made once, with the tab's own
+    Excel-style icons (``excel_icons_dev``)."""
     acts = getattr(win, "_dev_actions", None)
     if acts is None:
         acts = _make(win)
-    if ic is not None:                  # the ribbon brings the icons
+        from .excel_icons_dev import PAINTERS
         for a in list(acts.values()) + acts["insert_menu"].actions():
             if not isinstance(a, QAction):
                 continue
-            name = a.property("icon_name")
-            if name and a.icon().isNull():
-                try:
-                    a.setIcon(ic(name))
-                except Exception:
-                    pass
+            paint = PAINTERS.get(a.property("icon_name"))
+            if paint is not None:
+                a.setIcon(paint())
     return acts
 
 
@@ -51,52 +49,52 @@ def _make(win) -> dict:
     acts["record"] = win._record_act = _act(
         win, "Record Macro", lambda: MR.toggle(win),
         "Record what you do as a VBA macro; click again to stop",
-        checkable=True, icon=icon("mdi.record-circle-outline"))
+        checkable=True, icon=icon("record"))
     acts["relative"] = win._relative_refs_act = _act(
         win, "Use Relative References", lambda: MR.explain_relative(win),
         "Record cells relative to the one selected when recording "
         "starts, so the macro works wherever it is run",
-        checkable=True, icon=icon("mdi.table-arrow-right"))
+        checkable=True, icon=icon("relative"))
     acts["security"] = _act(
         win, "Macro Security", lambda: _security(win),
         "Choose whether macros in opened workbooks may run",
-        icon=icon("mdi.shield-alert-outline"))
+        icon=icon("security"))
     acts["addins"] = _act(
         win, "Add-ins", lambda: _addins(win),
         "Macro workbooks whose macros and functions are always there",
-        icon=icon("mdi.puzzle-outline"))
+        icon=icon("addins"))
     acts["design"] = _act(
         win, "Design Mode", lambda: set_design_mode(
             win, acts["design"].isChecked()),
         "Clicks select controls and buttons instead of working them; "
         "double-click one to format it",
-        checkable=True, icon=icon("mdi.ruler-square-compass"))
+        checkable=True, icon=icon("design"))
     acts["properties"] = _act(
         win, "Properties", lambda: properties(win),
         "Format the control or button in the selected cell",
-        icon=icon("mdi.tune-variant"))
+        icon=icon("properties"))
     acts["view_code"] = _act(
         win, "View Code", lambda: view_code(win),
         "Show the macro the selected control runs (a new one if it has "
-        "none)", icon=icon("mdi.code-tags"))
+        "none)", icon=icon("view_code"))
     menu = QMenu(win)
     menu.addSection("Form Controls")
     for text, slot, name in (
-            ("Button", win._insert_button, "mdi.gesture-tap-button"),
+            ("Button", win._insert_button, "button"),
             ("Combo Box (Dropdown)", win._insert_dropdown,
-             "mdi.form-dropdown"),
+             "dropdown"),
             ("Check Box", win._insert_checkbox,
-             "mdi.checkbox-marked-outline"),
+             "checkbox"),
             ("Spin Button", lambda: FC.insert(win, "spin"),
-             "mdi.plus-minus-box"),
+             "spin"),
             ("List Box", lambda: FC.insert(win, "list"),
-             "mdi.format-list-bulleted-square"),
+             "list"),
             ("Option Button", lambda: FC.insert(win, "option"),
-             "mdi.radiobox-marked"),
+             "option"),
             ("Group Box", lambda: FC.insert(win, "group"),
-             "mdi.select-group"),
+             "group"),
             ("Scroll Bar", lambda: FC.insert(win, "scroll"),
-             "mdi.pan-horizontal")):
+             "scroll")):
         a = menu.addAction(text)
         a.setProperty("icon_name", name)
         a.triggered.connect(lambda _=False, s=slot: s())
@@ -104,16 +102,16 @@ def _make(win) -> dict:
     from . import xml_maps as XM
     for key, text, slot, tip, name in (
             ("xml_source", "Source", XM.source_dialog,
-             "The workbook's XML maps", "mdi.file-tree-outline"),
+             "The workbook's XML maps", "xml_source"),
             ("xml_props", "Map Properties", XM.map_properties,
-             "How the selected map refreshes", "mdi.map-outline"),
+             "How the selected map refreshes", "xml_props"),
             ("xml_refresh", "Refresh Data", XM.refresh,
-             "Read the mapped XML file again", "mdi.refresh"),
+             "Read the mapped XML file again", "xml_refresh"),
             ("xml_import", "Import", XM.import_xml,
              "Read an XML file into the sheet as a mapped table",
-             "mdi.file-import-outline"),
+             "xml_import"),
             ("xml_export", "Export", XM.export_xml,
-             "Write the mapped range out as XML", "mdi.file-export-outline")):
+             "Write the mapped range out as XML", "xml_export")):
         acts[key] = _act(win, text, lambda s=slot: s(win), tip,
                          icon=icon(name))
     return acts

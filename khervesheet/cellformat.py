@@ -265,6 +265,13 @@ class CellFormatDelegate(QStyledItemDelegate):
         # A Python cell's value sits right of its PY tag; an object or
         # an error is drawn as a chip instead of plain text.
         key = (index.row(), index.column())
+        # Text too wide for a column whose neighbour is filled is cut at
+        # the cell's edge, as in Excel ("Large or"): Qt would wrap it at
+        # the spaces and show one line of the middle, or add an ellipsis.
+        cf = self._formats.get(key)
+        if not (cf and cf.wrap_text):
+            option.features &= ~QStyleOptionViewItem.WrapText
+            option.textElideMode = Qt.ElideNone
         if key not in self._buttons:
             self._keep_readable(option)
         if self._is_py(key):
@@ -684,15 +691,17 @@ class CellFormatDelegate(QStyledItemDelegate):
         text = index.data(Qt.DisplayRole)
         if not text:
             return
+        tag = 0                      # a =PY cell's text starts after its tag
         if self._is_py((row, col)):
-            from .py_look import chip_kind
+            from .py_look import chip_kind, tag_width
             if chip_kind(text):
                 return               # the chip is elided in the cell
+            tag = tag_width(self._py_loops.get((row, col)))
 
         # Measure text width.
         font = index.data(Qt.FontRole) or option.font
         fm = QFontMetrics(font)
-        text_w = fm.horizontalAdvance(text)
+        text_w = fm.horizontalAdvance(text) + tag
         cell_w = option.rect.width() - 6  # 3px padding each side
 
         if text_w <= cell_w:
@@ -716,6 +725,7 @@ class CellFormatDelegate(QStyledItemDelegate):
         painter.save()
         overflow_rect = QRect(option.rect)
         overflow_rect.setWidth(total_w)
+        overflow_rect.setLeft(overflow_rect.left() + tag)
         painter.setClipRect(overflow_rect)
         # Fill background (use cell bg or white).
         bg = index.data(Qt.BackgroundRole)

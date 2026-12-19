@@ -604,6 +604,9 @@ class ControlDialog(QDialog):
             try:
                 from . import macros
                 self.macro.addItems(macros.project(win).macros())
+                from . import python_macros
+                self.macro.addItems(
+                    [n for n, _m in python_macros.project(win).macros()])
             except Exception:
                 pass
             self.macro.setCurrentText(spec.get("macro", ""))

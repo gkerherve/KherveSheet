@@ -200,11 +200,12 @@ def view(rb, b, w, ic, grid, heads) -> None:
               lambda: zoom_to_selection(w))])
     vw.add_group("Window", large=[
         b.act("New\nWindow", ic("mdi.dock-window"), w._new_window)])
+    from . import excel_icons_dev as xd
     vw.add_group("Macros", large=[
-        b.act("Macros", ic("mdi.script-text-play-outline"), w._open_macros,
+        b.act("Macros", xd.macros(), w._open_macros,
               tip="View, run, create or delete the workbook's VBA macros "
                   "(Alt+F8)"),
-        b.act("Visual\nBasic", ic("mdi.code-braces-box"),
+        b.act("Visual\nBasic", xd.visual_basic(),
               w._open_vba_editor,
               tip="Open the Visual Basic editor to write or change "
                   "macros (Alt+F11)")])
@@ -213,19 +214,24 @@ def view(rb, b, w, ic, grid, heads) -> None:
 def developer(rb, b, w, ic, xh) -> None:
     """Excel's Developer tab: Code, Add-ins, Controls and XML."""
     from . import developer as D
-    acts = D.actions(w, ic)
+    from . import excel_icons_dev as xd
+    acts = D.actions(w)
     dv = rb.add_tab("Developer")
     dv.add_group("Code", large=[
-        (b.act("Visual Basic", ic("mdi.code-braces-box"),
+        (b.act("Visual Basic", xd.visual_basic(),
                w._open_vba_editor,
                tip="Open the Visual Basic editor to write or change "
                    "macros (Alt+F11)"), "Visual\nBasic"),
-        b.act("Macros", ic("mdi.script-text-play-outline"), w._open_macros,
-              tip="View, run, create or delete the workbook's VBA macros "
-                  "(Alt+F8)")],
+        b.act("Python", xd.python_editor(), w._open_python_editor,
+              tip="The workbook's Python: shared modules, Python macros "
+                  "and every =PY cell, with a console; convert VBA to "
+                  "Python and back"),
+        b.act("Macros", xd.macros(), w._open_macros,
+              tip="View, run, create or delete the workbook's VBA and "
+                  "Python macros (Alt+F8)")],
         rows=[[acts["record"]], [acts["relative"]], [acts["security"]]])
     dv.add_group("Add-ins", large=[acts["addins"]])
-    insert = b.menu_act("Insert", ic("mdi.form-select"),
+    insert = b.menu_act("Insert", xd.insert_controls(),
                         acts["insert_menu"])
     insert.setToolTip("Put a form control in the selected cell: button, "
                       "check box, spin button, list box, option button, "

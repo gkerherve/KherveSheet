@@ -172,6 +172,13 @@ into a new module and import.
     `Host.tables`; the desktop's table menu runs the same functions),
     `record` (the macro recorder's writer: sheet state before/after →
     VBA statements, absolute or relative to the start cell).
+    `pyxl` (Excel's objects and VBA's functions for Python: `install(g)`
+    puts them in a namespace's builtins, `running(g, interp)` binds
+    Range/Cells/ActiveSheet to a host for a macro run), `to_python`
+    (VBA → Python, comments kept, ByRef args returned, TODO lines for
+    GoTo/files) and `from_python` (Python → VBA for code VBA can
+    express). `tests/test_python_dev.py` runs every converted macro on
+    the engine against the original.
     `install_udfs` puts public VBA Functions into a formula namespace.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).
@@ -201,6 +208,14 @@ into a new module and import.
   - `form_controls.py` — in-cell spin button, scroll bar, option button
     (grouped by cell link), list box, group box; `sheet._cell_controls`,
     `ControlCmd` undo, Format Control dialog, saved in insert-ops data.
+  - `python_macros.py` — the workbook's Python modules (`.ksheet` attr
+    `py_modules`, `PyModulesCmd` undo; a file's modules wait for trust,
+    then run before its =PY cells): shared code for =PY cells, and
+    Python macros (no-argument functions, listed in Alt+F8, one undo
+    step per run through `DesktopHost`). `from_vba` / `to_vba` convert.
+  - `python_editor.py` — Developer ▸ Python (Alt+Shift+F11): modules and
+    every =PY cell by sheet, a console, From VBA / To VBA.
+  - `excel_icons_dev.py` — the Developer tab's painted icons.
   - `developer.py`  — the Developer tab's window actions (shared with
     Tools ▸ Macro), Design Mode, Properties, View Code.
   - `xml_maps.py` + `core/xml_maps.py` — XML Import (as a table with an

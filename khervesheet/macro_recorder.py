@@ -276,7 +276,9 @@ def recording(win) -> Optional[Recorder]:
 
 def next_name(win) -> str:
     from . import macros
+    from . import python_macros
     taken = {m.split(".")[-1].lower() for m in macros.project(win).macros()}
+    taken |= {n.lower() for n, _m in python_macros.project(win).macros()}
     n = 1
     while f"macro{n}" in taken:
         n += 1
@@ -304,6 +306,7 @@ class RecordMacroDialog(QDialog):
         self.store = QComboBox()
         self.store.addItem("This Workbook", "workbook")
         self.store.addItem("Personal Macro Workbook", "personal")
+        self.store.addItem("This Workbook, as Python", "python")
         self.store.setToolTip(
             "The Personal Macro Workbook is kept with kSheet, so its "
             "macros are there in every workbook (Developer ▸ Add-ins)")
@@ -365,6 +368,12 @@ def stop(win) -> Optional[str]:
     win._recorder = None
     code = rec.stop()
     _indicate(win, False)
+    if rec.store == "python":
+        _store_python(win, rec.name, code)
+        win._status_msg(f"Recorded {rec.name} as Python "
+                        f"({len(rec.lines)} statements). Alt+F8 runs it, "
+                        f"Developer ▸ Python shows the code.", 8000)
+        return code
     if rec.store == "personal":
         from . import addins
         addins.append_personal(code)
@@ -424,6 +433,28 @@ def _store(win, name, code):
         ed.reload()
 
 
+def _store_python(win, name, code):
+    """The recorded Sub converted to Python, appended to the Python
+    module "Recorded" (one undo step)."""
+    from . import python_macros as PM
+    from .core.vba.to_python import convert
+    py = convert(code, name).code
+    body = "\n".join(ln for ln in py.split("\n")
+                     if not (ln.startswith("# ") and not ln.startswith(
+                         "# Keyboard")) or ln.startswith("    ")).strip()
+    PM.commit_editor(win)
+    proj = PM.project(win)
+    before = PM.snapshot(proj)
+    mod = proj.module("Recorded")
+    if mod is None:
+        mod = PM.PyModule("Recorded", '"""Macros recorded with Developer '
+                          '▸ Record Macro."""\n')
+        proj.modules.append(mod)
+    mod.code = mod.code.rstrip("\n") + "\n\n\n" + body + "\n"
+    proj.trusted = True
+    PM.push_change(win, before, f"Record macro {name}")
+
+
 def _indicate(win, on):
     """The ribbon button's text and the status-bar Stop square."""
     act = getattr(win, "_record_act", None)
@@ -431,6 +462,8 @@ def _indicate(win, on):
         act.setText("Stop Recording" if on else "Record Macro")
         act.setIconText("Stop Recording" if on else "Record Macro")
         act.setChecked(on)
+        from .excel_icons_dev import record_macro, stop_recording
+        act.setIcon(stop_recording() if on else record_macro())
     btn = getattr(win, "_record_status", None)
     if btn is None and on:
         btn = win._record_status = QToolButton()

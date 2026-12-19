@@ -203,6 +203,9 @@ def set_project(win, proj: Optional[MacroProject]):
     cancel(win, "Macro recording stopped: another workbook was opened")
     win._macro_project = proj or MacroProject()
     win._macros_blocked = False         # macro_security.after_open decides
+    if proj is None:                    # a new or another workbook
+        from . import python_macros
+        python_macros.set_project(win, None)
     sync_udfs(win, recalc=proj is not None)
     ed = getattr(win, "_vba_editor", None)
     if ed is not None:
@@ -290,6 +293,10 @@ def run_macro(win, name: str) -> bool:
     from .core.vba.interp import AbortSignal
     from .vba_host import DesktopHost
     from .macro_security import refuse
+    from . import python_macros
+    if not find_proc(project(win), name)[0] and \
+            python_macros.has_macro(win, name):
+        return python_macros.run_macro(win, name)
     if refuse(win):
         return False
     proj = project(win)
@@ -502,6 +509,12 @@ class MacrosDialog(QDialog):
                 if n not in names]
         except Exception:
             pass
+        try:                    # the workbook's Python macros
+            from . import python_macros
+            names += [n for n, _m in python_macros.project(self.win).macros()
+                      if n not in names]
+        except Exception:
+            pass
         self.list.addItems(names)
         if names:
             self.list.setCurrentRow(0)
@@ -515,6 +528,12 @@ class MacrosDialog(QDialog):
         self._typed(text)
         proj = project(self.win)
         mod, line = find_proc(proj, text) if text else (None, None)
+        if mod is None and text:
+            from . import python_macros
+            pmod, _l = python_macros.project(self.win).find(text)
+            if pmod is not None:
+                self.desc.setText(f"Python, in module {pmod.name}")
+                return
         self.desc.setText(f"In module {mod.name}" if mod else "")
 
     def _typed(self, text):
@@ -537,6 +556,13 @@ class MacrosDialog(QDialog):
     def _edit(self):
         name = self.name.text().strip()
         mod, line = find_proc(project(self.win), name)
+        if mod is None:
+            from . import python_macros
+            pmod, pline = python_macros.project(self.win).find(name)
+            if pmod is not None:
+                self.accept()
+                python_macros.open_editor(self.win, pmod.name, pline + 1)
+                return
         self.accept()
         open_editor(self.win, mod.name if mod else None,
                     (line + 1) if line is not None else None)
@@ -562,6 +588,11 @@ class MacrosDialog(QDialog):
         proj = project(self.win)
         mod, _line = find_proc(proj, name)
         if mod is None:
+            from . import python_macros
+            if python_macros.project(self.win).find(name)[0] is not None:
+                QMessageBox.information(
+                    self, "Macro", f"'{name}' is a Python macro: delete "
+                    f"its def in the Python editor (Edit).")
             return
         if QMessageBox.question(self, "Macro",
                                 f"Delete macro '{name}'?") != \
@@ -764,6 +795,9 @@ class VbaEditor(QMainWindow):
             "Check every module for syntax errors")
         act("Macros", "mdi.format-list-bulleted", self.macros_dialog,
             None, "The Macros dialog (Alt+F8)")
+        tb.addSeparator()
+        act("To Python", "mdi.language-python", self.to_python, None,
+            "Convert this module into a Python module (the VBA stays)")
 
         split = QSplitter(Qt.Horizontal, self)
         self.tree = QTreeWidget()
@@ -958,6 +992,24 @@ class VbaEditor(QMainWindow):
 
     def macros_dialog(self):
         open_macros_dialog(self.win)
+
+    def to_python(self):
+        """This module as a new Python module, opened in the Python
+        editor."""
+        self.commit()
+        mod = self.current
+        if mod is None or not mod.code.strip():
+            return
+        from . import python_macros
+        made = python_macros.from_vba(self.win, project(self.win).modules,
+                                      only=[mod.name])
+        if not made:
+            return
+        name, todos = made[0]
+        ed = python_macros.open_editor(self.win, module=name)
+        ed._print(f"VBA {mod.name} → Python {name}" + (
+            f" ({todos} place{'s' if todos != 1 else ''} marked TODO)"
+            if todos else ""))
 
     def immediate(self):
         text = self.input.text().strip()
