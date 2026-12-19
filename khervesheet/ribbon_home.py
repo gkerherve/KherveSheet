@@ -222,7 +222,7 @@ def build_home(rb, b, w, ic, accent, ico) -> None:
         b.menu_act("Conditional\nFormatting", xh.conditional_formatting(),
                    cond_menu(w)),
         b.menu_act("Format\nas Table", xh.format_as_table(),
-                   w._table_design_menu),
+                   _format_as_table_menu(w)),
         b.act("Cell\nStyles", xh.cell_styles(), fmt_cells)])
 
     # ── Cells ───────────────────────────────────────────────────────
@@ -611,3 +611,8 @@ def _track_number_format(w, combo: QComboBox) -> None:
     timer.setInterval(300)
     timer.timeout.connect(refresh)
     timer.start()
+
+
+def _format_as_table_menu(w):
+    from .tables_ui import format_menu
+    return format_menu(w)

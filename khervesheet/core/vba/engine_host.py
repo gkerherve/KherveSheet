@@ -11,6 +11,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 from __future__ import annotations
 
+from .. import tables
 from ..compiler import run_formula
 from ..values import BLANK
 from .excel import Host
@@ -133,7 +134,7 @@ class EngineHost(Host):
     def set_row_height(self, sheet, r, height):
         self.heights[(sheet, r)] = height
 
-    def _move_block(self, sheet, mapping):
+    def _move_cells(self, sheet, mapping):
         s = self._sheet(sheet)
         old = dict(s.sources)
         for (r, c) in list(old):
@@ -143,21 +144,66 @@ class EngineHost(Host):
             if new is not None:
                 s.set_cell(new[0], new[1], text)
 
+    def _move_block(self, sheet, mapping, axis=None, at=0, n=0):
+        with self._quiet():
+            self._move_cells(sheet, mapping)
+        if axis:
+            tables.shift(self._sheet(sheet)._tables, axis, at, n)
+            self.tables_changed(sheet)
+
     def insert_rows(self, sheet, r, n):
         self._move_block(sheet, lambda rr, cc: (rr + n if rr >= r else rr,
-                                                cc))
+                                                cc), "row", r, n)
 
     def delete_rows(self, sheet, r, n):
         self._move_block(sheet, lambda rr, cc: None if r <= rr < r + n
-                         else (rr - n if rr >= r + n else rr, cc))
+                         else (rr - n if rr >= r + n else rr, cc),
+                         "row", r, -n)
 
     def insert_cols(self, sheet, c, n):
         self._move_block(sheet, lambda rr, cc: (rr, cc + n if cc >= c
-                                                else cc))
+                                                else cc), "col", c, n)
 
     def delete_cols(self, sheet, c, n):
         self._move_block(sheet, lambda rr, cc: None if c <= cc < c + n
-                         else (rr, cc - n if cc >= c + n else cc))
+                         else (rr, cc - n if cc >= c + n else cc),
+                         "col", c, -n)
+
+    def _quiet(self):
+        """Moving cells is not typing: no table AutoExpansion."""
+        wb = self.wb
+
+        class _Quiet:
+            def __enter__(self):
+                self.was = wb.autoexpand
+                wb.autoexpand = False
+
+            def __exit__(self, *exc):
+                wb.autoexpand = self.was
+        return _Quiet()
+
+    def insert_cells(self, sheet, r1, c1, r2, c2, shift):
+        with self._quiet():
+            super().insert_cells(sheet, r1, c1, r2, c2, shift)
+
+    def delete_cells(self, sheet, r1, c1, r2, c2, shift):
+        with self._quiet():
+            super().delete_cells(sheet, r1, c1, r2, c2, shift)
+
+    # ── Excel tables ─────────────────────────────────────────────────
+    def tables(self, sheet):
+        return self._sheet(sheet)._tables
+
+    def all_tables(self):
+        return [(n, t) for _s, n, t in self.wb.all_tables()]
+
+    def tables_changed(self, sheet, gone=()):
+        with self.wb._collect():
+            self.wb.tables_changed(self._sheet(sheet), gone=gone)
+
+    def formulas(self, sheet):
+        s = self._sheet(sheet)
+        return [(r, c, f) for (r, c), f in sorted(s._cell_formulas.items())]
 
     def selection(self):
         if self.sel is None or self.sel[0] != self.active_sheet():

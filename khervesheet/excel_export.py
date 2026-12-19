@@ -318,6 +318,8 @@ def export_workbook(workbook_widget, path: str,
                  for si in sheet_indices]
     layer = xlsx_layer.Writer(wb)
     drawings = {}
+    from .core.tables import file_form
+    all_tables = workbook_widget.all_tables()
 
     for out_i, (sheet, ws) in enumerate(sheets_ws):
         name = ws.title
@@ -362,6 +364,8 @@ def export_workbook(workbook_widget, path: str,
                 fm = formulas.get((r, c), "")
                 value = cell_value(sheet, r, c, raw, nf, box)
                 if fm and _is_excel_compatible(fm):
+                    if all_tables:
+                        fm = file_form(fm, all_tables, sheet, r, c)
                     val = _formula_for_excel(_rename_refs(fm, renames))
                 else:
                     val = value

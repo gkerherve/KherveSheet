@@ -169,9 +169,15 @@ def _write_print_area(ws, sheet) -> None:
         ws.print_area = _rng({"r1": r1, "c1": c1, "r2": r2, "c2": c2})
 
 
+def _write_tables(ws, sheet) -> None:
+    from .core.xlsx import write_tables
+    write_tables(ws, getattr(sheet, "_tables", None))
+
+
 def write_features(ws, sheet) -> None:
     for fn in (_write_notes, _write_links, _write_dropdowns, _write_cond,
-               _write_hidden, _write_filter, _write_print_area):
+               _write_hidden, _write_filter, _write_print_area,
+               _write_tables):
         try:
             fn(ws, sheet)
         except Exception:
@@ -324,8 +330,17 @@ def _read_print_area(sheet, ws) -> None:
         sheet._print_area = (b["r1"], b["r2"], b["c1"], b["c2"])
 
 
+def _read_tables(sheet, ws) -> None:
+    from .core.xlsx import tables_from_ws
+    specs = tables_from_ws(ws)
+    if specs and hasattr(sheet, "_tables"):
+        from .tables_ui import load
+        load(sheet, specs)
+
+
 def read_features(sheet, ws, palette=None) -> None:
-    for fn, args in ((_read_links, ()), (_read_dropdowns, ()),
+    for fn, args in ((_read_tables, ()), (_read_links, ()),
+                     (_read_dropdowns, ()),
                      (_read_cond, (palette,)), (_read_hidden, ()),
                      (_read_filter, ()), (_read_print_area, ())):
         try:

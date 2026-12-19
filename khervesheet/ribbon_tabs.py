@@ -151,8 +151,8 @@ def build_ribbon(win) -> Ribbon:
     # ── Insert ──────────────────────────────────────────────────────
     ins = rb.add_tab("Insert")
     ins.add_group("Tables", large=[
-        b.menu_act("Table", xh.table(),
-                   w._table_design_menu),
+        b.act("Table", xh.table(), lambda: _insert_table(w),
+              tip="Create Table (Ctrl+T)"),
         b.act("Pivot /\nTranspose", xh.pivot(),
               w._transpose_selection)])
     ins.add_group("Illustrations", large=[
@@ -399,3 +399,8 @@ def _keep_shortcuts(w) -> None:
     for a in w.menuBar().actions():
         if a.menu():
             walk(a.menu())
+
+
+def _insert_table(w):
+    from .tables_ui import insert_table
+    insert_table(w)

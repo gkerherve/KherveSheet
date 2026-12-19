@@ -107,6 +107,13 @@ CONSTANTS = {
     "xlanyvalue": 0, "xlbetween": 1, "xlvalidatelist": 3,
     "xlvalidalertstop": 1, "xlcellvalue": 1, "xlgreater": 5, "xlless": 6,
     "xlequal": 3, "xlexpression": 2,
+    "xlsrcexternal": 0, "xlsrcrange": 1, "xlsrcxml": 2, "xlsrcquery": 3,
+    "xlsrcmodel": 4, "xltotalscalculationnone": 0,
+    "xltotalscalculationsum": 1, "xltotalscalculationaverage": 2,
+    "xltotalscalculationcount": 3, "xltotalscalculationcountnums": 4,
+    "xltotalscalculationmin": 5, "xltotalscalculationmax": 6,
+    "xltotalscalculationstddev": 7, "xltotalscalculationvar": 8,
+    "xltotalscalculationcustom": 9,
 }
 
 

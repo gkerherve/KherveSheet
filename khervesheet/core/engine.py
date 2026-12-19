@@ -38,6 +38,7 @@ from .python import (  # noqa: F401 (is_python_source is re-exported)
 )
 from .refs import XREF_PATTERN, parse_cell_refs
 from .refs import letter_to_col_index
+from . import tables
 from .values import BLANK, CellValues
 
 Cell = Tuple[int, int]
@@ -91,6 +92,8 @@ class Sheet(CellValues):
         self.default_format = "General"
 
         self._cell_formulas: Dict[Cell, str] = {}
+        #: Excel tables (core.tables.Table) on this sheet.
+        self._tables: list = []
         self._dependents: Dict[Cell, set] = {}
         self._xref_cells: set = set()
         self._compiled_cache: dict = {}
@@ -141,8 +144,13 @@ class Sheet(CellValues):
         Returns what changed on screen, across the workbook:
         ``[(sheet name, row, col, text), …]``."""
         with self.workbook._collect() as changes:
+            grew = tables.grow_for_entry(self._tables, row, col, source) \
+                if self.workbook.autoexpand else None
             self._type(row, col, source or "")
             self._recalc_from_seeds([(row, col)])
+            if grew is not None or (self._tables and tables.table_at(
+                    self._tables, row, col)):
+                self.workbook.tables_changed(self, row, col, grew)
             self.workbook.refresh_cross_sheet()
         return changes
 
@@ -272,6 +280,7 @@ class Sheet(CellValues):
     # ── Dependencies ─────────────────────────────────────────────────
     def _register_deps(self, row, col, formula):
         self._unregister_deps(row, col)
+        formula = self._expand_tables(formula, row, col)
         for ref in parse_cell_refs(formula):
             self._dependents.setdefault(ref, set()).add((row, col))
         if XREF_PATTERN.search(formula or ""):
@@ -451,6 +460,9 @@ class Workbook:
         #: the sources the user trusts (None: all of them).
         self.python = None
         self.trusted: Optional[set] = None
+        #: Typing just below / right of a table makes it grow (Excel's
+        #: AutoExpansion); off while cells are being moved.
+        self.autoexpand = True
 
     # ── Python ───────────────────────────────────────────────────────
     def may_run(self, source: str) -> bool:
@@ -501,6 +513,107 @@ class Workbook:
 
     def sheet_names(self) -> List[str]:
         return [sheet.name for sheet in self.sheets]
+
+    # ── Excel tables ─────────────────────────────────────────────────
+    def all_tables(self) -> list:
+        """``[(sheet, sheet name, table)]`` across the workbook."""
+        return [(s, s.name, t) for s in self.sheets for t in s._tables]
+
+    def table(self, name: str):
+        for _s, _n, t in self.all_tables():
+            if t.name.lower() == str(name).lower():
+                return t
+        return None
+
+    def add_table(self, sheet: str, ref: str, name: Optional[str] = None,
+                  header: Optional[bool] = None,
+                  style: str = tables.DEFAULT_STYLE):
+        """Make ``ref`` (e.g. ``"A1:C9"``) on *sheet* a table, as Insert ▸
+        Table does; *header* None guesses.  Returns the Table."""
+        s = self.sheet_by_name(sheet)
+        if s is None:
+            raise KeyError(sheet)
+        (c1, r1), (c2, r2) = _range_bounds(ref, s)
+        if any(tables.overlaps(t, r1, c1, r2, c2) for t in s._tables):
+            raise ValueError("A table cannot overlap another table.")
+        taken = [t.name for _s, _n, t in self.all_tables()]
+        if name is None:
+            name = tables.unique_name(taken)
+        elif not tables.valid_name(name) or name.lower() in {
+                n.lower() for n in taken}:
+            raise ValueError(f"Not a valid table name: {name!r}")
+        if header is None:
+            header = tables.guess_header(
+                lambda r, c: None if s._value(r, c) is BLANK
+                else s._value(r, c), r1, c1, r2, c2)
+        with self._collect():
+            if not header:          # Excel inserts a header row above
+                self._push_down(s, r1, c1, c2)
+                r2 += 1
+            t = tables.Table(name, r1, c1, r2, c2, header=True, style=style)
+            t.columns = tables.unique_columns(
+                s.text(r1, c) for c in range(c1, c2 + 1))
+            for i, c in enumerate(range(c1, c2 + 1)):
+                if s.text(r1, c) != t.columns[i]:
+                    s._type(r1, c, t.columns[i])
+            s._tables.append(t)
+            self.tables_changed(s)
+        return t
+
+    def _push_down(self, s, r, c1, c2):
+        """Move cells from row *r* down one row in columns c1..c2."""
+        last = max([rr for (rr, cc) in s.sources if c1 <= cc <= c2]
+                   + [r])
+        for rr in range(last, r - 1, -1):
+            for c in range(c1, c2 + 1):
+                s._type(rr + 1, c, s.source(rr, c))
+        for c in range(c1, c2 + 1):
+            s._type(r, c, "")
+
+    def remove_table(self, name: str) -> None:
+        """Convert to Range: the cells stay, the table goes, and formulas
+        that named it get plain references (as in Excel)."""
+        for s, n, t in self.all_tables():
+            if t.name.lower() == name.lower():
+                edits = tables.unlist_edits(t, s, n, self.sheets)
+                s._tables.remove(t)
+                with self._collect():
+                    for sheet, r, c, g in edits:
+                        sheet._type(r, c, g)
+                    self.tables_changed(s, gone=[t.name])
+                return
+        raise KeyError(name)
+
+    def tables_changed(self, sheet=None, row=None, col=None, grew=None,
+                       gone=()):
+        """After a table was made, resized or renamed, or a cell in one
+        typed: column names follow the header cells, a grown table fills
+        its calculated columns, and formulas with structured references
+        are worked out again."""
+        renames = []
+        for s, _n, t in self.all_tables():
+            old = list(t.columns)
+            if tables.sync_columns(t, s.text):
+                renames += [(t, a, b) for a, b in zip(old, t.columns)
+                            if a != b]
+        if grew is not None and row is not None and \
+                grew.in_body(row, col):
+            for r, c, src in tables.calculated_fill(grew, sheet.source,
+                                                    row):
+                if not sheet.source(r, c):
+                    sheet._type(r, c, src)
+        for t, a, b in renames:
+            self._rename_column(t, a, b)
+        tables.refresh_formulas(self.sheets, gone)
+
+    def _rename_column(self, t, old, new):
+        for s in self.sheets:
+            for (r, c), f in list(s._cell_formulas.items()):
+                g = tables.rename_column_in_formula(f, t, old, new, s, r, c,
+                                                    s._tables)
+                if g != f:
+                    s.sources[(r, c)] = g
+                    s._cell_formulas[(r, c)] = g
 
     def range_values(self, ref: str, sheet: Optional[str] = None) -> list:
         """The values of a range such as ``B2:B20``, ``Sheet2!A1:C3`` or
@@ -556,10 +669,15 @@ class Workbook:
         finally:
             self._in_xref_refresh = False
 
-    def load(self, cells: Dict[str, Dict[Cell, str]]) -> None:
+    def load(self, cells: Dict[str, Dict[Cell, str]],
+             table_specs: Optional[Dict[str, list]] = None) -> None:
         """Fill sheets from saved sources, as opening a .ksheet does:
         values as they are, then formulas evaluated twice so formulas
-        that read other formulas settle."""
+        that read other formulas settle.  *table_specs*: sheet name →
+        ``[Table.to_dict()]``."""
+        for name, specs in (table_specs or {}).items():
+            sheet = self.sheet_by_name(name) or self.add_sheet(name)
+            sheet._tables = [tables.Table.from_dict(d) for d in specs]
         pending = []
         for name, sheet_cells in cells.items():
             sheet = self.sheet_by_name(name) or self.add_sheet(name)

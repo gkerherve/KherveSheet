@@ -84,6 +84,24 @@ class CellValues:
     def _workbook(self):
         return None
 
+    # ── Excel tables: structured references ──────────────────────────
+    def _table_entries(self):
+        """``[(sheet, sheet name, table)]`` the formulas here can name."""
+        wb = self._workbook()
+        if wb is not None and hasattr(wb, "all_tables"):
+            return wb.all_tables()
+        return [(self, "", t) for t in getattr(self, "_tables", ())]
+
+    def _expand_tables(self, formula, row=None, col=None):
+        """*formula* with Table1[Col] / [@Col] … as A1 ranges."""
+        if not formula:
+            return formula
+        entries = self._table_entries()
+        if not entries:
+            return formula
+        from .tables import expand
+        return expand(formula, entries, self, row, col)
+
     # ── Full-precision numbers behind the displayed text ─────────────
     def _remember_value(self, r, c, text, value):
         """Record the exact number behind a cell's displayed *text*.

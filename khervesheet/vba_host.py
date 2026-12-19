@@ -53,6 +53,8 @@ class DesktopHost(Host):
         self.wb = win._workbook
         self._pending = {}          # sheet widget → (old, new)
         self.started = False
+        self._tables_before = {}    # sheet widget → tables at the start
+        self._moving = False        # cells being shifted: no AutoExpansion
 
     # ── run bracket ──────────────────────────────────────────────────
     @property
@@ -63,9 +65,12 @@ class DesktopHost(Host):
         if self.undo is not None:
             self.undo.beginMacro(label)
         self.started = True
+        from .tables_ui import snapshot
+        self._tables_before = {s: snapshot(s) for s in self.wb.all_sheets()}
 
     def end(self):
         self.flush()
+        self._flush_tables()
         if self.started and self.undo is not None:
             self.undo.endMacro()
         self.started = False
@@ -83,6 +88,49 @@ class DesktopHost(Host):
                 cmd.setText("Macro: edit cells")
                 self.undo.push(cmd)
         self._pending = {}
+
+    def _flush_tables(self):
+        """One undo step per sheet whose tables the run changed."""
+        from .tables_ui import TablesCmd, snapshot
+        for s in self.wb.all_sheets():
+            before = self._tables_before.get(s, [])
+            after = snapshot(s)
+            if after != before and self.undo is not None:
+                self.undo.push(TablesCmd(s, before, after, "Macro: table"))
+        self._tables_before = {}
+
+    # ── Excel tables ─────────────────────────────────────────────────
+    def tables(self, sheet):
+        return self._sheet(sheet)._tables
+
+    def all_tables(self):
+        return [(n, t) for _s, n, t in self.wb.all_tables()]
+
+    def tables_changed(self, sheet, gone=()):
+        from .tables_ui import refresh
+        s = self._sheet(sheet)
+        from .core.tables import sync_columns
+        for t in s._tables:
+            sync_columns(t, s.cell_text)
+        refresh(s, gone)
+
+    def formulas(self, sheet):
+        s = self._sheet(sheet)
+        return [(r, c, f) for (r, c), f in sorted(s._cell_formulas.items())]
+
+    def insert_cells(self, sheet, r1, c1, r2, c2, shift):
+        self._moving = True
+        try:
+            super().insert_cells(sheet, r1, c1, r2, c2, shift)
+        finally:
+            self._moving = False
+
+    def delete_cells(self, sheet, r1, c1, r2, c2, shift):
+        self._moving = True
+        try:
+            super().delete_cells(sheet, r1, c1, r2, c2, shift)
+        finally:
+            self._moving = False
 
     # ── sheets ───────────────────────────────────────────────────────
     def _sheet(self, name):
@@ -185,7 +233,14 @@ class DesktopHost(Host):
             if key not in old:
                 old[key] = s._cell_formulas.get(key, s.cell_text(r, c))
             new[key] = text
+        grew = None
+        if s._tables and not self._moving:   # Excel's AutoExpansion
+            from .core.tables import grow_for_entry
+            for r, c, text in cells:
+                grew = grow_for_entry(s._tables, r, c, text) or grew
         s._apply_cell_sources(cells)
+        if grew is not None:
+            self.tables_changed(sheet)
 
     def _grow(self, s, rows, cols):
         t = s.table

@@ -233,6 +233,11 @@ class WorkbookWidget(QWidget):
         return [self.tabs.widget(i) for i in range(self.tabs.count())
                 if isinstance(self.tabs.widget(i), SheetWidget)]
 
+    def all_tables(self) -> list:
+        """Excel tables: ``[(sheet, sheet name, table)]``."""
+        return [(s, self.name_of_sheet(s), t) for s in self.all_sheets()
+                for t in s._tables]
+
     def sheet_names(self) -> List[str]:
         return [self.tabs.tabText(i) for i in range(self.tabs.count())
                 if isinstance(self.tabs.widget(i), SheetWidget)]

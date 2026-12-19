@@ -456,6 +456,10 @@ class Range(VbaObject):
 
     p_parent = p_worksheet
 
+    def p_listobject(self):
+        from .excel_tables import table_for_range
+        return table_for_range(self.app, self.sheet, *self.box[:2])
+
     def p_mergecells(self):
         return False
 

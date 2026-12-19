@@ -558,7 +558,11 @@ def read_xlsx(data: bytes) -> dict:
     {"sheets": [{"name", "rows", "cols", "freezeRows", "freezeCols",
                  "cells": [[r, c, source]…], "formats": [[r, c, fmt]…],
                  "widths": [[c, px]…]}…],
-     "charts": [chart spec with "sheet": name…]}"""
+     "charts": [chart spec with "sheet": name…]}
+
+    Each sheet also has "tables": its Excel tables as
+    ``core.tables.Table.to_dict()`` (load them with
+    ``Workbook.load(cells, table_specs)``)."""
     import io
 
     import openpyxl
@@ -606,12 +610,93 @@ def read_xlsx(data: bytes) -> dict:
             "name": ws.title, "rows": max(5000, max_r + 1),
             "cols": max(50, max_c + 1), "freezeRows": freeze_rows,
             "freezeCols": freeze_cols, "cells": cells, "formats": formats,
-            "widths": widths})
+            "widths": widths, "tables": tables_from_ws(ws)})
         for ch in getattr(ws, "_charts", []) or []:
             spec = _chart_spec(ch, ws.title, ws, book)
             if spec["series"]:
                 out["charts"].append(spec)
     return out
+
+
+# ── Excel tables ─────────────────────────────────────────────────────
+_XL_TOTALS_FN = {"countNums": "countnums", "stdDev": "stddev"}
+_OUR_TOTALS_FN = {v: k for k, v in _XL_TOTALS_FN.items()}
+
+
+def tables_from_ws(ws) -> list:
+    """The tables of an openpyxl worksheet as ``Table.to_dict()``s."""
+    from openpyxl.utils import range_boundaries
+
+    from .tables import Table, unique_columns
+    out = []
+    for tab in list(getattr(ws, "tables", {}).values()):
+        try:
+            c1, r1, c2, r2 = range_boundaries(tab.ref)
+        except (TypeError, ValueError):
+            continue
+        t = Table(tab.displayName or tab.name or f"Table{len(out) + 1}",
+                  r1 - 1, c1 - 1, r2 - 1, c2 - 1)
+        t.header = (tab.headerRowCount if tab.headerRowCount is not None
+                    else 1) != 0
+        t.totals = bool(tab.totalsRowCount)
+        info = tab.tableStyleInfo
+        if info is not None:
+            t.style = info.name or ""
+            t.banded_rows = bool(info.showRowStripes)
+            t.banded_cols = bool(info.showColumnStripes)
+            t.first_col = bool(info.showFirstColumn)
+            t.last_col = bool(info.showLastColumn)
+        else:
+            t.style = ""
+        t.filter_button = tab.autoFilter is not None
+        t.comment = tab.comment or ""
+        cols = list(tab.tableColumns or [])
+        t.columns = unique_columns(c.name for c in cols) if cols else \
+            unique_columns([""] * t.col_count)
+        for c in cols:
+            key = (c.name or "").lower()
+            fn = c.totalsRowFunction
+            if fn:
+                t.totals_fn[key] = _XL_TOTALS_FN.get(fn, fn)
+            if c.totalsRowLabel:
+                t.totals_label[key] = c.totalsRowLabel
+        out.append(t.to_dict())
+    return out
+
+
+def write_tables(ws, specs) -> None:
+    """Add tables (``Table.to_dict()``s or Tables) to an openpyxl sheet."""
+    from openpyxl.worksheet.filters import AutoFilter
+    from openpyxl.worksheet.table import (Table as XlTable, TableColumn,
+                                          TableStyleInfo)
+
+    from .tables import Table, a1_range
+    for spec in specs or ():
+        t = spec if isinstance(spec, Table) else Table.from_dict(spec)
+        tab = XlTable(displayName=t.name, name=t.name, ref=t.ref(),
+                      headerRowCount=1 if t.header else 0)
+        if t.comment:
+            tab.comment = t.comment
+        if t.totals:
+            tab.totalsRowCount = 1
+        if t.style:
+            tab.tableStyleInfo = TableStyleInfo(
+                name=t.style, showFirstColumn=t.first_col,
+                showLastColumn=t.last_col, showRowStripes=t.banded_rows,
+                showColumnStripes=t.banded_cols)
+        for i, name in enumerate(t.columns):
+            col = TableColumn(id=i + 1, name=name)
+            key = name.lower()
+            fn = t.totals_fn.get(key)
+            if t.totals and fn and fn != "none":
+                col.totalsRowFunction = _OUR_TOTALS_FN.get(fn, fn)
+            if t.totals and key in t.totals_label:
+                col.totalsRowLabel = t.totals_label[key]
+            tab.tableColumns.append(col)
+        if t.header and t.filter_button:
+            tab.autoFilter = AutoFilter(ref=a1_range(
+                t.r1, t.c1, max(t.r1 + 1, t.body_r2), t.c2))
+        ws.add_table(tab)
 
 
 # ── Writing the shared layout as .xlsx ───────────────────────────────
@@ -781,6 +866,7 @@ def write_xlsx(workbook, layout: dict) -> bytes:
     from openpyxl.utils import get_column_letter
 
     from .python import is_python_source
+    from .tables import file_form
 
     book = openpyxl.Workbook()
     book.remove(book.active)
@@ -796,7 +882,8 @@ def write_xlsx(workbook, layout: dict) -> bytes:
             source = sheet.sources.get((r, c), "")
             if source.startswith("=") and _is_excel_compatible(source) \
                     and not is_python_source(source):
-                value = _formula_for_excel(source)
+                value = _formula_for_excel(file_form(
+                    source, workbook.all_tables(), sheet, r, c))
             else:
                 text = sheet.texts.get((r, c), "")
                 if not source.startswith("="):
@@ -815,6 +902,7 @@ def write_xlsx(workbook, layout: dict) -> bytes:
         for c, px in extra.get("widths") or []:
             ws.column_dimensions[get_column_letter(c + 1)].width = max(
                 0.0, (px - _COL_PADDING) / _PX_PER_CHAR)
+        write_tables(ws, sheet._tables)
         fr, fc = extra.get("freezeRows") or 0, extra.get("freezeCols") or 0
         if fr or fc:
             ws.freeze_panes = f"{get_column_letter(fc + 1)}{fr + 1}"

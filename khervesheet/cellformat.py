@@ -345,18 +345,25 @@ class CellFormatDelegate(QStyledItemDelegate):
             return
 
         from .excel_style import paint_over, paint_under
+        from .tables_ui import look_at, paint_lines, text_option
+        tlook = look_at(self, key)
         selected = bool(option.state & QStyle.State_Selected)
         if not selected:
             cfill = getattr(self, "cond_engine", None) and \
                 self.cond_engine.look(*key)
             if cfill and cfill.get("fill"):
                 painter.fillRect(option.rect, QColor(cfill["fill"]))
+            elif tlook and tlook["bg"] and \
+                    index.data(Qt.BackgroundRole) is None:
+                painter.fillRect(option.rect, QColor(tlook["bg"]))
+        option = text_option(option, index, tlook)
         paint_under(self, painter, option, index)
         if selected:
             # 1) Fill the cell rect with the normal (unselected) bg.
             painter.save()
             from .excel_style import cond_fill
-            item_bg = cond_fill(self, key) or index.data(Qt.BackgroundRole)
+            item_bg = cond_fill(self, key) or index.data(Qt.BackgroundRole) \
+                or (tlook and tlook["bg"])
             if item_bg and QColor(item_bg).isValid():
                 painter.fillRect(option.rect, QColor(item_bg))
             else:
@@ -391,6 +398,7 @@ class CellFormatDelegate(QStyledItemDelegate):
                     painter.fillRect(option.rect, py_tint)
             super().paint(painter, option, index)
 
+        paint_lines(painter, option.rect, tlook)
         paint_over(self, painter, option, index)
 
         # ── Text overflow into empty right-hand neighbours ────────

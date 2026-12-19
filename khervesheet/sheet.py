@@ -491,12 +491,16 @@ class InsertRowCmd(QUndoCommand):
         super().__init__(f"Insert row {row + 1}")
         self.sheet = sheet
         self.row = row
+        from .tables_ui import shift_for
+        self._tables = shift_for(sheet, "row", row, 1)
 
     def undo(self):
         self.sheet.table.blockSignals(True)
         self.sheet.table.removeRow(self.row)
         self.sheet.table.blockSignals(False)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 0)
 
     def redo(self):
         if not getattr(self, "_first_redo_done", False):
@@ -506,6 +510,8 @@ class InsertRowCmd(QUndoCommand):
         self.sheet.table.insertRow(self.row)
         self.sheet.table.blockSignals(False)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 1)
 
 
 class DeleteRowsCmd(QUndoCommand):
@@ -516,6 +522,14 @@ class DeleteRowsCmd(QUndoCommand):
         self.sheet = sheet
         # rows_data: sorted list of (row_index, [(col, text, formula), ...])
         self.rows_data = rows_data
+        from .tables_ui import shift_for, snapshot
+        if sheet._tables:
+            before = snapshot(sheet)
+            for row_idx, _cells in reversed(rows_data):
+                shift_for(sheet, "row", row_idx, -1)
+            self._tables = (before, snapshot(sheet))
+        else:
+            self._tables = None
 
     def undo(self):
         self.sheet.table.blockSignals(True)
@@ -529,6 +543,8 @@ class DeleteRowsCmd(QUndoCommand):
                     self.sheet._cell_formulas[(row_idx, col)] = formula
         self.sheet.table.blockSignals(False)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 0)
 
     def redo(self):
         if not getattr(self, "_first_redo_done", False):
@@ -539,6 +555,8 @@ class DeleteRowsCmd(QUndoCommand):
             self.sheet.table.removeRow(row_idx)
         self.sheet.table.blockSignals(False)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 1)
 
 
 class InsertCellsCmd(QUndoCommand):
@@ -733,6 +751,8 @@ class InsertColumnCmd(QUndoCommand):
         self.sheet = sheet
         self.col = col
         self.old_desigs = dict(old_designations)
+        from .tables_ui import shift_for
+        self._tables = shift_for(sheet, "col", col, 1)
 
     def undo(self):
         self.sheet.table.blockSignals(True)
@@ -742,6 +762,8 @@ class InsertColumnCmd(QUndoCommand):
         self.sheet.table.blockSignals(False)
         self.sheet._shift_charts(self.col, -1)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 0)
 
     def redo(self):
         if not getattr(self, "_first_redo_done", False):
@@ -761,6 +783,8 @@ class InsertColumnCmd(QUndoCommand):
         self.sheet.table.blockSignals(False)
         self.sheet._shift_charts(self.col, +1)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 1)
 
 
 class DeleteColumnCmd(QUndoCommand):
@@ -776,6 +800,8 @@ class DeleteColumnCmd(QUndoCommand):
         self.col_data = col_data
         self.old_desigs = dict(old_designations)
         self.col_meta = col_meta or {}
+        from .tables_ui import shift_for
+        self._tables = shift_for(sheet, "col", col, -1)
 
     def undo(self):
         self.sheet.table.blockSignals(True)
@@ -792,6 +818,8 @@ class DeleteColumnCmd(QUndoCommand):
         self.sheet.table.blockSignals(False)
         self.sheet._shift_charts(self.col, +1)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 0)
 
     def redo(self):
         if not getattr(self, "_first_redo_done", False):
@@ -813,6 +841,8 @@ class DeleteColumnCmd(QUndoCommand):
         self.sheet.table.blockSignals(False)
         self.sheet._shift_charts(self.col, -1)
         self.sheet._refresh_headers()
+        from .tables_ui import put
+        put(self.sheet, self._tables, 1)
 
 
 class SortColumnCmd(QUndoCommand):
@@ -1308,6 +1338,10 @@ class SheetWidget(CellValues, QWidget):
         # Share the formulas dict with the delegate so it can tint =PY
         # cells green and draw the "PY" badge.
         self._fmt_delegate._cell_formulas = self._cell_formulas
+        # Excel tables (core.tables.Table): always mutated in place, the
+        # delegate paints them from the same list.
+        self._tables: list = []
+        self._fmt_delegate._tables = self._tables
         self._cell_objects: dict = {}    # (row, col) → live Python value (=PY)
         self._py_spills: dict = {}       # (row, col) → list of spilled cells
         self._py_errors: dict = {}       # (row, col) → traceback string
@@ -2148,6 +2182,11 @@ class SheetWidget(CellValues, QWidget):
                 and not getattr(self, "_collab_applying", False)):
             cmd = CellEditCmd(self, row, col, old_source, new_source)
             self._undo_stack.push(cmd)
+        if self._tables:
+            from .tables_ui import after_edit
+            after_edit(self, row, col, new_source, typed=(
+                old_source != new_source and not self._replaying_undo
+                and not getattr(self, "_collab_applying", False)))
 
         if self._deferred_seeds is not None:
             self._deferred_seeds.append((row, col))
@@ -2172,6 +2211,7 @@ class SheetWidget(CellValues, QWidget):
         """Parse *formula* for cell refs and register (row, col) as
         a dependent of each referenced cell."""
         self._unregister_deps(row, col)
+        formula = self._expand_tables(formula, row, col)
         refs = self._parse_cell_refs(formula)
         for ref_key in refs:
             self._dependents.setdefault(ref_key, set()).add((row, col))
@@ -3738,6 +3778,10 @@ class SheetWidget(CellValues, QWidget):
         sort = menu.addMenu("Sort")
         sort.addAction("Sort A to Z", win._sort_asc)
         sort.addAction("Sort Z to A", win._sort_desc)
+        if self._tables:
+            from .tables_ui import add_menu
+            add_menu(menu, self, self.table.currentRow(),
+                     self.table.currentColumn())
         menu.addSeparator()
 
         # Comments / notes

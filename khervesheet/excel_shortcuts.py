@@ -57,7 +57,13 @@ def _table():
         (["Alt+="], "AutoSum", lambda w: w._autosum("SUM")),
         (["Shift+F11"], "Insert a new sheet", _new_sheet),
         (["Ctrl+Alt+M"], "New Comment", lambda w: w._insert_comment()),
+        (["Ctrl+T", "Ctrl+L"], "Create Table", _create_table),
     ]
+
+
+def _create_table(w):
+    from .tables_ui import insert_table
+    insert_table(w)
 
 
 def _new_sheet(w) -> None:

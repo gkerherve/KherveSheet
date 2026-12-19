@@ -45,6 +45,11 @@ into a new module and import.
     - `charts.py` — chart drawing without Qt: `plot_one`, `plot_pie`, time parsing (moved
       from graph.py / pie_options.py, which re-export them) and `render_chart(spec, read)`
       → SVG + trendline fits, from the chart spec KherveCELL shares (see its docstring).
+    - `tables.py` — Excel tables (ListObjects): `Table` (per sheet in `_tables`,
+      a list always mutated in place), styles, AutoExpansion, calculated columns,
+      and structured references (`Sales[Qty]`, `[@Qty]`, `Sales[#All]`) expanded
+      to A1 ranges at evaluation and dependency time (`CellValues._expand_tables`;
+      workbooks give `all_tables()`), `file_form` for .xlsx.
     - `fitting.py` — trendline models, `fit_series`, `TrendlineInfo` (moved from
       trendline.py, which re-exports them).
     - `solver.py` — the Solver (`solve(host, Problem)`, Powell / SLSQP / evolutionary,
@@ -162,10 +167,16 @@ into a new module and import.
     On n GoTo, labels in loops), `fileio` (Open/Print #/Line Input/Dir/Kill…),
     `winapi` (Declare: GetTickCount, Sleep, time zones, rtcCallByName… in
     Python; StrPtr/ObjPtr are tokens, not memory; others error 453),
-    `regexp` (VBScript.RegExp), `events` (Event/RaiseEvent/WithEvents).
+    `regexp` (VBScript.RegExp), `events` (Event/RaiseEvent/WithEvents),
+    `excel_tables` (ListObjects/ListObject/ListColumns/ListRows over
+    `Host.tables`; the desktop's table menu runs the same functions).
     `install_udfs` puts public VBA Functions into a formula namespace.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).
+  - `tables_ui.py`  — tables on the grid: Insert ▸ Table (Ctrl+T), Format as
+    Table gallery, the right-click Table menu, painting the style under the
+    cells' own formats, `TablesCmd` undo; saved in the insert-ops metadata
+    and as native .xlsx tables.
   - `vba_host.py`   — `DesktopHost`: the Host over the live grid; a macro's
     writes become one `_BulkWriteUndo` macro on the undo stack.
   - `macros.py`     — `MacroProject` (the window's modules, kept in

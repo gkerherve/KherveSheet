@@ -1064,6 +1064,8 @@ def save_insert_data(sheet):
     btns = getattr(sheet, '_cell_buttons', {})
     if btns:
         d['buttons'] = {f"{r},{c}": v for (r, c), v in btns.items()}
+    if getattr(sheet, '_tables', None):
+        d['tables'] = [t.to_dict() for t in sheet._tables]
     return json.dumps(d) if d else ""
 
 
@@ -1072,6 +1074,9 @@ def load_insert_data(sheet, json_str):
     if not json_str:
         return
     d = json.loads(json_str)
+    if d.get('tables') and hasattr(sheet, '_tables'):
+        from .tables_ui import load as load_tables
+        load_tables(sheet, d['tables'])
     if 'cond_formats' in d and hasattr(sheet, '_cond_rules'):
         sheet._cond_rules[:] = list(d['cond_formats'])
     if d.get('hidden'):

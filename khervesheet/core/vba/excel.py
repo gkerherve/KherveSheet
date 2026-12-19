@@ -97,6 +97,25 @@ class Host:
         self.set_sources(sheet, [(r, c, t) for (r, c), t in writes.items()
                                  if (self.source(sheet, r, c) or "") != t])
 
+    # Excel tables: core.tables.Table objects, a list per sheet
+    def tables(self, sheet): return []
+
+    def all_tables(self):
+        """``[(sheet name, table)]``"""
+        return [(n, t) for n in self.sheet_names() for t in self.tables(n)]
+
+    def tables_changed(self, sheet, gone=()):
+        """A table on *sheet* was made, resized, renamed or removed."""
+
+    def formulas(self, sheet):
+        """``(r, c, source)`` of every formula cell on *sheet*."""
+        nr, nc = self.used_extent(sheet)
+        for r in range(nr):
+            for c in range(nc):
+                src = self.source(sheet, r, c) or ""
+                if src.startswith("=") and len(src) > 1:
+                    yield r, c, src
+
     # selection
     def selection(self):
         """(sheet, r1, c1, r2, c2, active_r, active_c)"""
@@ -398,7 +417,8 @@ class Worksheet(VbaObject):
         return coll if index is MISSING else coll.default_get([index])
 
     def p_listobjects(self, index=MISSING):
-        coll = _Empty("ListObjects")
+        from .excel_tables import ListObjects
+        coll = ListObjects(self.app, self.name)
         return coll if index is MISSING else coll.default_get([index])
 
     def p_hyperlinks(self):

@@ -131,9 +131,10 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "rounds, the value stays exact.", ""),
     # ----- styles / cells / editing -----
     "Format as Table": ("Format as Table",
-        "Turns the selected range into a styled table: coloured header "
-        "row, banded rows and borders. Pick a style from the gallery.",
-        "Select the whole range, headers included, before choosing."),
+        "Turns the selected range into an Excel table in the style you "
+        "pick, or restyles the table you are in.",
+        "Right-click a table cell for its Table menu: total row, banded "
+        "rows, resize, convert to range."),
     "Cell Styles": ("Format Cells",
         "Opens the Format Cells dialog with every option in one place: "
         "number, alignment, font, border and fill.",
@@ -167,8 +168,10 @@ TIPS: dict[str, tuple[str, str, str]] = {
         "The fitted components can be written back into the sheet."),
     # ----- insert -----
     "Table": ("Table",
-        "Formats the selected range as a styled table (header, banded "
-        "rows, borders).", ""),
+        "Makes the selected data an Excel table (Ctrl+T): a named range "
+        "that grows as you type below it, with structured references "
+        "such as =SUM(Table1[Sales]) and [@Qty] in formulas.",
+        "Macros reach it as ListObjects; it is saved in .xlsx files."),
     "Pivot / Transpose": ("Pivot / Transpose",
         "Flips the selected block so rows become columns and columns "
         "become rows.", "Undo restores the original layout."),

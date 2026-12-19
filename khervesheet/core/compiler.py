@@ -339,11 +339,16 @@ def _error_code(exc: Exception) -> str:
     return "#ERROR"
 
 
-def run_formula(host, formula: str):
+def run_formula(host, formula: str, row=None, col=None):
     """Evaluate *formula* for *host* (a sheet) and return its raw result:
     a number, text, a list (to spill), or an Excel error such as #DIV/0!.
+    Structured references (Table1[Col]) are expanded first; *row*/*col*
+    is the formula's cell, for ``[@Col]``.
 
     The compiled code is cached on ``host._compiled_cache``."""
+    expand = getattr(host, "_expand_tables", None)
+    if expand is not None:
+        formula = expand(formula, row, col)
     code = host._compiled_cache.get(formula)
     if code is None:
         code = host._compile_formula(formula)
@@ -363,7 +368,7 @@ def evaluate_cell(host, formula: str, row: int, col: int, decimals: int = 3):
     the exact first value is left in ``host._last_raw`` so the host can
     remember it behind the rounded text."""
     from .numbers import format_number
-    result = run_formula(host, formula)
+    result = run_formula(host, formula, row, col)
     if isinstance(result, list):
         if len(result) > 1:
             host._spill_array(result, row, col)
