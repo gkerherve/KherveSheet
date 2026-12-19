@@ -572,7 +572,7 @@ class Range(VbaObject):
         return Interior(self)
 
     def p_borders(self, index=MISSING):
-        return Borders(self)
+        return Borders(self, None if index is MISSING else to_long(index))
 
     def m_borderaround(self, *a, **kw):
         return True
@@ -994,7 +994,7 @@ class Font(VbaObject):
 
 class Interior(VbaObject):
     IGNORED_SETS = frozenset({
-        "pattern", "patterncolorindex", "themecolor", "tintandshade",
+        "patterncolorindex", "themecolor", "tintandshade",
         "patterntintandshade", "patterncolor", "patternthemecolor",
         "gradient"})
 
@@ -1026,6 +1026,10 @@ class Interior(VbaObject):
     def p_pattern(self):
         return 1 if self.rng._fmt().get("bg") else -4142
 
+    def s_pattern(self, v):
+        if to_long(v) in (-4142, 0):            # xlNone: no fill
+            self.rng.set_format(bg=None)
+
 
 class Borders(VbaObject):
     """Borders(xlEdgeBottom).LineStyle = xlContinuous and friends."""
@@ -1042,34 +1046,65 @@ class Borders(VbaObject):
 
     m_item = lambda self, i: self.default_get([i])  # noqa: E731
 
-    def _apply(self, style="thin", color=None):
-        sides = self._SIDES.get(self.index)
-        if sides is None:
-            return
-        self.rng.set_format(borders={"sides": sides, "style": style,
-                                     "color": color})
+    _LINE_IN = {1: 1, -4115: 2, -4118: 3, 4: 4, 5: 5, -4119: 1, 13: 4}
+    _LINE_OUT = {1: 1, 2: -4115, 3: -4118, 4: 4, 5: 5}
+    _WEIGHT_IN = {2: "thin", 1: "thin", -4138: "medium", 4: "thick"}
+    _WEIGHT_OUT = {"thin": 2, "medium": -4138, "thick": 4}
+
+    def _sides(self):
+        return self._SIDES.get(self.index) or ()
+
+    def _current(self):
+        sides = self._sides()
+        return (self.rng._fmt().get("b_" + sides[0]) or {}) if sides \
+            else {}
+
+    def _apply(self, **change):
+        """Change one aspect of each side's border, keeping the rest:
+        .Weight after .Color must not lose the colour."""
+        fmt = self.rng._fmt()
+        for side in self._sides():
+            if change.get("style", "") is None:
+                self.rng.set_format(borders={"sides": (side,),
+                                             "style": None})
+                continue
+            cur = fmt.get("b_" + side) or {}
+            new = {"style": cur.get("style") or "thin",
+                   "color": cur.get("color"), "line": cur.get("line", 1)}
+            new.update(change)
+            self.rng.set_format(borders={"sides": (side,), **new})
 
     def s_linestyle(self, v):
         n = to_long(v)
-        self._apply(None if n in (-4142, 0) else "thin")
+        if n in (-4142, 0):
+            self._apply(style=None)
+        else:
+            self._apply(line=self._LINE_IN.get(n, 1))
 
     def s_weight(self, v):
-        n = to_long(v)
-        self._apply({2: "thin", 1: "thin", -4138: "medium",
-                     4: "thick"}.get(n, "thin"))
+        self._apply(style=self._WEIGHT_IN.get(to_long(v), "thin"))
 
     def s_color(self, v):
-        self._apply("thin", color_to_hex(v))
+        self._apply(color=color_to_hex(v))
 
     def s_colorindex(self, v):
         i = to_long(v)
         if 1 <= i <= 56:
-            self._apply("thin", "#" + PALETTE[i - 1])
+            self._apply(color="#" + PALETTE[i - 1])
+        elif i == -4142:
+            self._apply(style=None)
 
     IGNORED_SETS = frozenset({"themecolor", "tintandshade"})
 
     def p_linestyle(self):
-        return 1
+        cur = self._current()
+        return self._LINE_OUT.get(cur.get("line", 1), 1) if cur else -4142
+
+    def p_weight(self):
+        return self._WEIGHT_OUT.get(self._current().get("style"), 2)
+
+    def p_color(self):
+        return hex_to_color(self._current().get("color"), 0)
 
     def p_count(self):
         return 6

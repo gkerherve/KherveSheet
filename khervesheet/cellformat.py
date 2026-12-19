@@ -298,6 +298,9 @@ class CellFormatDelegate(QStyledItemDelegate):
               index: QModelIndex):
         try:
             self._paint_impl(painter, option, index)
+            if getattr(self, "_controls", None):
+                from .form_controls import paint as paint_controls
+                paint_controls(self, painter, option, index)
         except Exception:
             # Never let an exception escape paint() — Qt calls qFatal
             # on unhandled exceptions in paint events, aborting the app.

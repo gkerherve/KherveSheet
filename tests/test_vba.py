@@ -192,6 +192,10 @@ def window(app, monkeypatch, tmp_path):
     win = MainWindow()
     monkeypatch.setattr(win, "_add_recent", lambda _p: None)
     monkeypatch.setattr(win, "_confirm_python_trust", lambda *a, **k: True)
+    # Macro Security and add-ins kept off the user's own settings.
+    from khervesheet import macro_security
+    monkeypatch.setenv("KHERVESHEET_ADDIN_DIR", str(tmp_path / "addins"))
+    monkeypatch.setattr(macro_security, "_memory", {})
     yield win
     if hasattr(win, "_ai_dock"):
         win._ai_dock._backend.shutdown()
@@ -232,6 +236,12 @@ def test_window_runs_a_macro_as_one_undo_step(window, tmp_path):
                             VbaModule("Sheet1", "", "document")]))
     window._open_path(str(path))
     assert macros.project(window).macros() == ["Summarise"]
+    # Opened macros wait for Enable Content (Macro Security: notify).
+    from khervesheet import macro_security
+    assert macro_security.blocked(window)
+    assert window._macro_bar.isVisibleTo(window)
+    macro_security.enable(window)
+    assert not macro_security.blocked(window)
     wb = window._workbook
     rep, data = wb.sheet_by_name("Report"), wb.sheet_by_name("Data")
     count = window._undo_stack.count()
@@ -251,6 +261,9 @@ def test_window_udf_and_persistence(window, tmp_path):
     path.write_bytes(_xlsm([VbaModule("Module1", SUMMARISE)]))
     window._open_path(str(path))
     data = window._workbook.sheet_by_name("Data")
+    from khervesheet import macro_security
+    assert "TWICE" not in data._eval_ns         # disabled: #NAME?
+    macro_security.enable(window)
     assert "TWICE" in data._eval_ns
     # code edits are undoable and keep the cells in step
     proj = macros.project(window)

@@ -38,7 +38,7 @@ FALSE_TEXT = "FALSE"
 def default_spec(label: str = "Button") -> dict:
     return {"label": label, "mode": "toggle", "target": "",
             "value": TRUE_TEXT, "reset": FALSE_TEXT, "run": "",
-            "color": DEFAULT_COLOR}
+            "color": DEFAULT_COLOR, "macro": ""}
 
 
 def normalise(spec: dict) -> dict:
@@ -49,10 +49,10 @@ def normalise(spec: dict) -> dict:
         raise ValueError(
             f"mode must be one of {list(MODES)}, not {out['mode']!r}")
     if out["mode"] in ("toggle", "set", "pulse") and not out["target"] \
-            and not out["run"]:
+            and not out["run"] and not out.get("macro"):
         raise ValueError(
-            "a button needs a target cell to write, a =PY cell to run, "
-            "or both — otherwise clicking it would do nothing")
+            "a button needs a target cell to write, a =PY cell or a "
+            "macro to run — otherwise clicking it would do nothing")
     out["label"] = str(out["label"])
     return out
 
@@ -146,6 +146,12 @@ def click_button(sheet, row, col) -> dict:
     if target and mode == "pulse":
         _write(sheet, target, str(spec.get("reset", FALSE_TEXT)))
         done.setdefault("wrote", {})[target] = spec.get("reset", FALSE_TEXT)
+
+    macro = (spec.get("macro") or "").strip()
+    win = sheet.window()
+    if macro and hasattr(win, "_undo_stack"):
+        from . import macros
+        done["macro"] = macros.run_macro(win, macro)
     return done
 
 
@@ -257,6 +263,18 @@ class ButtonDialog(QDialog):
         self._color = QLineEdit(spec.get("color", DEFAULT_COLOR))
         form.addRow("Colour:", self._color)
 
+        # Excel's Assign Macro: a VBA macro the click runs, last.
+        self._macro = QComboBox()
+        self._macro.setEditable(True)
+        self._macro.addItem("")
+        try:
+            from . import macros
+            self._macro.addItems(macros.project(parent).macros())
+        except Exception:
+            pass
+        self._macro.setCurrentText(spec.get("macro", ""))
+        form.addRow("Run macro:", self._macro)
+
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -315,6 +333,7 @@ class ButtonDialog(QDialog):
             "reset": self._reset.text(),
             "run": self._run.text().strip(),
             "color": self._color.text().strip() or DEFAULT_COLOR,
+            "macro": self._macro.currentText().strip(),
         }
 
 

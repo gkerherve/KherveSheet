@@ -1061,6 +1061,12 @@ def save_insert_data(sheet):
     hid = getattr(sheet, '_hidden', None)
     if hid and (hid.get("rows") or hid.get("cols")):
         d['hidden'] = hid
+    if getattr(sheet, '_xml_maps', None):
+        d['xml_maps'] = [dict(m) for m in sheet._xml_maps]
+    ctls = getattr(sheet, '_cell_controls', {})
+    if ctls:
+        from .form_controls import to_save
+        d['controls'] = to_save(sheet)
     btns = getattr(sheet, '_cell_buttons', {})
     if btns:
         d['buttons'] = {f"{r},{c}": v for (r, c), v in btns.items()}
@@ -1088,6 +1094,12 @@ def load_insert_data(sheet, json_str):
         from .auto_filter import apply_rows
         sheet._filter = d['filter']
         apply_rows(sheet)
+    if 'xml_maps' in d:
+        from .xml_maps import load as load_maps
+        load_maps(sheet, d['xml_maps'])
+    if 'controls' in d and hasattr(sheet, '_cell_controls'):
+        from .form_controls import load as load_controls
+        load_controls(sheet, d['controls'])
     if 'buttons' in d:
         sheet._cell_buttons.clear()
         for k, spec in d['buttons'].items():

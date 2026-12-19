@@ -1358,6 +1358,10 @@ class SheetWidget(CellValues, QWidget):
         # delegate paints whatever is in it without a copy step.
         self._cell_buttons: dict = {}
         self._fmt_delegate._buttons = self._cell_buttons
+        # Form controls (spin, scroll bar, option, list, group box).
+        self._cell_controls: dict = {}
+        self._fmt_delegate._controls = self._cell_controls
+        self._fmt_delegate._ctl_sheet = self
         self._dependents: dict = {}      # (row, col) → set of (r, c) that depend on it
         self._xref_cells: set = set()    # formula cells using Sheet!ref
         self._col_formats: dict = {}     # col → format string
@@ -1503,6 +1507,9 @@ class SheetWidget(CellValues, QWidget):
         self._py_figures.clear()
         self._py_loops.clear()
         self._cell_buttons.clear()
+        self._cell_controls.clear()
+        if getattr(self, "_xml_maps", None):
+            self._xml_maps.clear()
         self._py_loop_last.clear()
         self._stop_py_loops()
         self._dependents.clear()
@@ -1938,6 +1945,12 @@ class SheetWidget(CellValues, QWidget):
             self._py_dialog.end_pick()
             self._py_pick_active = False
             return
+        from . import form_controls
+        if form_controls.design_mode(self):
+            return                      # Design Mode: clicks only select
+        if (row, col) in self._cell_controls and \
+                form_controls.click(self, row, col):
+            return
         if (row, col) in self._cell_buttons:
             from .cell_buttons import click_button
             click_button(self, row, col)
@@ -1955,6 +1968,13 @@ class SheetWidget(CellValues, QWidget):
 
     def _on_cell_double_clicked(self, row, col):
         """Show formula ref highlights or dropdown when entering edit mode."""
+        from . import form_controls
+        if form_controls.design_mode(self) and (
+                (row, col) in self._cell_controls or
+                (row, col) in self._cell_buttons):
+            from .developer import properties
+            properties(self.window())
+            return
         # Show dropdown popup if cell has one.
         dd = self._cell_dropdowns.get((row, col))
         if dd:

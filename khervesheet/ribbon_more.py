@@ -211,24 +211,30 @@ def view(rb, b, w, ic, grid, heads) -> None:
 
 
 def developer(rb, b, w, ic, xh) -> None:
-    """Excel's Developer tab: the macro tools and form controls."""
+    """Excel's Developer tab: Code, Add-ins, Controls and XML."""
+    from . import developer as D
+    acts = D.actions(w, ic)
     dv = rb.add_tab("Developer")
     dv.add_group("Code", large=[
-        b.act("Visual\nBasic", ic("mdi.code-braces-box"),
-              w._open_vba_editor,
-              tip="Open the Visual Basic editor to write or change "
-                  "macros (Alt+F11)"),
+        (b.act("Visual Basic", ic("mdi.code-braces-box"),
+               w._open_vba_editor,
+               tip="Open the Visual Basic editor to write or change "
+                   "macros (Alt+F11)"), "Visual\nBasic"),
         b.act("Macros", ic("mdi.script-text-play-outline"), w._open_macros,
               tip="View, run, create or delete the workbook's VBA macros "
-                  "(Alt+F8)")])
-    dv.add_group("Controls", rows=[
-        [b.act("Checkbox", xh.checkbox_small(), w._insert_checkbox,
-               tip="Put a checkbox in the cell (ticked = 1, empty = 0)")],
-        [b.act("Button", xh.button_small(), w._insert_button,
-               tip="A cell button that writes a value or re-runs a "
-                   "Python cell")],
-        [b.act("Dropdown", xh.dropdown_small(), w._insert_dropdown,
-               tip="A list to pick the cell's value from")]])
+                  "(Alt+F8)")],
+        rows=[[acts["record"]], [acts["relative"]], [acts["security"]]])
+    dv.add_group("Add-ins", large=[acts["addins"]])
+    insert = b.menu_act("Insert", ic("mdi.form-select"),
+                        acts["insert_menu"])
+    insert.setToolTip("Put a form control in the selected cell: button, "
+                      "check box, spin button, list box, option button, "
+                      "group box or scroll bar")
+    dv.add_group("Controls", large=[insert, (acts["design"], "Design\nMode")],
+                 rows=[[acts["properties"]], [acts["view_code"]]])
+    dv.add_group("XML", large=[acts["xml_source"]],
+                 rows=[[acts["xml_props"]], [acts["xml_refresh"]],
+                       [acts["xml_import"], acts["xml_export"]]])
 
 
 def _check(act: QAction, text: str, key: str = "") -> QCheckBox:

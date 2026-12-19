@@ -496,6 +496,13 @@ class MainWindow(QMainWindow):
         # Excel's macros: View Macros (Alt+F8), the VBA editor (Alt+F11).
         macro_menu = tools_menu.addMenu("Macro")
         macro_menu.addAction("Macros\u2026\tAlt+F8", self._open_macros)
+        from . import developer
+        dev = developer.actions(self)
+        macro_menu.addAction(dev["record"])
+        macro_menu.addAction(dev["relative"])
+        macro_menu.addAction(dev["security"])
+        macro_menu.addAction(dev["addins"])
+        macro_menu.addSeparator()
         macro_menu.addAction("Visual Basic Editor\tAlt+F11",
                              self._open_vba_editor)
         QShortcut(QKeySequence("Alt+F8"), self, self._open_macros)
@@ -1351,6 +1358,9 @@ class MainWindow(QMainWindow):
         else:
             return False
         self._current_file = path
+        from . import macro_recorder, macro_security
+        macro_security.after_open(self, path)
+        macro_recorder.install_shortcuts(self)
         if add_recent:
             self._add_recent(path)
         self._update_title()

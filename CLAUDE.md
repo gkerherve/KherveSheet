@@ -169,7 +169,9 @@ into a new module and import.
     Python; StrPtr/ObjPtr are tokens, not memory; others error 453),
     `regexp` (VBScript.RegExp), `events` (Event/RaiseEvent/WithEvents),
     `excel_tables` (ListObjects/ListObject/ListColumns/ListRows over
-    `Host.tables`; the desktop's table menu runs the same functions).
+    `Host.tables`; the desktop's table menu runs the same functions),
+    `record` (the macro recorder's writer: sheet state before/after →
+    VBA statements, absolute or relative to the start cell).
     `install_udfs` puts public VBA Functions into a formula namespace.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).
@@ -183,7 +185,27 @@ into a new module and import.
     `.ksheet` attr `vba_project` and written into .xlsm on export), the
     Macros dialog (Alt+F8), the Visual Basic editor (Alt+F11, Immediate
     window), run/compile error dialogs. Code edits are `MacroCodeCmd`s.
-    Opening a file never runs a macro (no Workbook_Open).
+    `MacroProject.all_modules()` adds the loaded add-ins' modules.
+  - `macro_security.py` — Trust Center levels (notify by default: opened
+    macros wait under a yellow bar for Enable Content, then Auto_Open /
+    Workbook_Open run; trusted = path + code hash). Disabled macros
+    don't run and their UDFs are #NAME?. Settings go to a dict when
+    `KHERVESHEET_ADDIN_DIR` is set (tests).
+  - `macro_recorder.py` — Developer ▸ Record Macro: watches the undo
+    stack, diffs the sheets after each step (cells, formats, borders,
+    widths, heights, merges; row/column inserts and sheets by command),
+    stores the Sub as one `MacroCodeCmd`; `' Keyboard Shortcut:` comments
+    become QShortcuts (`install_shortcuts`).
+  - `addins.py`     — Add-ins (.xlam/.xlsm/.xls/.bas) loaded in every
+    workbook, and the Personal Macro Workbook (`PERSONAL.bas`).
+  - `form_controls.py` — in-cell spin button, scroll bar, option button
+    (grouped by cell link), list box, group box; `sheet._cell_controls`,
+    `ControlCmd` undo, Format Control dialog, saved in insert-ops data.
+  - `developer.py`  — the Developer tab's window actions (shared with
+    Tools ▸ Macro), Design Mode, Properties, View Code.
+  - `xml_maps.py` + `core/xml_maps.py` — XML Import (as a table with an
+    XML map), Refresh, Export, Source, Map Properties; maps per sheet
+    in insert-ops data. Values starting "=" get a leading space.
 - `requirements.txt`, `LICENSE` (GPL-3.0).
 - Packaging — one PyInstaller spec, two platform tails:
   - `KherveSheet.spec` — shared Analysis; branches on `sys.platform` for

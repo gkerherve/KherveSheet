@@ -80,10 +80,19 @@ class MacroProject:
             except RuntimeError:
                 self.listeners.remove(fn)
 
+    def all_modules(self):
+        """This workbook's modules, then the loaded add-ins'."""
+        try:
+            from .addins import loaded_modules
+            extra = loaded_modules([m.name for m in self.modules])
+        except Exception:
+            extra = []
+        return list(self.modules) + extra
+
     def interpreter(self, host, abort_check=None):
         from .core.vba import make_interpreter
         if self._interp is None:
-            self._interp = make_interpreter(self.modules, host,
+            self._interp = make_interpreter(self.all_modules(), host,
                                             debug_print=self.print_line,
                                             abort_check=abort_check)
         else:
@@ -127,14 +136,17 @@ def _udf_interp(win):
 def udf_names(win):
     """Public Functions of the standard modules (cached per code)."""
     proj = project(win)
-    key = tuple((m.name, m.code) for m in proj.modules
-                if m.kind == "standard")
+    mods = proj.all_modules()
+    if getattr(win, "_macros_blocked", False):     # Macro Security
+        own = {m.name for m in proj.modules}
+        mods = [m for m in mods if m.name not in own]
+    key = tuple((m.name, m.code) for m in mods if m.kind == "standard")
     cached = getattr(proj, "_udf_cache", None)
     if cached is not None and cached[0] == key:
         return cached[1]
     from .core.vba.parser import parse_module
     names = []
-    for m in proj.modules:
+    for m in mods:
         if m.kind != "standard":
             continue
         try:
@@ -187,7 +199,10 @@ def project(win) -> MacroProject:
 
 
 def set_project(win, proj: Optional[MacroProject]):
+    from .macro_recorder import cancel
+    cancel(win, "Macro recording stopped: another workbook was opened")
     win._macro_project = proj or MacroProject()
+    win._macros_blocked = False         # macro_security.after_open decides
     sync_udfs(win, recalc=proj is not None)
     ed = getattr(win, "_vba_editor", None)
     if ed is not None:
@@ -274,6 +289,9 @@ def run_macro(win, name: str) -> bool:
     is one undo step."""
     from .core.vba.interp import AbortSignal
     from .vba_host import DesktopHost
+    from .macro_security import refuse
+    if refuse(win):
+        return False
     proj = project(win)
     _commit_editor(win)
     host = DesktopHost(win)
@@ -476,6 +494,14 @@ class MacrosDialog(QDialog):
             names = project(self.win).macros()
         except Exception:
             names = []
+        try:                    # the add-ins' (Personal Macro Workbook)
+            from .addins import loaded_modules
+            from .core.vba import macro_names
+            names += [n for n in macro_names(loaded_modules(
+                [m.name for m in project(self.win).modules]))
+                if n not in names]
+        except Exception:
+            pass
         self.list.addItems(names)
         if names:
             self.list.setCurrentRow(0)
@@ -829,11 +855,15 @@ class VbaEditor(QMainWindow):
         if mod is None:
             return
         text = self.code.toPlainText()
-        if text == mod.code:
+        # Nothing typed since the code was shown: a change made
+        # elsewhere (Record Macro, View Code, undo) must not be undone
+        # by writing the editor's older copy back.
+        if text == mod.code or text == self._loaded_code:
             return
         proj = project(self.win)
         before = _snapshot(proj)
         mod.code = text
+        self._loaded_code = text
         _push_change(self.win, before, f"Edit macro code ({mod.name})")
 
     def add_module(self, kind="standard"):

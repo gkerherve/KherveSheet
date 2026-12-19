@@ -289,6 +289,13 @@ class DesktopHost(Host):
             from .excel_export import xl_number_format
             out["excel_number_format"] = xl_number_format(cf.number_format)
             out["_nf"] = cf.number_format
+        for side in ("top", "bottom", "left", "right"):
+            b = getattr(cf, f"border_{side}", None)
+            if b is not None:
+                out["b_" + side] = {
+                    "style": "thin" if b.width <= 1 else
+                    ("medium" if b.width <= 2 else "thick"),
+                    "color": b.color, "line": int(b.style)}
         return out
 
     def set_format(self, sheet, cells, props):
@@ -327,7 +334,7 @@ class DesktopHost(Host):
             if b:
                 for side in b["sides"]:
                     setattr(cf, f"border_{side}", None if b["style"] is None
-                            else BorderSpec(Qt.SolidLine,
+                            else BorderSpec(int(b.get("line") or Qt.SolidLine),
                                             b.get("color") or "#000000",
                                             {"thin": 1.0, "medium": 2.0,
                                              "thick": 3.0}.get(b["style"],

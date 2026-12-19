@@ -109,6 +109,15 @@ class EngineHost(Host):
     def set_format(self, sheet, cells, props):
         for r, c in cells:
             f = self.formats.setdefault((sheet, r, c), {})
+            props = dict(props)
+            b = props.pop("borders", None)
+            for side in (b or {}).get("sides", ()):
+                if b.get("style") is None:
+                    f.pop("b_" + side, None)
+                else:
+                    f["b_" + side] = {"style": b["style"],
+                                      "color": b.get("color"),
+                                      "line": b.get("line", 1)}
             for k, v in props.items():
                 if v is None:
                     f.pop(k, None)
