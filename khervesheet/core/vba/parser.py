@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List
 
+from .cond import preprocess
 from .lexer import Tok, VbaSyntaxError, tokenize
 
 
@@ -58,6 +59,8 @@ class Proc:
     static: bool = False
     module: str = ""
     line: int = 0
+    lib: str = ""                   # a Declare: the DLL it names
+    alias: str = ""                 # … and the entry point in it
 
 
 @dataclass
@@ -74,6 +77,8 @@ class Module:
     enums: Dict[str, Dict[str, int]] = field(default_factory=dict)
     public_names: set = field(default_factory=set)
     events: set = field(default_factory=set)
+    predeclared: bool = False       # Attribute VB_PredeclaredId = True
+    member_ids: Dict[int, str] = field(default_factory=dict)
 
 
 _STATEMENT_WORDS = {
@@ -97,6 +102,7 @@ _SOFT_WORDS = {"date", "time", "name", "width", "line", "input", "get",
                "put", "seek", "write", "load", "unload", "open", "close",
                "lock", "unlock", "kill", "mkdir", "rmdir", "chdir",
                "chdrive", "filecopy", "sendkeys", "appactivate", "beep",
+               "reset",
                "randomize", "print", "return", "stop", "rem", "erase",
                "attribute"}
 
@@ -110,7 +116,8 @@ _CMP = {"=", "<>", "<", ">", "<=", ">="}
 class Parser:
     def __init__(self, source: str, module: str = "Module1"):
         self.mod_name = module
-        self.toks = tokenize(source, module)
+        self.member_ids = {}            # VB_UserMemId → member name
+        self.toks = tokenize(preprocess(source, module), module)
         self.i = 0
 
     # ── token helpers ────────────────────────────────────────────────
@@ -185,7 +192,7 @@ class Parser:
             if t.kind == "eof":
                 break
             if t.is_kw("attribute"):
-                self._skip_line()
+                self._read_attribute()
                 continue
             if t.is_kw("option"):
                 self.next()
@@ -204,7 +211,7 @@ class Parser:
                     t.value.lower() in _STATEMENT_WORDS:
                 self._skip_line()
                 continue
-            if t.is_kw("implements", "declare"):
+            if t.is_kw("implements"):
                 self._skip_line()
                 continue
             private = False
@@ -242,7 +249,8 @@ class Parser:
                 self._skip_line()
                 continue
             if t.is_kw("declare"):
-                self._skip_line()
+                proc = self.parse_declare(private)
+                mod.procs.setdefault(proc.name.lower(), proc)
                 continue
             # module-level variables and constants
             if scope or static or t.is_kw("dim", "const"):
@@ -257,6 +265,7 @@ class Parser:
                 self.end_statement()
                 continue
             raise self.error("Invalid outside procedure")
+        mod.member_ids = self.member_ids
         return mod
 
     def _skip_line(self):
@@ -276,7 +285,8 @@ class Parser:
             name = self.ident()
             dims = None
             if self.accept_op("("):
-                dims = self.parse_dims()
+                dims = [] if self.tok.is_op(")") else self.parse_dims()
+                self.expect_op(")")
             typ = self.parse_as()
             fields.append((name.lower(), dims, typ[0], typ[1]))
             self.end_statement()
@@ -329,6 +339,37 @@ class Parser:
         return Proc(name, kind if kw != "sub" else "sub", params, body,
                     rtype, private, static, self.mod_name, line)
 
+    def parse_declare(self, private) -> Proc:
+        """``Declare [PtrSafe] Function Name Lib "x" [Alias "y"] (…)
+        [As T]``: a procedure in a DLL, run by :mod:`winapi`."""
+        line = self.tok.line
+        self.next()                                  # Declare
+        self.accept_kw("ptrsafe")
+        kw = self.ident().lower()
+        if kw not in ("function", "sub"):
+            raise self.error("Expected: Sub or Function")
+        name = self.ident()
+        self.expect_kw("lib")
+        lib = self.next().value
+        alias = name
+        if self.accept_kw("alias"):
+            alias = self.next().value
+        params = []
+        if self.accept_op("("):
+            if not self.tok.is_op(")"):
+                while True:
+                    params.append(self.parse_param())
+                    if not self.accept_op(","):
+                        break
+            self.expect_op(")")
+        rtype = self.parse_as()[0] if self.tok.is_kw("as") else "variant"
+        self.end_statement()
+        for p in params:
+            if p.type == "string":
+                p.byref = True     # a DLL fills a ByVal String buffer
+        return Proc(name, kw, params, [], rtype, private, False,
+                    self.mod_name, line, lib=str(lib), alias=str(alias))
+
     def parse_param(self) -> Param:
         p = Param("")
         while True:
@@ -361,6 +402,9 @@ class Parser:
             name = self.ident()          # Excel.Range → range
         if self.accept_op("*"):          # String * 10
             self.parse_primary()
+        if self.tok.is_op("(") and self.peek().is_op(")"):
+            self.next()                  # Function F() As String()
+            self.next()
         return name.lower(), new
 
     # ── blocks ───────────────────────────────────────────────────────
@@ -435,13 +479,15 @@ class Parser:
             h = getattr(self, "st_" + w, None)
             if h is not None:
                 nxt = self.peek()
-                if w in _SOFT_WORDS and nxt.is_op("=", ".", "("):
+                if w in _SOFT_WORDS and (nxt.is_op("=", "(") or
+                                         nxt.is_op(".") and not nxt.space):
                     return self.parse_simple(line)
                 return h(line)
         return self.parse_simple(line)
 
     def parse_simple(self, line, is_call_kw=False):
-        target = self.parse_postfix(head=True)
+        # after Call the parentheses always hold the arguments
+        target = self.parse_postfix(head=not is_call_kw)
         if self.tok.is_op("=") and not is_call_kw:
             self.next()
             return St("assign", line, target, self.parse_expr(), False)
@@ -473,8 +519,24 @@ class Parser:
         return None
 
     def st_attribute(self, line):
-        self._skip_line()
+        self._read_attribute()
         return None
+
+    def _read_attribute(self):
+        """``Attribute Item.VB_UserMemId = 0`` makes Item the default
+        member; ``= -4`` makes NewEnum what For Each walks."""
+        self.next()
+        toks = []
+        while self.tok.kind not in ("nl", "eof"):
+            toks.append(self.next())
+        if len(toks) >= 5 and toks[1].is_op(".") and \
+                str(toks[2].value).lower() == "vb_usermemid" and \
+                toks[3].is_op("="):
+            neg = toks[4].is_op("-")
+            num = toks[5] if neg and len(toks) > 5 else toks[4]
+            if num.kind == "num":
+                n = -num.value if neg else num.value
+                self.member_ids[int(n)] = str(toks[0].value).lower()
 
     def st_call(self, line):
         self.next()
@@ -556,11 +618,7 @@ class Parser:
         preserve = bool(self.accept_kw("preserve"))
         items = []
         while True:
-            name = self.ident()
-            target = ("name", name.lower())
-            self.expect_op("(")
-            dims = self.parse_dims()
-            self.expect_op(")")
+            target, dims = self._redim_target()
             if self.tok.is_kw("as"):
                 self.parse_as()
             items.append((target, dims))
@@ -568,12 +626,56 @@ class Parser:
                 break
         return St("redim", line, preserve, items)
 
+    def _redim_target(self):
+        """``arr(1 To n)``, ``This.items(n)``, ``.buf(0 To 9)`` or
+        ``List(i).Elements(n)``: (the array's expression, its bounds).
+        The last parenthesis holds the bounds, earlier ones are calls."""
+        if self.accept_op("."):
+            e = ("member", None, self.ident().lower())
+        else:
+            e = ("name", self.ident().lower())
+        while True:
+            if self.accept_op("."):
+                e = ("member", e, self.ident().lower())
+                continue
+            if not self.tok.is_op("("):
+                raise self.error("Expected: (")
+            if self._next_after_paren().is_op(".", "("):
+                self.next()
+                args = self.parse_args()
+                self.expect_op(")")
+                e = ("call", e, args)
+                continue
+            self.next()
+            dims = self.parse_dims()
+            self.expect_op(")")
+            return e, dims
+
+    def _next_after_paren(self):
+        depth, j = 0, self.i
+        while j < len(self.toks) - 1:
+            t = self.toks[j]
+            if t.kind in ("nl", "eof"):
+                break
+            if t.is_op("("):
+                depth += 1
+            elif t.is_op(")"):
+                depth -= 1
+                if depth == 0:
+                    return self.toks[j + 1]
+            j += 1
+        return self.toks[j]
+
     def st_erase(self, line):
         self.next()
-        names = [self.ident().lower()]
-        while self.accept_op(","):
-            names.append(self.ident().lower())
-        return St("erase", line, names)
+        targets = []
+        while True:
+            targets.append(self.parse_postfix(no_call=True))
+            if self.tok.is_op("(") and self.peek().is_op(")"):
+                self.next()              # Erase arr()
+                self.next()
+            if not self.accept_op(","):
+                return St("erase", line, targets)
 
     def st_if(self, line):
         self.next()
@@ -750,6 +852,17 @@ class Parser:
         self.next()
         if self.accept_kw("local"):
             pass
+        if not self.tok.is_kw("error"):
+            # On n GoTo a, b, c: jump to the n-th label
+            expr = self.parse_expr()
+            if not self.accept_kw("goto"):
+                if self.tok.is_kw("gosub"):
+                    raise self.error("On … GoSub is not supported")
+                raise self.error("Expected: GoTo or GoSub")
+            labels = [str(self.next().value).lower()]
+            while self.accept_op(","):
+                labels.append(str(self.next().value).lower())
+            return St("ongoto", line, expr, labels)
         self.expect_kw("error")
         if self.accept_kw("resume"):
             self.expect_kw("next")
@@ -813,14 +926,102 @@ class Parser:
         self._skip_line()
         return St("unsupported", line, word)
 
-    st_open = st_close = st_input = st_write = st_get = st_put = \
-        st_seek = st_lock = st_unlock = st_kill = st_mkdir = st_rmdir = \
-        st_chdir = st_chdrive = st_filecopy = st_load = st_unload = \
-        st_appactivate = st_sendkeys = st_line = _unsupported
+    st_get = st_put = st_seek = st_lock = st_unlock = st_load = \
+        st_unload = st_appactivate = st_sendkeys = st_width = _unsupported
+
+    # ── files: Open, Close, Print #, Write #, Input #, Line Input # ──
+    def _file_number(self):
+        self.accept_op("#")
+        return self.parse_expr()
+
+    def st_open(self, line):
+        self.next()
+        path = self.parse_expr()
+        mode = "random"
+        if self.accept_kw("for"):
+            mode = self.ident().lower()
+            if mode not in ("input", "output", "append", "binary",
+                            "random"):
+                raise self.error("Expected: Input or Output or Append "
+                                 "or Binary or Random")
+        if self.accept_kw("access"):
+            self.ident()
+            if self.tok.is_kw("write"):
+                self.next()
+        while self.tok.is_kw("shared", "lock"):
+            self.next()
+            while self.tok.is_kw("read", "write"):
+                self.next()
+        self.expect_kw("as")
+        num = self._file_number()
+        reclen = None
+        if self.tok.is_kw("len"):
+            self.next()
+            self.expect_op("=")
+            reclen = self.parse_expr()
+        return St("file", line, "open", (path, mode, num, reclen))
+
+    def st_close(self, line):
+        self.next()
+        nums = []
+        while not self.at_eos():
+            nums.append(self._file_number())
+            if not self.accept_op(","):
+                break
+        return St("file", line, "close", nums)
+
+    st_reset = st_close
 
     def st_print(self, line):
-        # "Print #1, …" (file output) is not supported.
-        return self._unsupported(line)
+        self.next()
+        if not self.tok.is_op("#"):
+            raise self.error("Expected: #")
+        num = self._file_number()
+        self.accept_op(",")
+        return St("file", line, "print", (num, self.parse_print_items()))
+
+    def st_write(self, line):
+        self.next()
+        num = self._file_number()
+        self.accept_op(",")
+        return St("file", line, "write", (num, self.parse_print_items()))
+
+    def _targets(self):
+        out = [self.parse_postfix(no_call=False)]
+        while self.accept_op(","):
+            out.append(self.parse_postfix(no_call=False))
+        return out
+
+    def st_input(self, line):
+        self.next()
+        num = self._file_number()
+        self.expect_op(",")
+        return St("file", line, "input", (num, self._targets()))
+
+    def st_line(self, line):
+        self.next()
+        self.expect_kw("input")
+        num = self._file_number()
+        self.expect_op(",")
+        return St("file", line, "lineinput", (num, self.parse_postfix()))
+
+    def _path_statement(self, line):
+        op = self.next().value.lower()
+        return St("file", line, op, (self.parse_expr(),))
+
+    st_kill = st_mkdir = st_rmdir = st_chdir = st_chdrive = _path_statement
+
+    def st_filecopy(self, line):
+        self.next()
+        src = self.parse_expr()
+        self.expect_op(",")
+        return St("file", line, "filecopy", (src, self.parse_expr()))
+
+    def st_name(self, line):
+        self.next()
+        old = self.parse_expr()
+        self.expect_kw("as")
+        return St("file", line, "name", (old, self.parse_expr()))
 
     # ── expressions ──────────────────────────────────────────────────
     def parse_args(self, stop_on_eos=False):
@@ -947,6 +1148,9 @@ class Parser:
         if t.is_op("!"):
             self.next()
             return ("call", ("withobj",), [(None, ("lit", self.ident()))])
+        if t.is_op("#") and self.peek().kind in ("num", "id"):
+            self.next()                  # a file number: Input(1, #1)
+            return self.parse_primary()
         if t.kind == "id":
             w = t.value.lower()
             if w == "new":
@@ -966,6 +1170,9 @@ class Parser:
             if w == "addressof":
                 self.next()
                 return ("lit", self.ident())
+            if w == "not":               # "a + Not b": VBA allows it
+                self.next()
+                return ("un", "not", self.parse_not())
             if w in ("true", "false"):
                 self.next()
                 return ("lit", w == "true")
@@ -975,6 +1182,25 @@ class Parser:
             self.next()
             return ("name", w)
         raise self.error("Expected: expression")
+
+    def _paren_holds_list(self):
+        """True when the "(" here holds a top-level "," or ":=" and is
+        followed by "." — "Foo _\n (a, b).Bar" is a call, not a value."""
+        depth, j, listy = 0, self.i, False
+        while j < len(self.toks):
+            t = self.toks[j]
+            if t.kind in ("nl", "eof"):
+                return False
+            if t.is_op("("):
+                depth += 1
+            elif t.is_op(")"):
+                depth -= 1
+                if depth == 0:
+                    return listy and self.toks[j + 1].is_op(".")
+            elif depth == 1 and t.is_op(",", ":="):
+                listy = True
+            j += 1
+        return False
 
     def parse_postfix(self, head=False, no_call=False):
         e = self.parse_primary()
@@ -999,7 +1225,8 @@ class Parser:
             if t.is_op("(") and not no_call:
                 # "Foo (x)" at the start of a statement is a call with a
                 # parenthesised argument, not Foo(x).
-                if head and t.space and e[0] in ("name", "member"):
+                if head and t.space and e[0] in ("name", "member") \
+                        and not self._paren_holds_list():
                     return e
                 self.next()
                 args = self.parse_args()

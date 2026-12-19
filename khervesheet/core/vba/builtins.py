@@ -555,7 +555,9 @@ def make_builtins(interp):
         return VbaCvErr(to_long(v))
 
     def isnumeric(v):
-        v = default_value(v)
+        v = _soft_default(v)
+        if v is _NO_DEFAULT:
+            return False
         if isinstance(v, bool) or isinstance(v, (int, float)):
             return True
         if v is EMPTY:
@@ -565,7 +567,7 @@ def make_builtins(interp):
         return False
 
     def isdate(v):
-        v = default_value(v)
+        v = _soft_default(v)
         if isinstance(v, _dt.datetime):
             return True
         if isinstance(v, str):
@@ -577,9 +579,7 @@ def make_builtins(interp):
         return False
 
     def isempty(v):
-        return default_value(v) is EMPTY or (
-            isinstance(v, VbaObject) and default_value(v) in ("", None)
-            and False)
+        return _soft_default(v) is EMPTY
 
     def isarray(v):
         return isinstance(v, VbaArray)
@@ -588,13 +588,13 @@ def make_builtins(interp):
         return isinstance(v, VbaObject) or v is None
 
     def isnull(v):
-        return default_value(v) is NULL
+        return _soft_default(v) is NULL
 
     def ismissing(v):
         return v is MISSING
 
     def iserror(v):
-        return isinstance(default_value(v), VbaCvErr)
+        return isinstance(_soft_default(v), VbaCvErr)
 
     def ubound(arr, dimension=1):
         if isinstance(arr, VbaObject):
@@ -799,6 +799,9 @@ def make_builtins(interp):
             return Dictionary()
         if name in ("vba.collection", "collection"):
             return Collection()
+        if name in ("vbscript.regexp", "vbscript.regexp.5.5"):
+            from .regexp import RegExp
+            return RegExp()
         a = app()
         if a is not None and hasattr(a, "new_object"):
             obj = a.new_object(name)
@@ -814,7 +817,8 @@ def make_builtins(interp):
         v2 = v
         if isinstance(v2, VbaObject):
             return 9
-        return {"Empty": 0, "Null": 1, "Long": 3, "Double": 5,
+        return {"Empty": 0, "Null": 1, "Integer": 2, "Long": 3,
+                "Double": 5,
                 "Date": 7, "String": 8, "Boolean": 11, "Nothing": 9,
                 "Error": 10}.get(type_name(v2),
                                  8204 if isinstance(v2, VbaArray) else 12)
@@ -1011,6 +1015,20 @@ def make_builtins(interp):
         "beep": lambda: None,
     }
     return table
+
+
+_NO_DEFAULT = object()
+
+
+def _soft_default(v):
+    """An object's default value for the Is… functions; an object with
+    none (a Collection, a class) is simply not empty, null or numeric."""
+    if isinstance(v, VbaObject):
+        try:
+            return default_value(v)
+        except VbaError:
+            return _NO_DEFAULT
+    return v
 
 
 def _numeric_text(v):

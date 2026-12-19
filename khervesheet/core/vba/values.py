@@ -59,7 +59,12 @@ ERROR_TEXT = {
     10: "This array is fixed or temporarily locked",
     11: "Division by zero", 13: "Type mismatch",
     20: "Resume without error", 28: "Out of stack space",
-    35: "Sub or Function not defined", 53: "File not found",
+    35: "Sub or Function not defined", 52: "Bad file name or number",
+    53: "File not found", 54: "Bad file mode", 55: "File already open",
+    57: "Device I/O error", 58: "File already exists",
+    61: "Disk full", 62: "Input past end of file",
+    67: "Too many files", 70: "Permission denied",
+    75: "Path/File access error", 76: "Path not found",
     91: "Object variable or With block variable not set",
     92: "For loop not initialized", 94: "Invalid use of Null",
     424: "Object required",
@@ -200,16 +205,17 @@ class VbaArray:
 class VbaRecord:
     """An instance of a user-defined Type."""
 
-    __slots__ = ("type_name", "fields")
+    __slots__ = ("type_name", "fields", "spec")
 
-    def __init__(self, type_name, fields):
+    def __init__(self, type_name, fields, spec=None):
         self.type_name = type_name
         self.fields = fields
+        self.spec = spec            # the Type's field list, when known
 
     def copy(self):
         return VbaRecord(self.type_name, {
             k: v.copy() if isinstance(v, (VbaArray, VbaRecord)) else v
-            for k, v in self.fields.items()})
+            for k, v in self.fields.items()}, self.spec)
 
 
 # ── coercion ─────────────────────────────────────────────────────────
@@ -395,6 +401,14 @@ def to_date(v) -> _dt.datetime:
     return serial_to_date(to_double(v))
 
 
+class VbaInt(int):
+    """A whole number VBA types as Integer (16-bit): a literal that fits,
+    CInt, a variable declared As Integer.  Plain Python ints are Long;
+    arithmetic gives Long, which only TypeName / VarType can tell."""
+
+    __slots__ = ()
+
+
 def coerce(v, typ: str):
     """*v* stored into a variable declared ``As typ``."""
     if typ in ("variant", "", None):
@@ -410,7 +424,7 @@ def coerce(v, typ: str):
             raise VbaError(6)
         if typ == "byte" and not 0 <= n <= 255:
             raise VbaError(6)
-        return n
+        return VbaInt(n) if typ == "integer" else int(n)
     if typ in ("double", "single", "decimal"):
         return float(to_number(v))
     if typ == "currency":
@@ -425,7 +439,9 @@ def coerce(v, typ: str):
 
 
 def default_for(typ: str):
-    if typ in ("integer", "long", "longlong", "longptr", "byte"):
+    if typ == "integer":
+        return VbaInt(0)
+    if typ in ("long", "longlong", "longptr", "byte"):
         return 0
     if typ in ("double", "single", "currency", "decimal"):
         return 0.0
@@ -452,8 +468,10 @@ def type_name(v) -> str:
         return "Null"
     if isinstance(v, bool):
         return "Boolean"
+    if isinstance(v, VbaInt):
+        return "Integer"
     if isinstance(v, int):
-        return "Long" if not -32768 <= v <= 32767 else "Long"
+        return "Long"
     if isinstance(v, float):
         return "Double"
     if isinstance(v, str):

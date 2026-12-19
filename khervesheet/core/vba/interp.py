@@ -21,12 +21,14 @@ import datetime as _dt
 import re
 from typing import Dict, List, Optional
 
+from . import flow
 from .lexer import VbaSyntaxError
 from .objects import (ClassInstance, Collection, DebugObject, Dictionary,
-                      ErrObject, ModuleRef, VbaObject)
+                      ErrObject, LibraryRef, ModuleRef,
+                      VbaObject)
 from .parser import Module, Proc, St, parse_module
 from .values import (EMPTY, MISSING, NOTHING, NULL, VbaArray, VbaCvErr,
-                     VbaError, VbaRecord, coerce, date_to_serial,
+                     VbaError, VbaInt, VbaRecord, coerce, date_to_serial,
                      default_for, default_value, serial_to_date, to_bool,
                      to_double, to_long, to_number, to_str)
 
@@ -39,6 +41,10 @@ class _Signal(BaseException):
 class ExitSignal(_Signal):
     def __init__(self, what):
         self.what = what
+
+
+class ReturnSignal(_Signal):
+    """Return: back to the statement after the GoSub."""
 
 
 class GotoSignal(_Signal):
@@ -65,7 +71,7 @@ _NOT_FOUND = object()
 class Frame:
     __slots__ = ("proc", "module", "locals", "types", "mvars", "mtypes",
                  "me", "with_stack", "on_error", "err_label", "in_handler",
-                 "resume_at", "statics", "consts", "doc")
+                 "resume_at", "statics", "consts", "doc", "gosub_depth")
 
     def __init__(self, proc, module, mvars, mtypes, me=None, doc=None):
         self.proc = proc
@@ -83,6 +89,7 @@ class Frame:
         self.resume_at = 0
         self.statics = ()
         self.consts = set()
+        self.gosub_depth = 0
 
 
 class Interpreter:
@@ -111,21 +118,45 @@ class Interpreter:
         self.current_line = 0
         self.current_proc = ""
         from .builtins import make_builtins, CONSTANTS
+        from .fileio import FileTable, builtins as file_builtins
         self.builtins = make_builtins(self)
+        self.builtins.update(file_builtins(self))
+        self.files = FileTable()
         self.constants = dict(CONSTANTS)
         if app is not None and hasattr(app, "bind"):
             app.bind(self)
+        self.predeclared = {}        # class module → its default instance
+        self._labels = {}            # id(block) → (block, {label: index})
+        self._print_pending = ""     # Debug.Print … ; not yet ended
         for m in modules:
-            self.add_module(m.name, m.code, m.kind)
+            self.add_module(m.name, m.code, m.kind,
+                            getattr(m, "attributes", ()))
         self.init_all()
 
     # ── loading ──────────────────────────────────────────────────────
-    def add_module(self, name, code, kind="standard"):
+    def add_module(self, name, code, kind="standard", attributes=()):
         mod = parse_module(code, name, kind)
+        mod.predeclared = kind == "class" and any(
+            re.match(r"\s*Attribute\s+VB_PredeclaredId\s*=\s*True", a,
+                     re.I) for a in attributes or ())
         self.modules[name.lower()] = mod
         return mod
 
+    def default_instance(self, mod):
+        """The instance a predeclared class's name stands for
+        (``stdLambda.Create(…)``), made on first use."""
+        key = mod.name.lower()
+        inst = self.predeclared.get(key)
+        if inst is None:
+            inst = self.predeclared[key] = ClassInstance(self, mod)
+            init = mod.procs.get("class_initialize")
+            if init is not None:
+                self.call_proc(init, [], {}, me=inst)
+        return inst
+
     def init_all(self):
+        self.enums = {}         # enum name → {member: value}
+        self.own_consts = {}    # module → its own enum members
         for key, mod in self.modules.items():
             for ename, members in mod.enums.items():
                 prev = -1
@@ -136,6 +167,8 @@ class Interpreter:
                     else:
                         v = to_long(self.eval(val, self._module_frame(mod)))
                     self.consts[mname] = v
+                    self.enums.setdefault(ename, {})[mname] = v
+                    self.own_consts.setdefault(key, {})[mname] = v
                     prev = v
         for key, mod in self.modules.items():
             if mod.kind == "class":
@@ -229,6 +262,11 @@ class Interpreter:
             return self.call_proc(proc, list(args), {})
         except EndSignal:
             return None
+        finally:
+            self.files.close()       # files a macro left open
+            if self._print_pending:
+                self.debug_print(self._print_pending.rstrip(" "))
+                self._print_pending = ""
 
     def call_function(self, name: str, args):
         proc = self.find_macro(name)
@@ -266,7 +304,13 @@ class Interpreter:
         saved = (self.current_proc, self.current_line)
         self.current_proc = proc.name
         try:
-            self._run_body(proc.body, frame)
+            if proc.lib:
+                from .winapi import call_declared
+                value = call_declared(self, proc, frame)
+                if proc.kind == "function":
+                    frame.locals[rname] = self.coerce_var(value, proc.rtype)
+            else:
+                self._run_body(proc.body, frame)
         except ExitSignal as sig:
             if sig.what not in ("sub", "function", "property"):
                 raise VbaError(1004, f"Exit {sig.what.title()} not within "
@@ -304,12 +348,14 @@ class Interpreter:
                 elif p.type == "variant":
                     v = MISSING
                 else:
-                    v = default_for(p.type)
+                    v = default_for(self._base(p.type))
+            elif i < len(pos) and p.type == "variant" and not p.is_array:
+                v = MISSING     # a Missing Optional passed on: allowed
             else:
                 raise VbaError(449)
             if p.type not in ("variant", "object") and not p.is_array \
                     and self._is_value_type(p.type):
-                v = coerce(v, p.type)
+                v = coerce(v, self._base(p.type))
             elif p.type == "variant" and not p.byref and \
                     isinstance(v, VbaArray):
                 v = v.copy()
@@ -322,11 +368,20 @@ class Interpreter:
                                             params[-1].paramarray):
             raise VbaError(450)
 
-    @staticmethod
-    def _is_value_type(t):
+    def _is_value_type(self, t):
         return t in ("integer", "long", "longlong", "longptr", "byte",
                      "single", "double", "currency", "decimal", "string",
-                     "boolean", "date")
+                     "boolean", "date") or t in self.enums
+
+    def _fill_for(self, typ):
+        """What a fresh element of an array of *typ* holds."""
+        if self._is_value_type(typ) or typ == "variant":
+            return default_for(self._base(typ))
+        return NOTHING
+
+    def _base(self, t):
+        """An Enum's name stands for Long."""
+        return "long" if t in self.enums else t
 
     def _run_body(self, body, frame):
         """A procedure body: here GoTo, On Error GoTo and Resume land."""
@@ -378,7 +433,18 @@ class Interpreter:
     def _fill_err(self, e, st):
         self.err.load(e)
 
+    def _block_labels(self, body):
+        got = self._labels.get(id(body))
+        if got is None or got[0] is not body:
+            got = (body, {st.a[0]: i for i, st in enumerate(body)
+                          if st.kind == "label"})
+            self._labels[id(body)] = got
+        return got[1]
+
     def exec_block(self, body, frame):
+        labels = self._block_labels(body)
+        if labels:
+            return self._exec_labelled(body, labels, frame)
         for st in body:
             try:
                 self.exec_stmt(st, frame)
@@ -390,6 +456,12 @@ class Interpreter:
                     e.line = st.line
                     e.proc = frame.proc.name if frame.proc else ""
                 raise
+
+    def _exec_labelled(self, body, labels, frame):
+        flow.exec_labelled(self, body, labels, frame)
+
+    def st_ongoto(self, st, frame):
+        flow.on_goto(self, st, frame)
 
     # ── statements ───────────────────────────────────────────────────
     def exec_stmt(self, st: St, frame: Frame):
@@ -416,6 +488,10 @@ class Interpreter:
     def st_label(self, st, frame):
         pass
 
+    def st_file(self, st, frame):
+        from .fileio import execute
+        execute(self, st, frame)
+
     def st_unsupported(self, st, frame):
         raise VbaError(1004, f"'{st.a[0]}' is not supported in kSheet "
                              f"macros")
@@ -433,8 +509,10 @@ class Interpreter:
         self.eval_call(target, args, frame, statement=True)
 
     def st_print(self, st, frame):
-        out = []
-        for kind, x in st.a[0]:
+        out = [self._print_pending] if self._print_pending else []
+        self._print_pending = ""
+        items = st.a[0]
+        for kind, x in items:
             if kind == "sep":
                 if x == ",":
                     out.append("\t")
@@ -445,6 +523,10 @@ class Interpreter:
                 out.append((" " + s if v >= 0 else s) + " ")
             else:
                 out.append(to_str(v) if v is not NULL else "Null")
+        if items and items[-1][0] == "sep":
+            # Debug.Print a; — the next Print carries on this line
+            self._print_pending = "".join(out)
+            return
         self.debug_print("".join(out).rstrip(" ") if out else "")
 
     def st_dim(self, st, frame):
@@ -466,7 +548,8 @@ class Interpreter:
             types[key] = typ if dims is None else "variant"
             target[key] = self._new_value(typ, dims, new, frame)
 
-    def _new_value(self, typ, dims, new, frame=None):
+    def _new_value(self, typ, dims, new, frame=None, mod=None):
+        mod = mod if mod is not None else (frame.module if frame else None)
         if dims is not None:
             if not dims:
                 a = VbaArray([], elem_type=typ)
@@ -476,33 +559,37 @@ class Interpreter:
             bounds = [(to_long(self.eval(lo, frame)) if lo is not None
                        else base, to_long(self.eval(hi, frame)))
                       for lo, hi in dims]
-            rec = self._find_type(typ)
+            rec = self._find_type(typ, mod)
             if rec is not None:
-                return VbaArray(bounds, lambda: self._new_record(typ, rec),
-                                typ)
-            return VbaArray(bounds, default_for(typ) if
+                return VbaArray(bounds,
+                                lambda: self._new_record(typ, rec, mod), typ)
+            return VbaArray(bounds, default_for(self._base(typ)) if
                             self._is_value_type(typ) or typ == "variant"
                             else NOTHING, typ)
-        rec = self._find_type(typ)
+        rec = self._find_type(typ, mod)
         if rec is not None:
-            return self._new_record(typ, rec)
+            return self._new_record(typ, rec, mod)
         if new:
             return self.new_object(typ)
         if self._is_value_type(typ) or typ == "variant":
-            return default_for(typ)
+            return default_for(self._base(typ))
         return NOTHING
 
-    def _find_type(self, typ):
-        for mod in self.modules.values():
-            if typ in mod.types:
-                return mod.types[typ]
+    def _find_type(self, typ, mod=None):
+        """A Type's fields; the module's own (Private) Type comes first,
+        as each class may declare its own TThis."""
+        if mod is not None and typ in mod.types:
+            return mod.types[typ]
+        for m in self.modules.values():
+            if typ in m.types:
+                return m.types[typ]
         return None
 
-    def _new_record(self, typ, fields):
+    def _new_record(self, typ, fields, mod=None):
         vals = {}
         for fname, fdims, ftyp, fnew in fields:
-            vals[fname] = self._new_value(ftyp, fdims, fnew, None)
-        return VbaRecord(typ, vals)
+            vals[fname] = self._new_value(ftyp, fdims, fnew, None, mod)
+        return VbaRecord(typ, vals, fields)
 
     def new_object(self, typ):
         typ = typ.lower()
@@ -510,6 +597,10 @@ class Interpreter:
             return Collection()
         if typ in ("dictionary", "scripting.dictionary"):
             return Dictionary()
+        if typ in ("regexp", "vbscript_regexp_55.regexp") and \
+                typ not in self.modules:
+            from .regexp import RegExp
+            return RegExp()
         mod = self.modules.get(typ)
         if mod is not None and mod.kind == "class":
             inst = ClassInstance(self, mod)
@@ -535,13 +626,18 @@ class Interpreter:
             bounds = [(to_long(self.eval(lo, frame)) if lo is not None
                        else frame.module.option_base,
                        to_long(self.eval(hi, frame))) for lo, hi in dims]
-            cur = self.eval_name(target[1], frame, missing_ok=True)
+            if target[0] == "name":
+                cur = self.eval_name(target[1], frame, missing_ok=True)
+            else:
+                cur = self.eval(target, frame)
             if isinstance(cur, VbaArray):
                 typ = cur.elem_type
-                rec = self._find_type(typ)
-                fill = (lambda: self._new_record(typ, rec)) if rec else \
-                    (default_for(typ) if self._is_value_type(typ) or
-                     typ == "variant" else NOTHING)
+                rec = self._find_type(typ, frame.module)
+                if rec:
+                    fill = (lambda: self._new_record(typ, rec,
+                                                     frame.module))
+                else:
+                    fill = self._fill_for(typ)
                 if not cur.bounds:
                     preserve_ = False
                 else:
@@ -551,14 +647,15 @@ class Interpreter:
                 self.assign(target, VbaArray(bounds), frame, False)
 
     def st_erase(self, st, frame):
-        for name in st.a[0]:
-            cur = self.eval_name(name, frame)
+        for target in st.a[0]:
+            name = target[1] if target[0] == "name" else None
+            cur = self.eval_name(name, frame) if name else \
+                self.eval(target, frame)
             if isinstance(cur, VbaArray):
                 typ = cur.elem_type
-                if cur.fixed or len(cur.bounds) and frame.types.get(name):
-                    fill = default_for(typ) if self._is_value_type(typ) \
-                        or typ == "variant" else NOTHING
-                    cur.data = [fill] * len(cur.data)
+                if cur.fixed or len(cur.bounds) and name and \
+                        frame.types.get(name):
+                    cur.data = [self._fill_for(typ)] * len(cur.data)
                 else:
                     cur.bounds, cur.data = [], []
 
@@ -601,7 +698,9 @@ class Interpreter:
         else:
             raise VbaError(13)
         for item in items:
-            self.assign(var, item, frame, isinstance(item, VbaObject))
+            # the loop variable takes each element as it is: an object it
+            # held before is replaced, not given a default value
+            self.assign(var, item, frame, True)
             try:
                 self.exec_block(body, frame)
             except ExitSignal as sig:
@@ -666,10 +765,12 @@ class Interpreter:
         raise GotoSignal(st.a[0])
 
     def st_gosub(self, st, frame):
-        raise VbaError(1004, "GoSub is not supported")
+        flow.gosub(self, st, frame)
 
     def st_return(self, st, frame):
-        raise VbaError(3)
+        if not frame.gosub_depth:
+            raise VbaError(3)
+        raise ReturnSignal()
 
     def st_onerror(self, st, frame):
         mode, label = st.a
@@ -704,7 +805,7 @@ class Interpreter:
                 return value.copy()
             return value
         if self._is_value_type(typ):
-            return coerce(value, typ)
+            return coerce(value, self._base(typ))
         rec = self._find_type(typ)
         if rec is not None and isinstance(value, VbaRecord):
             return value.copy()
@@ -716,6 +817,12 @@ class Interpreter:
             name = target[1]
             store, types = self._storage(name, frame)
             if store is None:
+                prop = self._find_setter(name, frame, is_set)
+                if prop is not None:      # "Total = 5" calls Property Let
+                    me = frame.me if prop.module.lower() == \
+                        frame.module.name.lower() else None
+                    self.call_proc(prop, [value], {}, me=me)
+                    return
                 if frame.module.explicit:
                     raise VbaError(1004, f"Variable not defined: {name}")
                 store, types = frame.locals, frame.types
@@ -761,6 +868,9 @@ class Interpreter:
                 pos, kw = self.eval_args(args, frame)
                 if isinstance(obj, VbaRecord):
                     arr = obj.fields[head[2]]
+                    if isinstance(arr, VbaObject):   # This.Cache(key) = v
+                        arr.default_set(pos, value)
+                        return
                     arr.set(pos, self._elem_value(arr, value, is_set))
                     return
                 if isinstance(obj, VbaObject):
@@ -804,11 +914,10 @@ class Interpreter:
                 raise VbaError(438)
             cur = obj.fields[name]
             typ = None
-            for mod in self.modules.values():
-                if obj.type_name in mod.types:
-                    for f in mod.types[obj.type_name]:
-                        if f[0] == name:
-                            typ = f[2]
+            spec = obj.spec or self._find_type(obj.type_name, frame.module)
+            for f in spec or ():
+                if f[0] == name:
+                    typ = f[2]
             obj.fields[name] = self.coerce_var(
                 default_value(value) if not is_set else value,
                 typ or "variant") if not isinstance(cur, VbaArray) else value
@@ -821,6 +930,22 @@ class Interpreter:
                 raise VbaError(91)
             raise VbaError(424)
         obj.set_member(name, args, value)
+
+    def _find_setter(self, name, frame, is_set):
+        """The Property Let / Set an unqualified assignment calls: one of
+        this module's (private ones too) or a standard module's."""
+        def pick(props):
+            p = props.get("set") if is_set else props.get("let")
+            return p or props.get("let") or props.get("set")
+        props = frame.module.props.get(name)
+        if props:
+            return pick(props)
+        for m in self.modules.values():
+            if m.kind == "standard" and name in m.props:
+                p = pick(m.props[name])
+                if p is not None and not p.private:
+                    return p
+        return None
 
     def _storage(self, name, frame):
         """(dict, types) holding variable *name*, or (None, None)."""
@@ -840,6 +965,13 @@ class Interpreter:
             if not frame.with_stack:
                 raise VbaError(1004, "Invalid or unqualified reference")
             return frame.with_stack[-1]
+        if expr[0] == "name":
+            # "Specs.Specs": before the dot a module's name wins over a
+            # procedure of the same name (variables still come first)
+            mod = self.modules.get(expr[1])
+            if mod is not None and mod.kind == "standard" and \
+                    self.eval_name(expr[1], frame, True) is _NOT_FOUND:
+                return ModuleRef(self, mod)
         return self.eval(expr, frame, want_object=True)
 
     # ── expressions ──────────────────────────────────────────────────
@@ -854,8 +986,14 @@ class Interpreter:
         if kind == "call":
             return self.eval_call(e[1], e[2], frame)
         if kind == "member":
-            obj = self._member_owner(e[1], frame)
-            return self.get_member(obj, e[2], [], {}, frame, e[1])
+            owner = e[1]
+            if owner is not None and owner[0] == "name" and \
+                    owner[1] in self.enums and \
+                    e[2] in self.enums[owner[1]] and \
+                    self._storage(owner[1], frame)[0] is None:
+                return self.enums[owner[1]][e[2]]     # ExpectResult.Pass
+            obj = self._member_owner(owner, frame)
+            return self.get_member(obj, e[2], [], {}, frame, owner)
         if kind == "paren":
             return self.eval(e[1], frame)
         if kind == "un":
@@ -867,6 +1005,8 @@ class Interpreter:
                 if isinstance(v, _dt.datetime):
                     return serial_to_date(-date_to_serial(v))
                 n = to_number(v)
+                if isinstance(n, VbaInt) and n != -32768:
+                    return VbaInt(-n)
                 return -n
             v = default_value(v)
             if isinstance(v, bool):
@@ -923,6 +1063,9 @@ class Interpreter:
         mod = self.public_vars.get(name)
         if mod is not None:
             return self.module_vars[mod][name]
+        own = self.own_consts.get(frame.module.name.lower())
+        if own and name in own:      # this module's enum wins a clash
+            return own[name]
         if name in self.consts:
             return self.consts[name]
         if missing_ok:
@@ -951,8 +1094,12 @@ class Interpreter:
         if name == "debug":
             return self.debug
         mod = self.modules.get(name)
+        if mod is None and name in LibraryRef.NAMES and not pos:
+            return LibraryRef(self, name)
         if mod is not None:
             if mod.kind == "class":
+                if mod.predeclared:
+                    return self.default_instance(mod)
                 raise VbaError(424)
             if mod.kind == "document":
                 obj = self._doc_object(mod)
@@ -1011,7 +1158,35 @@ class Interpreter:
                     setters.append((p.name.lower(),
                                     lambda v, e=expr: self.assign(
                                         e, v, frame, False)))
+            elif expr[0] == "member":
+                # a field of a user-defined Type is passed by reference
+                # (an object's property is not: VBA passes a copy)
+                rec = self._record_owner(expr[1], frame)
+                if rec is not None and expr[2] in rec.fields:
+                    def put(v, r=rec, f=expr[2]):
+                        r.fields[f] = v
+                    setters.append((p.name.lower(), put))
+            elif expr[0] == "call" and expr[1][0] == "member":
+                rec = self._record_owner(expr[1][1], frame)
+                arr = rec.fields.get(expr[1][2]) if rec is not None \
+                    else None
+                if isinstance(arr, VbaArray):        # This.items(i)
+                    idx = [self.eval(a[1], frame) for a in expr[2]]
+
+                    def put(v, a=arr, i=idx):
+                        a.set(i, v)
+                    setters.append((p.name.lower(), put))
         return setters
+
+    def _record_owner(self, owner, frame):
+        """The VbaRecord *owner* names (``This``, ``.x`` in a With on a
+        record, ``arr(i)``), or None — evaluated without side effects
+        beyond reading."""
+        try:
+            obj = self._member_owner(owner, frame)
+        except VbaError:
+            return None
+        return obj if isinstance(obj, VbaRecord) else None
 
     def eval_call(self, target, args, frame, statement=False):
         kind = target[0]

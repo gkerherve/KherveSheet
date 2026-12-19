@@ -14,6 +14,8 @@ import datetime as _dt
 import re
 from dataclasses import dataclass
 
+from .values import VbaInt
+
 
 class VbaSyntaxError(Exception):
     """Source that is not VBA, with the line it was found on (1-based)."""
@@ -50,9 +52,15 @@ _OPS = ("<=", ">=", "<>", ":=", "+", "-", "*", "/", "\\", "^", "&", "=",
         "<", ">", "(", ")", ",", ".", ":", "!", ";", "#")
 _NUM = re.compile(
     r"(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?[%&!#@^]?")
-_HEX = re.compile(r"&[hH]([0-9A-Fa-f]+)&?")
+_HEX = re.compile(r"&[hH]([0-9A-Fa-f]+)[&^%]?")
 _OCT = re.compile(r"&[oO]?([0-7]+)&?")
 _ID = re.compile(r"[A-Za-z_À-￿][A-Za-z0-9_À-￿]*")
+# "n& = 1", "If n& < 9 Then": after these, & ends a Long name and
+# cannot be the concatenation operator.
+_AMP_SUFFIX = re.compile(r"[ \t]*(?:$|[=,)<>:'\n*/\\^]|"
+                         r"(?:then|to|step|and|or|xor|mod|eqv|imp|is|"
+                         r"like|else)\b)",
+                         re.I | re.M)
 _DATE = re.compile(r"#([^#\n]{3,40})#")
 _DATE_FORMATS = ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%m-%d-%Y",
                  "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %I:%M:%S %p",
@@ -152,12 +160,14 @@ def tokenize(src: str, module: str = ""):
             m = _HEX.match(src, i)
             if m:
                 v = int(m.group(1), 16)
-                if len(m.group(1)) <= 4 and v >= 0x8000 and \
-                        not m.group(0).endswith("&"):
+                small = len(m.group(1)) <= 4 and \
+                    not m.group(0).endswith(("&", "^"))
+                if small and v >= 0x8000:
                     v -= 0x10000          # &HFFFF is an Integer: -1
                 elif v >= 0x80000000 and len(m.group(1)) <= 8:
                     v -= 0x100000000
-                toks.append(Tok("num", v, line, space))
+                toks.append(Tok("num", VbaInt(v) if small else v, line,
+                                space))
                 i = m.end()
                 space = False
                 continue
@@ -180,6 +190,8 @@ def tokenize(src: str, module: str = ""):
             if suffix in ("%", "&", "^") or (not suffix and "." not in body
                                              and "e" not in body.lower()):
                 v = int(float(body)) if ("e" in body.lower()) else int(body)
+                if suffix == "%" or (not suffix and v <= 32767):
+                    v = VbaInt(v)         # 5 is an Integer, 40000 a Long
             else:
                 v = float(body)
             toks.append(Tok("num", v, line, space))
@@ -198,7 +210,8 @@ def tokenize(src: str, module: str = ""):
                          src[j + 1] in "hHoO") and \
                     not (src[j] == "#" and _DATE.match(src, j)):
                 if src[j] != "&" or (j + 1 < n and src[j + 1] not in
-                                     " \t\"(") or j + 1 >= n:
+                                     " \t\"(") or j + 1 >= n or \
+                        _AMP_SUFFIX.match(src, j + 1):
                     j += 1
             if word.lower() == "rem" and (not toks or toks[-1].kind == "nl"
                                           or toks[-1].is_op(":")):

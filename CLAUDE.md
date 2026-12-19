@@ -157,8 +157,14 @@ into a new module and import.
     classes, Collection/Dictionary), `builtins` (~120 VBA functions),
     `excel`/`excel_range` (Application, Workbook, Worksheet, Range … over an
     abstract `Host`, 0-based), `engine_host` (Host over `core.engine`),
-    `project_writer` + `package` (write vbaProject.bin and an .xlsm).
+    `project_writer` + `package` (write vbaProject.bin and an .xlsm),
+    `cond` (#If/#Const, compiled as 64-bit Windows Excel), `flow` (GoSub,
+    On n GoTo, labels in loops), `fileio` (Open/Print #/Line Input/Dir/Kill…),
+    `winapi` (Declare: GetTickCount, Sleep, time zones… in Python; others
+    error 453), `regexp` (VBScript.RegExp).
     `install_udfs` puts public VBA Functions into a formula namespace.
+    `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
+    own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).
   - `vba_host.py`   — `DesktopHost`: the Host over the live grid; a macro's
     writes become one `_BulkWriteUndo` macro on the undo stack.
   - `macros.py`     — `MacroProject` (the window's modules, kept in

@@ -44,7 +44,16 @@ class VbaObject:
         if fn is None:
             raise VbaError(438, f"Object doesn't support this property "
                                 f"or method ({self.type_name()}.{name})")
-        return fn(*_strip_missing(args), **kwargs)
+        args = _strip_missing(args)
+        if args and not kwargs and _takes_nothing(fn):
+            # m.SubMatches(1): the arguments go to what it returns
+            got = fn()
+            if isinstance(got, VbaObject):
+                return got.default_get(tuple(args))
+            if isinstance(got, VbaArray):
+                return got.get(list(args))
+            raise VbaError(450)
+        return fn(*args, **kwargs)
 
     def set_member(self, name, args, value):
         fn = getattr(self, "s_" + name, None)
@@ -79,6 +88,12 @@ class VbaObject:
     def iterate(self):
         raise VbaError(438, f"For Each is not supported over "
                             f"{self.type_name()}")
+
+
+def _takes_nothing(fn) -> bool:
+    code = getattr(getattr(fn, "__func__", fn), "__code__", None)
+    return code is not None and code.co_argcount <= 1 and \
+        not code.co_flags & 0x04            # no *args
 
 
 def _strip_missing(args):
@@ -151,6 +166,27 @@ class Collection(VbaObject):
     def iterate(self):
         return list(self.items)
 
+    def p__newenum(self):
+        """``col.[_NewEnum]``: what a class's NewEnum hands to For Each."""
+        return _Enumerator(self.iterate())
+
+
+class _Enumerator(VbaObject):
+    """An IEnumVARIANT: For Each walks it."""
+
+    def __init__(self, items):
+        self.items = items
+
+    def type_name(self):
+        return "Unknown"
+
+    def iterate(self):
+        return list(self.items)
+
+
+def _key_value(key):
+    return key if isinstance(key, VbaObject) else default_value(key)
+
 
 class Dictionary(VbaObject):
     """Scripting.Dictionary."""
@@ -163,8 +199,12 @@ class Dictionary(VbaObject):
         return "Dictionary"
 
     def _k(self, key):
+        if isinstance(key, VbaObject):
+            return ("o", id(key))       # an object is its own key
         key = default_value(key)
-        if isinstance(key, float) and key.is_integer():
+        if isinstance(key, bool):
+            key = -1 if key else 0      # True is -1: it collides with -1
+        elif isinstance(key, float) and key.is_integer():
             key = int(key)
         if isinstance(key, str) and self.compare == 1:
             return ("s", key.lower())
@@ -177,7 +217,7 @@ class Dictionary(VbaObject):
         if k in self.data:
             raise VbaError(457, "This key is already associated with an "
                                 "element of this collection")
-        self.data[k] = (default_value(key), item)
+        self.data[k] = (_key_value(key), item)
 
     def m_exists(self, key):
         return self._k(key) in self.data
@@ -203,16 +243,18 @@ class Dictionary(VbaObject):
     def p_item(self, key):
         k = self._k(key)
         if k not in self.data:
-            self.data[k] = (default_value(key), EMPTY)
+            self.data[k] = (_key_value(key), EMPTY)
         return self.data[k][1]
 
     def s_item(self, value, key):
-        self.data[self._k(key)] = (default_value(key), value)
+        self.data[self._k(key)] = (_key_value(key), value)
 
     def p_comparemode(self):
         return self.compare
 
     def s_comparemode(self, value):
+        if self.data:
+            raise VbaError(5)        # only an empty Dictionary may change
         self.compare = to_long(value)
 
     def s_key(self, value, key):
@@ -359,9 +401,26 @@ class ClassInstance(VbaObject):
                             f"method ({mod.name}.{name})")
 
     def default_get(self, args=()):
-        raise VbaError(438, f"{self.module.name} has no default value")
+        name = self.module.member_ids.get(0)
+        if name is None:
+            raise VbaError(438, f"{self.module.name} has no default value")
+        return self.get_member(name, args)
+
+    def default_set(self, args, value):
+        name = self.module.member_ids.get(0)
+        if name is None:
+            raise VbaError(438, f"{self.module.name} has no default value")
+        self.set_member(name, args, value)
 
     def iterate(self):
+        name = self.module.member_ids.get(-4)
+        if name is None:
+            raise VbaError(438)
+        enum = self.get_member(name)
+        if isinstance(enum, VbaArray):
+            return list(enum)
+        if isinstance(enum, VbaObject):
+            return enum.iterate()
         raise VbaError(438)
 
     def has_member(self, name):
@@ -397,5 +456,34 @@ class ModuleRef(VbaObject):
             g[name] = value
 
 
-__all__ = ["VbaObject", "Collection", "Dictionary", "ErrObject",
+class LibraryRef(VbaObject):
+    """VBA's own libraries as qualifiers: VBA.Mid$, Strings.Left,
+    Math.Sqr, Interaction.MsgBox, VBA.vbCrLf …"""
+
+    NAMES = ("vba", "strings", "math", "conversion", "datetime",
+             "interaction", "information", "filesystem", "fileio",
+             "financial", "constants", "keycodes", "vbastrings")
+
+    def __init__(self, interp, name):
+        self.interp, self.name = interp, name
+
+    def type_name(self):
+        return self.name
+
+    def has_member(self, name):
+        return name in self.interp.builtins or name in self.interp.constants
+
+    def get_member(self, name, args=(), kwargs=None):
+        b = self.interp.builtins.get(name)
+        if b is not None:
+            return b(*args, **(kwargs or {}))
+        if name in self.interp.constants and not args:
+            return self.interp.constants[name]
+        if name == "err":
+            return self.interp.err
+        raise VbaError(438, f"Object doesn't support this property or "
+                            f"method (VBA.{name})")
+
+
+__all__ = ["VbaObject", "LibraryRef", "Collection", "Dictionary", "ErrObject",
            "DebugObject", "ClassInstance", "ModuleRef", "given", "NOTHING"]

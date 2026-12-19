@@ -5,7 +5,9 @@ An .xlsm keeps its macros in ``xl/vbaProject.bin``, an OLE compound file.
 Its ``VBA/dir`` stream (compressed, MS-OVBA 2.4.1) lists the modules and
 where each module's compressed source starts inside its own stream; the
 ``PROJECT`` stream says which modules are standard, class or document
-(ThisWorkbook, Sheet1) modules.  The container is read by ``cfb`` (no dependency).
+(ThisWorkbook, Sheet1) modules.  The container is read by ``cfb`` (no
+dependency).  :func:`read_exported` reads a module the Visual Basic Editor
+exported (.bas / .cls / .frm).
 
 Copyright (C) 2026 Gwilherm Kerherve
 
@@ -18,6 +20,7 @@ the Free Software Foundation, either version 3 of the License, or
 from __future__ import annotations
 
 import io
+import os
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -227,6 +230,43 @@ def split_attributes(source: str):
     for line in source.splitlines():
         (attrs if _ATTR.match(line) and not code else code).append(line)
     return attrs, "\n".join(code).strip("\n") + ("\n" if code else "")
+
+
+_HEADER_END = re.compile(r"^\s*End\s*$", re.I)
+
+
+def read_exported(text: str, filename: str = "") -> VbaModule:
+    """A module exported from the Visual Basic Editor (.bas, .cls, .frm):
+    the VERSION / BEGIN … END header goes, Attribute lines are kept and
+    VB_Name gives the module its name."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if lines and lines[0].lstrip("\ufeff").upper().startswith("VERSION "):
+        i, depth = 1, 0
+        while i < len(lines):
+            ln = lines[i].strip()
+            if re.match(r"Begin\b", ln, re.I):
+                depth += 1
+            elif _HEADER_END.match(ln) and depth:
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            elif depth == 0 and ln:
+                break
+            i += 1
+        lines = lines[i:]
+    attrs, code = split_attributes("\n".join(lines))
+    name = ""
+    for a in attrs:
+        m = re.match(r'\s*Attribute\s+VB_Name\s*=\s*"([^"]*)"', a, re.I)
+        if m:
+            name = m.group(1)
+    if not name:
+        name = re.sub(r"\W", "_", os.path.splitext(os.path.basename(
+            filename))[0]) or "Module1"
+    ext = os.path.splitext(filename)[1].lower()
+    kind = {".cls": "class", ".frm": "form"}.get(ext, "standard")
+    return VbaModule(name, code, kind, attrs)
 
 
 def read_vba_project(data: bytes) -> List[VbaModule]:
