@@ -21,7 +21,7 @@ import datetime as _dt
 import re
 from typing import Dict, List, Optional
 
-from . import flow
+from . import events, flow
 from .lexer import VbaSyntaxError
 from .objects import (ClassInstance, Collection, DebugObject, Dictionary,
                       ErrObject, LibraryRef, ModuleRef,
@@ -31,6 +31,7 @@ from .values import (EMPTY, MISSING, NOTHING, NULL, VbaArray, VbaCvErr,
                      VbaError, VbaInt, VbaRecord, coerce, date_to_serial,
                      default_for, default_value, serial_to_date, to_bool,
                      to_double, to_long, to_number, to_str)
+from .values import is_library_enum as _is_library_enum
 
 
 # ── control flow signals (not trappable errors) ──────────────────────
@@ -121,6 +122,8 @@ class Interpreter:
         from .fileio import FileTable, builtins as file_builtins
         self.builtins = make_builtins(self)
         self.builtins.update(file_builtins(self))
+        from .winapi import pointer_builtins
+        self.builtins.update(pointer_builtins(self))
         self.files = FileTable()
         self.constants = dict(CONSTANTS)
         if app is not None and hasattr(app, "bind"):
@@ -293,6 +296,7 @@ class Interpreter:
         frame = Frame(proc, mod, mvars, mtypes, me=me,
                       doc=self._doc_object(mod))
         self._bind_params(proc, frame, args, kwargs)
+        bound = {k: frame.locals.get(k) for k, _ in setters or ()}
         rname = proc.name.lower()
         if proc.kind in ("function", "get"):
             frame.locals[rname] = self._new_value(proc.rtype, None, False)
@@ -323,7 +327,13 @@ class Interpreter:
                     key)
         if setters:
             for pname, setter in setters:
-                setter(frame.locals.get(pname))
+                v = frame.locals.get(pname)
+                # a Type passed ByRef was changed in place: the caller
+                # already has it (writing back a copy would orphan any
+                # With block holding the original)
+                if isinstance(v, VbaRecord) and v is bound.get(pname):
+                    continue
+                setter(v)
         if proc.kind in ("function", "get"):
             return frame.locals.get(rname)
         return None
@@ -371,7 +381,8 @@ class Interpreter:
     def _is_value_type(self, t):
         return t in ("integer", "long", "longlong", "longptr", "byte",
                      "single", "double", "currency", "decimal", "string",
-                     "boolean", "date") or t in self.enums
+                     "boolean", "date") or t in self.enums or \
+            _is_library_enum(t)
 
     def _fill_for(self, typ):
         """What a fresh element of an array of *typ* holds."""
@@ -381,7 +392,7 @@ class Interpreter:
 
     def _base(self, t):
         """An Enum's name stands for Long."""
-        return "long" if t in self.enums else t
+        return "long" if t in self.enums or _is_library_enum(t) else t
 
     def _run_body(self, body, frame):
         """A procedure body: here GoTo, On Error GoTo and Resume land."""
@@ -764,6 +775,12 @@ class Interpreter:
     def st_goto(self, st, frame):
         raise GotoSignal(st.a[0])
 
+    # ── class events (events.py) ──────────────────────────────────────
+    listen = staticmethod(events.listen)
+
+    def st_raiseevent(self, st, frame):
+        events.raise_event(self, st, frame)
+
     def st_gosub(self, st, frame):
         flow.gosub(self, st, frame)
 
@@ -831,7 +848,10 @@ class Interpreter:
             typ = types.get(name, "variant")
             cur = store.get(name, EMPTY)
             if not is_set and isinstance(cur, VbaObject) and \
+                    typ != "variant" and \
                     not isinstance(value, VbaObject) and value is not NOTHING:
+                # "Dim r As Range: r = 5" sets r's default member; a
+                # Variant that held an object simply takes the new value
                 cur.default_set((), value)
                 return
             if not is_set and isinstance(value, VbaObject) and \
@@ -844,6 +864,9 @@ class Interpreter:
                     and not is_set:
                 value = value.copy()
             store[name] = self.coerce_var(value, typ)
+            if name in frame.module.withevents and \
+                    isinstance(value, ClassInstance):
+                self.listen(value, frame.me, frame.module, name, store)
             return
         if kind == "member":
             obj = self._member_owner(target[1], frame)
@@ -861,7 +884,7 @@ class Interpreter:
                         return
                     if isinstance(cur, VbaObject):
                         pos, kw = self.eval_args(args, frame)
-                        cur.default_set(pos, value)
+                        self._default_set(cur, pos, value, is_set)
                         return
             if head[0] == "member":
                 obj = self._member_owner(head[1], frame)
@@ -869,7 +892,7 @@ class Interpreter:
                 if isinstance(obj, VbaRecord):
                     arr = obj.fields[head[2]]
                     if isinstance(arr, VbaObject):   # This.Cache(key) = v
-                        arr.default_set(pos, value)
+                        self._default_set(arr, pos, value, is_set)
                         return
                     arr.set(pos, self._elem_value(arr, value, is_set))
                     return
@@ -899,6 +922,15 @@ class Interpreter:
         if kind == "withobj":
             raise VbaError(424)
         raise VbaError(1004, "Invalid assignment target")
+
+    @staticmethod
+    def _default_set(obj, pos, value, is_set):
+        """obj(args) = value through the default member; Set reaches a
+        class's Property Set."""
+        if is_set and isinstance(obj, ClassInstance):
+            obj.default_set(pos, value, True)
+        else:
+            obj.default_set(pos, value)
 
     def _elem_value(self, arr, value, is_set):
         if not is_set and isinstance(value, VbaObject):
@@ -1155,9 +1187,12 @@ class Interpreter:
                 store, _t = self._storage(expr[1][1], frame)
                 if store is not None and isinstance(store.get(expr[1][1]),
                                                     VbaArray):
+                    # the element takes back what the callee left in the
+                    # parameter, an object as the object itself
                     setters.append((p.name.lower(),
                                     lambda v, e=expr: self.assign(
-                                        e, v, frame, False)))
+                                        e, v, frame,
+                                        isinstance(v, VbaObject))))
             elif expr[0] == "member":
                 # a field of a user-defined Type is passed by reference
                 # (an object's property is not: VBA passes a copy)

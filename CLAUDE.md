@@ -160,8 +160,9 @@ into a new module and import.
     `project_writer` + `package` (write vbaProject.bin and an .xlsm),
     `cond` (#If/#Const, compiled as 64-bit Windows Excel), `flow` (GoSub,
     On n GoTo, labels in loops), `fileio` (Open/Print #/Line Input/Dir/Kill…),
-    `winapi` (Declare: GetTickCount, Sleep, time zones… in Python; others
-    error 453), `regexp` (VBScript.RegExp).
+    `winapi` (Declare: GetTickCount, Sleep, time zones, rtcCallByName… in
+    Python; StrPtr/ObjPtr are tokens, not memory; others error 453),
+    `regexp` (VBScript.RegExp), `events` (Event/RaiseEvent/WithEvents).
     `install_udfs` puts public VBA Functions into a formula namespace.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).

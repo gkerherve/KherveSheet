@@ -506,3 +506,16 @@ class VbaCvErr:
             if name == text:
                 return cls(code)
         return None
+
+
+# Enums of the VBA, Excel and Office libraries: "As VbDayOfWeek",
+# "As XlDirection", "As MsoTriState" are Longs
+_VBA_ENUMS = frozenset((
+    "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod",
+    "vbdatetimeformat", "vbdayofweek", "vbfileattribute",
+    "vbfirstweekofyear", "vbimestatus", "vbmsgboxresult", "vbmsgboxstyle",
+    "vbqueryclose", "vbstrconv", "vbtristate", "vbvartype"))
+
+
+def is_library_enum(t):
+    return t in _VBA_ENUMS or t.startswith(("xl", "mso"))

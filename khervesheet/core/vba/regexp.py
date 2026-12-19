@@ -79,6 +79,25 @@ def _replacement(template: str, m) -> str:
     return "".join(out)
 
 
+# VBScript's own numbers for a bad pattern
+_ERRORS = (
+    ("unterminated character set", 5019,
+     "Expected ']' in regular expression"),
+    ("missing )", 5020, "Expected ')' in regular expression"),
+    ("unbalanced parenthesis", 5020, "Expected ')' in regular expression"),
+    ("nothing to repeat", 5018, "Unexpected quantifier"),
+    ("multiple repeat", 5018, "Unexpected quantifier"),
+    ("bad character range", 5021, "Invalid range in character set"),
+)
+
+
+def _error_for(message):
+    for text, number, description in _ERRORS:
+        if text in message:
+            return number, description
+    return 5017, "Syntax error in regular expression"
+
+
 class RegExp(VbaObject):
     def __init__(self):
         self.pattern = ""
@@ -94,9 +113,8 @@ class RegExp(VbaObject):
             (re.M if self.multi_line else 0)
         try:
             return re.compile(_translate(self.pattern), flags)
-        except re.error:
-            raise VbaError(5017, "Syntax error in regular expression") \
-                from None
+        except re.error as e:
+            raise VbaError(*_error_for(str(e))) from None
 
     # properties
     def p_pattern(self):

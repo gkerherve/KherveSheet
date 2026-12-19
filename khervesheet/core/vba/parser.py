@@ -77,6 +77,7 @@ class Module:
     enums: Dict[str, Dict[str, int]] = field(default_factory=dict)
     public_names: set = field(default_factory=set)
     events: set = field(default_factory=set)
+    withevents: set = field(default_factory=set)    # WithEvents variables
     predeclared: bool = False       # Attribute VB_PredeclaredId = True
     member_ids: Dict[int, str] = field(default_factory=dict)
 
@@ -117,6 +118,7 @@ class Parser:
     def __init__(self, source: str, module: str = "Module1"):
         self.mod_name = module
         self.member_ids = {}            # VB_UserMemId → member name
+        self.withevents = set()
         self.toks = tokenize(preprocess(source, module), module)
         self.i = 0
 
@@ -266,6 +268,7 @@ class Parser:
                 continue
             raise self.error("Invalid outside procedure")
         mod.member_ids = self.member_ids
+        mod.withevents = self.withevents
         return mod
 
     def _skip_line(self):
@@ -585,11 +588,12 @@ class Parser:
                 if not self.accept_op(","):
                     break
             return St("const", line, items)
-        self.accept_kw("withevents")
         items = []
         while True:
-            self.accept_kw("withevents")
+            withevents = bool(self.accept_kw("withevents"))
             name = self.ident()
+            if withevents:
+                self.withevents.add(name.lower())
             dims = None
             if self.accept_op("("):
                 dims = [] if self.tok.is_op(")") else self.parse_dims()
@@ -897,12 +901,13 @@ class Parser:
 
     def st_raiseevent(self, line):
         self.next()
-        self.ident()
+        name = self.ident().lower()
+        args = []
         if self.accept_op("("):
             if not self.tok.is_op(")"):
-                self.parse_args()
+                args = self.parse_args()
             self.expect_op(")")
-        return None
+        return St("raiseevent", line, name, args)
 
     def st_lset(self, line):
         self.next()

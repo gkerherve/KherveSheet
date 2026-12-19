@@ -313,3 +313,120 @@ def test_published_syntax_compiles():
         "End Sub\n",
     ):
         assert check_syntax(code) is None, code
+
+
+# ── events, ByRef Types, CallByName through the VBE entry point ──────
+_LIST = '''VERSION 1.0 CLASS
+BEGIN
+  MultiUse = -1
+END
+Attribute VB_Name = "Items"
+Public Event Added(ByVal index As Long, ByRef cancel As Boolean)
+Private pItems As New Collection
+Public Sub Add(v)
+    Dim cancel As Boolean
+    RaiseEvent Added(pItems.Count + 1, cancel)
+    If Not cancel Then pItems.Add v
+End Sub
+Public Property Get Count() As Long: Count = pItems.Count: End Property
+Public Property Get Item(i) As Variant
+Attribute Item.VB_UserMemId = 0
+    If IsObject(pItems(i)) Then Set Item = pItems(i) Else Item = pItems(i)
+End Property
+Public Property Set Item(i, v)
+    pItems.Remove i: pItems.Add v, , i
+End Property
+'''
+
+_WATCHER = '''VERSION 1.0 CLASS
+BEGIN
+  MultiUse = -1
+END
+Attribute VB_Name = "Watcher"
+Public WithEvents Source As Items
+Public Seen As String
+Private Sub Source_Added(ByVal index As Long, ByRef cancel As Boolean)
+    Seen = Seen & index
+    cancel = (index > 2)
+End Sub
+'''
+
+
+def test_class_events_and_set_through_default_member():
+    code = '''
+Private WithEvents mine As Items
+Private log As String
+Private Sub mine_Added(ByVal index As Long, ByRef cancel As Boolean)
+    log = log & "m" & index
+End Sub
+Sub Main()
+    Dim w As New Watcher, c As New Collection
+    Set mine = New Items
+    Set w.Source = mine
+    mine.Add "a": mine.Add "b": mine.Add "c"
+    Debug.Print mine.Count, w.Seen, log
+    Set mine(1) = c
+    Debug.Print mine(1) Is c
+End Sub
+'''
+    out = _run(code, read_exported(_LIST, "Items.cls"),
+               read_exported(_WATCHER, "Watcher.cls"))
+    assert out == [" 2 \t123\tm1m2m3", "True"]
+
+
+def test_byref_type_changed_inside_with():
+    code = '''
+Private Type Buf
+    Data() As Long
+    Capacity As Long
+    Length As Long
+End Type
+Private Sub Grow(ByRef b As Buf, ByVal n As Long)
+    b.Capacity = n * 2
+    ReDim Preserve b.Data(0 To b.Capacity - 1)
+End Sub
+Private Sub Append(ByRef b As Buf, ByVal v As Long)
+    With b
+        If .Length + 1 > .Capacity Then Grow b, .Length + 1
+        .Data(.Length) = v
+        .Length = .Length + 1
+    End With
+End Sub
+Sub Main()
+    Dim b As Buf, i As Long
+    For i = 1 To 5: Append b, i * 10: Next
+    Debug.Print b.Length, b.Data(0), b.Data(4), b.Capacity
+End Sub
+'''
+    assert _run(code) == [" 5 \t 10 \t 50 \t 6"]
+
+
+def test_library_enums_variants_and_callbyname():
+    code = '''
+#If VBA7 Then
+Private Declare PtrSafe Function rtcCallByName Lib "VBE7.dll" ( _
+    ByVal cObj As Object, ByVal sMethod As LongPtr, _
+    ByVal eCallType As VbCallType, ByRef pArgs() As Variant, _
+    ByVal lcid As Long) As Variant
+#End If
+Function Day1(Optional ByVal first As VbDayOfWeek) As Long
+    If first = vbUseSystemDayOfWeek Then first = vbMonday
+    Day1 = first
+End Function
+Sub Main()
+    Dim d As Object, args() As Variant, v
+    Set d = CreateObject("Scripting.Dictionary")
+    d.Add "k", 42
+    ReDim args(0 To 0): args(0) = "k"
+    Debug.Print Day1(), Day1(vbFriday), StrPtr("x") <> 0
+    Debug.Print rtcCallByName(d, StrPtr("Item"), VbGet, args, &H409)
+    Set v = d: v = 5: Debug.Print v, d.Count
+    Dim re As Object: Set re = CreateObject("VBScript.RegExp")
+    On Error Resume Next
+    re.Pattern = "([1": re.Test "a": Debug.Print Err.Number: Err.Clear
+    re.Pattern = "(a": re.Test "a": Debug.Print Err.Number: Err.Clear
+    re.Pattern = "*a": re.Test "a": Debug.Print Err.Number
+End Sub
+'''
+    assert _run(code) == [" 2 \t 6 \tTrue", " 42", " 5 \t 1",
+                          " 5019", " 5020", " 5018"]

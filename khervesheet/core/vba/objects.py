@@ -356,6 +356,7 @@ class ClassInstance(VbaObject):
         self.module = module
         self.vars = {}
         self.types = {}
+        self.listeners = []     # (owner, module, variable, its store)
         interp.init_module_vars(module, self.vars, self.types)
         self.terminated = False
 
@@ -396,6 +397,8 @@ class ClassInstance(VbaObject):
                     return
             self.vars[name] = self.interp.coerce_var(
                 value, self.types.get(name, "variant"))
+            if name in mod.withevents and isinstance(value, ClassInstance):
+                self.interp.listen(value, self, mod, name, self.vars)
             return
         raise VbaError(438, f"Object doesn't support this property or "
                             f"method ({mod.name}.{name})")
@@ -406,11 +409,11 @@ class ClassInstance(VbaObject):
             raise VbaError(438, f"{self.module.name} has no default value")
         return self.get_member(name, args)
 
-    def default_set(self, args, value):
+    def default_set(self, args, value, is_set=False):
         name = self.module.member_ids.get(0)
         if name is None:
             raise VbaError(438, f"{self.module.name} has no default value")
-        self.set_member(name, args, value)
+        self.set_member(name, args, value, is_set)
 
     def iterate(self):
         name = self.module.member_ids.get(-4)

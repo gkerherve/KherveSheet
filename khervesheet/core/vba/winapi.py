@@ -26,7 +26,9 @@ import os
 import socket
 import time
 
-from .values import VbaArray, VbaError, VbaRecord, to_long, to_str
+from .objects import VbaObject
+from .values import (EMPTY, NOTHING, VbaArray, VbaError, VbaRecord, to_long,
+                     to_str)
 
 _START = time.monotonic()
 
@@ -221,7 +223,62 @@ def _one(a, interp):
     return 1
 
 
+# ── pointers ─────────────────────────────────────────────────────────
+# There is no memory to point into: StrPtr / ObjPtr / VarPtr hand out a
+# number that stands for the value, which the calls below (and only
+# they) turn back into it.
+def pointer_builtins(interp):
+    interp.pointers = {}
+    by_id = {}
+
+    def pointer(v):
+        key = id(v)
+        got = by_id.get(key)
+        if got is not None and interp.pointers.get(got) is v:
+            return got
+        if len(interp.pointers) > 100000:
+            interp.pointers.clear()
+            by_id.clear()
+        p = 0x10000000 + 16 * (len(interp.pointers) + 1)
+        interp.pointers[p] = v
+        by_id[key] = p
+        return p
+
+    def objptr(v=None):
+        return 0 if v is None or v is NOTHING else pointer(v)
+
+    return {"strptr": pointer, "varptr": pointer, "objptr": objptr}
+
+
+def _rtccallbyname(a, interp):
+    """VBE7's CallByName, declared either as
+    ``(obj, StrPtr(name), callType, args(), lcid) As Variant`` or with the
+    result first, ``(vRet, obj, StrPtr(name), …) As Long`` (an HRESULT)."""
+    out = len(a) >= 6
+    k = 1 if out else 0
+    obj, name, ct, arr = a[k], a[k + 1], to_long(a[k + 2]), a[k + 3]
+    if not isinstance(name, str):
+        name = getattr(interp, "pointers", {}).get(to_long(name), "")
+    if not isinstance(obj, VbaObject):
+        raise VbaError(424)
+    args = list(arr) if isinstance(arr, VbaArray) else []
+    name = str(name).lower()
+    result = EMPTY
+    if ct in (4, 8):                         # VbLet / VbSet
+        if ct == 8 and type(obj).__name__ == "ClassInstance":
+            obj.set_member(name, args[:-1], args[-1], True)
+        else:
+            obj.set_member(name, args[:-1], args[-1])
+    else:
+        result = obj.get_member(name, args, {})
+    if out:
+        a[0] = result
+        return 0
+    return result
+
+
 _API = {
+    "rtccallbyname": _rtccallbyname,
     "gettickcount": _gettickcount, "gettickcount64": _gettickcount64,
     "timegettime": _timegettime, "sleep": _sleep,
     "queryperformancecounter": _qpc, "queryperformancefrequency": _qpf,
