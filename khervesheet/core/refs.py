@@ -95,10 +95,52 @@ def shift_formula(formula: str, d_row: int, d_col: int) -> str:
     pattern = re.compile(
         r'(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])',
         re.IGNORECASE)
-    # Text in quotes stays as it is.
-    parts = re.split(r'("[^"]*")', formula)
-    return "".join(p if p.startswith('"') else pattern.sub(_shift, p)
-                   for p in parts)
+    # Text in quotes, and table columns in brackets (Sales[Qty1],
+    # [@AB2]), stay as they are.
+    return "".join(p if fixed else pattern.sub(_shift, p)
+                   for p, fixed in _formula_pieces(formula))
+
+
+def _formula_pieces(formula: str):
+    """Split a formula into (text, fixed) pieces: fixed for "text in
+    quotes" and [bracketed] parts (structured references, nested, with
+    ' escaping the next character), which hold no cell references."""
+    out, buf, i, n = [], [], 0, len(formula)
+
+    def flush(fixed):
+        if buf:
+            out.append(("".join(buf), fixed))
+            buf.clear()
+    while i < n:
+        ch = formula[i]
+        if ch == '"':
+            flush(False)
+            j = formula.find('"', i + 1)
+            j = n - 1 if j < 0 else j
+            out.append((formula[i:j + 1], True))
+            i = j + 1
+        elif ch == "[":
+            flush(False)
+            depth, j = 0, i
+            while j < n:
+                c = formula[j]
+                if c == "'":
+                    j += 2
+                    continue
+                if c == "[":
+                    depth += 1
+                elif c == "]":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            out.append((formula[i:j + 1], True))
+            i = j + 1
+        else:
+            buf.append(ch)
+            i += 1
+    flush(False)
+    return out
 
 
 RANGE_PATTERN = re.compile(

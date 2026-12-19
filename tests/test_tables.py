@@ -275,3 +275,105 @@ def test_desktop_table(window, tmp_path):
     assert [x.name for x in s2._tables] == ["Visits"]
     assert s2._cell_formulas[(5, 0)] == "=SUM(Visits[Visitors])"
     assert s2.cell_text(5, 0) == "830.00"
+
+
+def test_fill_keeps_table_columns():
+    from khervesheet.core.refs import shift_formula
+    assert shift_formula("=[@Qty1]*Sales[[#This Row],[AB2]]+B3", 2, 1) \
+        == "=[@Qty1]*Sales[[#This Row],[AB2]]+C5"
+
+
+def test_xlsx_table_filter_engine():
+    pytest.importorskip("openpyxl")
+    from khervesheet.core.xlsx import read_xlsx, write_xlsx
+    wb, s, data = _engine()
+    s.set_cell(3, 0, "c")
+    s.set_cell(3, 1, "2")
+    t = wb.add_table("Sheet1", "A1:D4", name="Sales")
+    t.filters["qty"] = ["2.00"]
+    layout = read_xlsx(write_xlsx(wb, {}))
+    sheets = {sh["name"]: sh for sh in layout["sheets"]}
+    (spec,) = sheets["Sheet1"]["tables"]
+    assert spec["filters_shown"] == {"Qty": ["4.00"]}
+    wb2 = Workbook()
+    wb2.load({n: {(r, c): v for r, c, v in sh["cells"]}
+              for n, sh in sheets.items()},
+             {n: sh["tables"] for n, sh in sheets.items()})
+    t2 = wb2.sheet_by_name("Sheet1")._tables[0]
+    assert [T.filter_key(v) for v in t2.filters["qty"]] == [("n", 2.0)]
+
+
+def test_desktop_table_filter(window, tmp_path):
+    from khervesheet import auto_filter as F
+    from khervesheet import tables_ui
+    from khervesheet.core.vba import excel_tables as X
+    win = window
+    s = win._active_sheet()
+    name = win._workbook.name_of_sheet(s)
+    s._apply_cell_sources([(0, 0, "Region"), (0, 1, "Qty"),
+                           (1, 0, "North"), (1, 1, "1"),
+                           (2, 0, "South"), (2, 1, "2"),
+                           (3, 0, "North"), (3, 1, "3"),
+                           (6, 0, "=SUBTOTAL(109,Sales[Qty])")])
+    tables_ui.run(win, "Insert Table",
+                  lambda a: X.create(a, name, 0, 0, 3, 1, X.XL_YES,
+                                     "Sales"))
+    g = F.region_at(s, 0, 0)
+    assert g is not None and g.table.name == "Sales"
+    assert F.region_at(s, 1, 0) is None
+    menu = s._filter_clicks.menu(g, 0)
+    assert [a.text() for a in menu.actions()][:2] == \
+        ["Sort A to Z", "Sort Z to A"]
+    assert s.cell_text(6, 0) == "6.00"
+    F.set_hidden(win, s, 0, {"South"}, g)
+    assert s.table.isRowHidden(2) and not s.table.isRowHidden(1)
+    assert s.cell_text(6, 0) == "4.00"          # SUBTOTAL skips it
+    assert s._tables[0].filters == {"region": ["South"]}
+    s.table.viewport().repaint()            # the arrows paint
+    win._undo_stack.undo()
+    assert not s.table.isRowHidden(2) and s.cell_text(6, 0) == "6.00"
+    win._undo_stack.redo()
+    assert s.table.isRowHidden(2)
+    # .xlsx keeps the filter and the row stays filtered, not hand-hidden
+    from khervesheet.excel_export import export_workbook
+    from khervesheet.excel_import import load_xlsx
+    path = str(tmp_path / "f.xlsx")
+    export_workbook(win._workbook, path)
+    load_xlsx(win, path)
+    s2 = win._active_sheet()
+    assert s2._tables[0].filters == {"region": ["South"]}
+    assert s2.table.isRowHidden(2)
+    assert 2 not in (getattr(s2, "_hidden", None) or {}).get("rows", [])
+    # sorting inside the table, then the Filter button off shows all rows
+    g2 = F.region_at(s2, 0, 1)
+    F.sort_range(win, s2, 1, True, g2)
+    assert [s2.cell_text(r, 1) for r in (1, 2, 3)] == \
+        ["3.00", "2.00", "1.00"]
+    s2.table.setCurrentCell(1, 0)
+    F.toggle_filter(win)
+    assert not s2._tables[0].filter_button and not s2._tables[0].filters
+    assert not any(s2.table.isRowHidden(r) for r in range(5))
+    win._undo_stack.undo()
+    assert s2._tables[0].filter_button
+
+
+def test_developer_tab(window):
+    rb = window._ribbon
+    names = [rb.tabText(i) for i in range(rb.count())]
+    assert "Developer" in names
+    page = rb.widget(names.index("Developer"))
+    from PyQt5.QtWidgets import QToolButton
+    texts = {b.text().replace("\n", " ")
+             for b in page.findChildren(QToolButton)}
+    assert {"Visual Basic", "Macros"} <= texts
+
+
+def test_subtotal_skips_filtered_rows():
+    wb, s, data = _engine()
+    t = wb.add_table("Sheet1", "A1:D3", name="Sales")
+    data.set_cell(0, 0, "=SUBTOTAL(109,Sales[Qty])")
+    data.set_cell(1, 0, "=SUM(Sales[Qty])")
+    assert data.text(0, 0) == "6.00"
+    t.filters["item"] = ["b"]
+    data.set_cell(0, 0, "=SUBTOTAL(9,Sales[Qty])")
+    assert data.text(0, 0) == "2.00" and data.text(1, 0) == "6.00"

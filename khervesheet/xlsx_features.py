@@ -171,7 +171,7 @@ def _write_print_area(ws, sheet) -> None:
 
 def _write_tables(ws, sheet) -> None:
     from .core.xlsx import write_tables
-    write_tables(ws, getattr(sheet, "_tables", None))
+    write_tables(ws, getattr(sheet, "_tables", None), sheet.cell_text)
 
 
 def write_features(ws, sheet) -> None:
@@ -303,7 +303,10 @@ def _read_cond(sheet, ws, palette) -> None:
 
 def _read_hidden(sheet, ws) -> None:
     from openpyxl.utils import column_index_from_string
-    rows = [r - 1 for r, d in ws.row_dimensions.items() if d.hidden]
+    # rows a table's filter hides (read already) are not hidden by hand
+    by_filter = getattr(sheet, "_filter_rows", set())
+    rows = [r - 1 for r, d in ws.row_dimensions.items()
+            if d.hidden and r - 1 not in by_filter]
     cols = []
     for letter, d in ws.column_dimensions.items():
         if d.hidden:

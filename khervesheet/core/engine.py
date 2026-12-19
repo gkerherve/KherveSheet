@@ -137,6 +137,11 @@ class Sheet(CellValues):
     def _workbook(self):
         return self.workbook
 
+    def _hidden_rows(self, manual=False) -> set:
+        if not any(t.filters for t in self._tables):
+            return set()
+        return tables.filtered_rows(self._tables, self.text)
+
     # ── Typing into a cell ───────────────────────────────────────────
     def set_cell(self, row: int, col: int, source: str) -> List[tuple]:
         """Type *source* into a cell, like pressing Enter on the desktop.
@@ -677,7 +682,7 @@ class Workbook:
         ``[Table.to_dict()]``."""
         for name, specs in (table_specs or {}).items():
             sheet = self.sheet_by_name(name) or self.add_sheet(name)
-            sheet._tables = [tables.Table.from_dict(d) for d in specs]
+            sheet._tables[:] = [tables.Table.from_dict(d) for d in specs]
         pending = []
         for name, sheet_cells in cells.items():
             sheet = self.sheet_by_name(name) or self.add_sheet(name)
@@ -704,6 +709,11 @@ class Workbook:
                 else:
                     sheet.texts.pop((r, c), None)
                 sheet._remember_value(r, c, result, sheet._last_raw)
+        for name, specs in (table_specs or {}).items():     # .xlsx filters
+            sheet = self.sheet_by_name(name)
+            for t, d in zip(sheet._tables, specs):
+                if d.get("filters_shown"):
+                    t.filters = tables.from_file(d, sheet.text).filters
 
     # ── Change collection ────────────────────────────────────────────
     def _changed(self, sheet: Sheet, row: int, col: int, text: str):

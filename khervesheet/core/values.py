@@ -56,9 +56,26 @@ class Range(list):
     """The values of a rectangular range, row by row; ``grid`` keeps the
     rows × columns shape (blank cells are ``BLANK`` in both)."""
 
+    #: (host, first row) when read from a sheet, for SUBTOTAL to skip
+    #: the rows a filter hides
+    origin = None
+
     def __init__(self, grid):
         self.grid = grid
         super().__init__(v for row in grid for v in row)
+
+    def visible(self, manual: bool) -> "Range":
+        """Without the rows filtered out (and hidden by hand, when
+        *manual*) on the sheet it came from: what SUBTOTAL counts."""
+        if self.origin is None:
+            return self
+        host, r1 = self.origin
+        gone = host._hidden_rows(manual)
+        if not gone:
+            return self
+        keep = [row for i, row in enumerate(self.grid)
+                if r1 + i not in gone]
+        return self if len(keep) == len(self.grid) else Range(keep)
 
     @property
     def rows(self):
@@ -83,6 +100,11 @@ class CellValues:
 
     def _workbook(self):
         return None
+
+    def _hidden_rows(self, manual=False) -> set:
+        """The rows filtered out (and, with *manual*, hidden by hand).
+        Hosts with filters say so; SUBTOTAL leaves such rows out."""
+        return set()
 
     # ── Excel tables: structured references ──────────────────────────
     def _table_entries(self):
@@ -177,8 +199,10 @@ class CellValues:
     def _range_values(self, c1, r1, c2, r2):
         """A range (A1:B10) as a Range."""
         value = self._value
-        return Range([[value(r, c) for c in range(c1, c2 + 1)]
-                      for r in range(r1, r2 + 1)])
+        rng = Range([[value(r, c) for c in range(c1, c2 + 1)]
+                     for r in range(r1, r2 + 1)])
+        rng.origin = (self, r1)
+        return rng
 
     def _range_values_2d(self, c1, r1, c2, r2):
         """A 2-D list (rows × cols) of cell values; None when empty."""

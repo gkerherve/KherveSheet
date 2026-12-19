@@ -1,10 +1,12 @@
-"""Excel's Filter (AutoFilter): dropdown arrows on a table's header row;
-each opens Sort A to Z / Z to A, Clear Filter and a checklist of the
-column's values. Rows whose value is unticked are hidden.
+"""Excel's Filter (AutoFilter): dropdown arrows on a header row; each
+opens Sort A to Z / Z to A, Clear Filter and a checklist of the column's
+values. Rows whose value is unticked are hidden.
 
-The state is ``sheet._filter`` — None, or
+A sheet has one plain filter, ``sheet._filter`` — None, or
     {"r1", "c1", "r2", "c2", "hidden": {"<col>": [values hidden]}}
-saved with the sheet and changed through one undo command.
+changed through ``FilterCmd`` — and every Excel table (``sheet._tables``)
+has its own, in ``Table.filters``, changed through ``TablesCmd``.  Both
+are a ``Region`` here; a row is hidden when any of them hides it.
 
 Copyright (C) 2026 Gwilherm Kerherve
 
@@ -25,7 +27,7 @@ from PyQt5.QtWidgets import (
 )
 
 _BTN = 15          # arrow button size in px
-_BLANK = "(Blanks)"
+from .core.tables import BLANK as _BLANK
 
 
 def _text(s, r, c) -> str:
@@ -38,19 +40,82 @@ def _manual_rows(s) -> set:
     return set((getattr(s, "_hidden", None) or {}).get("rows", []))
 
 
+class Region:
+    """A filtered block: header row r1, data rows r1+1 … r2, columns
+    c1 … c2, and the values hidden per sheet column.  ``table`` is the
+    Excel table it belongs to, or None for the sheet's own filter."""
+
+    def __init__(self, r1, c1, r2, c2, hidden, table=None):
+        self.r1, self.c1, self.r2, self.c2 = r1, c1, r2, c2
+        self.hidden = hidden
+        self.table = table
+
+    def header_at(self, r, c) -> bool:
+        return r == self.r1 and self.c1 <= c <= self.c2
+
+
+def regions(s) -> list:
+    from .core import tables as T
+    out = []
+    f = getattr(s, "_filter", None)
+    if f:
+        out.append(Region(f["r1"], f["c1"], f["r2"], f["c2"],
+                          {int(k): set(v) for k, v in
+                           f.get("hidden", {}).items()}))
+    for t in getattr(s, "_tables", None) or ():
+        box = T.filter_box(t)
+        if box is not None:
+            out.append(Region(*box, T.filter_hidden(t), t))
+    return out
+
+
+def region_at(s, r, c):
+    for g in regions(s):
+        if g.header_at(r, c):
+            return g
+    return None
+
+
 def apply_rows(s) -> None:
-    """Hide / show the data rows from the current criteria."""
-    f = s._filter
+    """Hide / show the data rows from the current criteria of every
+    filter on the sheet; rows hidden by hand stay hidden."""
+    from .core.tables import filter_key
     t = s.table
-    if not f:
-        return
-    hidden = {int(k): set(v) for k, v in f.get("hidden", {}).items()}
+    hide = set()
+    for g in regions(s):
+        if not g.hidden:
+            continue
+        keys = {c: {filter_key(v) for v in vals}
+                for c, vals in g.hidden.items()}
+        for r in range(g.r1 + 1, g.r2 + 1):
+            if any(filter_key(_text(s, r, c) or _BLANK) in k
+                   for c, k in keys.items()):
+                hide.add(r)
     manual = _manual_rows(s)
-    for r in range(f["r1"] + 1, f["r2"] + 1):
-        hide = r in manual or any((_text(s, r, c) or _BLANK) in vals
-                                  for c, vals in hidden.items())
-        t.setRowHidden(r, hide)
+    for r in getattr(s, "_filter_rows", set()) - hide:
+        if r < t.rowCount():
+            t.setRowHidden(r, r in manual)
+    for r in hide:
+        t.setRowHidden(r, True)
+    changed = hide != getattr(s, "_filter_rows", set())
+    s._filter_rows = hide
+    if changed:
+        recalc_subtotals(s)
     t.viewport().update()
+
+
+def recalc_subtotals(s) -> None:
+    """SUBTOTAL leaves filtered rows out: work those formulas out again
+    when the filter changes (Excel)."""
+    from .core.python import is_python_source
+    wb = s._workbook()
+    for x in (wb.all_sheets() if wb is not None else [s]):
+        hit = [k for k, f in list(x._cell_formulas.items())
+               if not is_python_source(f) and "SUBTOTAL" in f.upper()]
+        for r, c in hit:
+            x._reeval_formula_cell(r, c)
+        if hit:
+            x._recalc_from_seeds(hit)
 
 
 class FilterCmd(QUndoCommand):
@@ -59,15 +124,8 @@ class FilterCmd(QUndoCommand):
         self.s, self.old, self.new = sheet, old, new
 
     def _set(self, state):
-        s = self.s
-        prev = s._filter
-        if prev:
-            manual = _manual_rows(s)
-            for r in range(prev["r1"] + 1, prev["r2"] + 1):
-                s.table.setRowHidden(r, r in manual)
-        s._filter = copy.deepcopy(state)
-        apply_rows(s)
-        s.table.viewport().update()
+        self.s._filter = copy.deepcopy(state)
+        apply_rows(self.s)
 
     def undo(self):
         self._set(self.old)
@@ -111,10 +169,17 @@ def current_region(s, r, c):
 
 
 def toggle_filter(w) -> None:
-    """Data ▸ Filter (Ctrl+Shift+L): on for the selection or the table
-    around the current cell; off when already on."""
+    """Data ▸ Filter (Ctrl+Shift+L): on for the selection or the block
+    around the current cell; off when already on.  Inside an Excel table
+    it shows or hides that table's filter buttons instead."""
     s = w._active_sheet()
     if s is None:
+        return
+    from .core import tables as T
+    tab = T.table_at(getattr(s, "_tables", None) or (),
+                     s.table.currentRow(), s.table.currentColumn())
+    if tab is not None and tab.header:
+        set_buttons(w, s, tab, not tab.filter_button)
         return
     if s._filter:
         _push(w, s, None, "Filter Off")
@@ -139,12 +204,25 @@ def button_rect(cell: QRect) -> QRect:
                  _BTN, _BTN)
 
 
+def set_buttons(w, s, tab, on: bool) -> None:
+    """A table's Filter Button on or off (off clears its filter)."""
+    from .tables_ui import run, _sheet_name
+    name = _sheet_name(s)
+
+    def fn(app):
+        tab.filter_button = on
+        if not on:
+            tab.filters.clear()
+        app.host.tables_changed(name)
+    run(w, "Filter Button" if on else "Filter Off", fn)
+
+
 def paint_button(delegate, painter, option, index) -> None:
-    f = getattr(delegate, "filter_state", lambda: None)()
-    if not f or index.row() != f["r1"] or not (
-            f["c1"] <= index.column() <= f["c2"]):
+    g = getattr(delegate, "filter_region", lambda r, c: None)(
+        index.row(), index.column())
+    if g is None:
         return
-    active = bool(f.get("hidden", {}).get(str(index.column())))
+    active = bool(g.hidden.get(index.column()))
     r = button_rect(option.rect)
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
@@ -176,49 +254,53 @@ class FilterClicks(QObject):
         self.s = sheet
         self.win = win_getter
         sheet.table.viewport().installEventFilter(self)
-        sheet._fmt_delegate.filter_state = lambda: sheet._filter
+        sheet._fmt_delegate.filter_region = lambda r, c: region_at(
+            sheet, r, c)
 
     def eventFilter(self, obj, ev):
-        if ev.type() != QEvent.MouseButtonPress or not self.s._filter:
+        if ev.type() != QEvent.MouseButtonPress:
             return False
-        f = self.s._filter
         idx = self.s.table.indexAt(ev.pos())
-        if (not idx.isValid() or idx.row() != f["r1"]
-                or not f["c1"] <= idx.column() <= f["c2"]):
+        if not idx.isValid():
+            return False
+        g = region_at(self.s, idx.row(), idx.column())
+        if g is None:
             return False
         cell = self.s.table.visualRect(idx)
         if not button_rect(cell).contains(ev.pos()):
             return False
-        self.open_menu(idx.column(), self.s.table.viewport().mapToGlobal(
+        self.open_menu(g, idx.column(), self.s.table.viewport().mapToGlobal(
             cell.bottomLeft()))
         return True
 
-    def open_menu(self, col: int, at) -> None:
+    def menu(self, g, col: int) -> QMenu:
         s, w = self.s, self.win()
-        f = s._filter
         m = QMenu(s)
-        m.addAction("Sort A to Z", lambda: sort_range(w, s, col, False))
-        m.addAction("Sort Z to A", lambda: sort_range(w, s, col, True))
+        m.addAction("Sort A to Z", lambda: sort_range(w, s, col, False, g))
+        m.addAction("Sort Z to A", lambda: sort_range(w, s, col, True, g))
         m.addSeparator()
         from .sheet import col_index_to_letter as L
-        head = _text(s, f["r1"], col) or L(col)
+        head = _text(s, g.r1, col) or L(col)
         clear = m.addAction(f"Clear Filter From “{head}”",
-                            lambda: set_hidden(w, s, col, set()))
-        clear.setEnabled(bool(f.get("hidden", {}).get(str(col))))
+                            lambda: set_hidden(w, s, col, set(), g))
+        clear.setEnabled(bool(g.hidden.get(col)))
         m.addSeparator()
-        m.addAction(self._checklist(m, col))
-        m.exec_(at)
+        m.addAction(self._checklist(m, g, col))
+        return m
 
-    def _checklist(self, menu, col) -> QWidgetAction:
+    def open_menu(self, g, col: int, at) -> None:
+        self.menu(g, col).exec_(at)
+
+    def _checklist(self, menu, g, col) -> QWidgetAction:
         s, w = self.s, self.win()
-        f = s._filter
         values = []
-        for r in range(f["r1"] + 1, f["r2"] + 1):
+        for r in range(g.r1 + 1, g.r2 + 1):
             v = _text(s, r, col) or _BLANK
             if v not in values:
                 values.append(v)
         values.sort(key=lambda v: (v == _BLANK, _sort_key(v)))
-        hidden = set(f.get("hidden", {}).get(str(col), []))
+        from .core.tables import filter_key
+        hidden = {filter_key(v) for v in g.hidden.get(col, ())}
         box = QWidget()
         v = QVBoxLayout(box)
         v.setContentsMargins(8, 4, 8, 4)
@@ -234,7 +316,8 @@ class FilterClicks(QObject):
         for val in values:
             it = QListWidgetItem(val)
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-            it.setCheckState(Qt.Unchecked if val in hidden else Qt.Checked)
+            it.setCheckState(Qt.Unchecked if filter_key(val) in hidden
+                             else Qt.Checked)
             lst.addItem(it)
         v.addWidget(lst)
 
@@ -261,7 +344,7 @@ class FilterClicks(QObject):
                     if lst.item(i).checkState() != Qt.Checked
                     or lst.item(i).isHidden()}
             menu.close()
-            set_hidden(w, s, col, hide)
+            set_hidden(w, s, col, hide, g)
         bb.accepted.connect(ok)
         bb.rejected.connect(menu.close)
         act = QWidgetAction(menu)
@@ -276,7 +359,12 @@ def _sort_key(v: str):
         return (1, 0.0, v.lower())
 
 
-def set_hidden(w, s, col: int, values: set) -> None:
+def set_hidden(w, s, col: int, values: set, g=None) -> None:
+    """Hide the rows whose value in *col* is one of *values*, in the
+    region *g* (default: the sheet's own filter)."""
+    if g is not None and g.table is not None:
+        _set_table_hidden(s, g.table, col, values)
+        return
     new = copy.deepcopy(s._filter)
     if values:
         new["hidden"][str(col)] = sorted(values)
@@ -285,13 +373,31 @@ def set_hidden(w, s, col: int, values: set) -> None:
     _push(w, s, new, "Filter")
 
 
-def sort_range(w, s, col: int, descending: bool) -> None:
-    """Sort the filter range's data rows by one column (header stays)."""
+def _set_table_hidden(s, tab, col: int, values: set) -> None:
+    from .tables_ui import TablesCmd, snapshot
+    key = tab.columns[col - tab.c1].lower()
+    before = snapshot(s)
+    if values:
+        tab.filters[key] = sorted(values)
+    else:
+        tab.filters.pop(key, None)
+    after = snapshot(s)
+    if after == before:
+        return
+    apply_rows(s)
+    if s._undo_stack is not None:
+        s._undo_stack.push(TablesCmd(s, before, after, "Filter"))
+
+
+def sort_range(w, s, col: int, descending: bool, g=None) -> None:
+    """Sort a filter region's data rows by one column (header stays);
+    default the sheet's own filter."""
     from .ribbon_home import cell_source, edit_cells
     from .core.refs import shift_formula
-    f = s._filter
-    rows = list(range(f["r1"] + 1, f["r2"] + 1))
-    cols = range(f["c1"], f["c2"] + 1)
+    if g is None:
+        g = regions(s)[0]
+    rows = list(range(g.r1 + 1, g.r2 + 1))
+    cols = range(g.c1, g.c2 + 1)
 
     def key(r):
         try:

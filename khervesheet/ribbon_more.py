@@ -210,6 +210,27 @@ def view(rb, b, w, ic, grid, heads) -> None:
                   "macros (Alt+F11)")])
 
 
+def developer(rb, b, w, ic, xh) -> None:
+    """Excel's Developer tab: the macro tools and form controls."""
+    dv = rb.add_tab("Developer")
+    dv.add_group("Code", large=[
+        b.act("Visual\nBasic", ic("mdi.code-braces-box"),
+              w._open_vba_editor,
+              tip="Open the Visual Basic editor to write or change "
+                  "macros (Alt+F11)"),
+        b.act("Macros", ic("mdi.script-text-play-outline"), w._open_macros,
+              tip="View, run, create or delete the workbook's VBA macros "
+                  "(Alt+F8)")])
+    dv.add_group("Controls", rows=[
+        [b.act("Checkbox", xh.checkbox_small(), w._insert_checkbox,
+               tip="Put a checkbox in the cell (ticked = 1, empty = 0)")],
+        [b.act("Button", xh.button_small(), w._insert_button,
+               tip="A cell button that writes a value or re-runs a "
+                   "Python cell")],
+        [b.act("Dropdown", xh.dropdown_small(), w._insert_dropdown,
+               tip="A list to pick the cell's value from")]])
+
+
 def _check(act: QAction, text: str, key: str = "") -> QCheckBox:
     """A ribbon checkbox that stays in step with a checkable action."""
     box = QCheckBox(text)
@@ -240,7 +261,20 @@ def _sheet_option(title: str, act: QAction) -> QWidget:
 
 def _clear_filter(w) -> None:
     s = w._active_sheet()
-    if s is None or not s._filter:
+    if s is None:
+        return
+    from .core.tables import table_at
+    tab = table_at(getattr(s, "_tables", None) or (),
+                   s.table.currentRow(), s.table.currentColumn())
+    if tab is not None and tab.filters:
+        from .tables_ui import TablesCmd, rows, snapshot
+        before = snapshot(s)
+        tab.filters.clear()
+        rows(s)
+        s._undo_stack.push(TablesCmd(s, before, snapshot(s),
+                                     "Clear Filter"))
+        return
+    if not s._filter:
         return
     import copy
     from .auto_filter import _push

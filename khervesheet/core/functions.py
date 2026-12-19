@@ -836,9 +836,12 @@ def build_namespace(host):
             104: _MAXF, 105: _MINF, 106: _PRODUCT,
             107: _STDEV, 109: _SUM}
         f = funcs.get(fn)
-        if f:
-            return f(*args)
-        return "#VALUE!"
+        if not f:
+            return "#VALUE!"
+        # filtered rows never count; rows hidden by hand not for 101-111
+        args = [a.visible(fn > 100) if hasattr(a, "visible") else a
+                for a in args]
+        return f(*args)
 
     def _MDETERM(*args):
         v = _nums(args)

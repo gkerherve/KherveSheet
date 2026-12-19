@@ -178,6 +178,12 @@ def restore_extras(sheet, st: dict) -> None:
         from .auto_filter import apply_rows
         sheet._filter = ins["filter"]
         apply_rows(sheet)
+        # Excel keeps filtered rows as hidden rows: they are the filter's,
+        # not hidden by hand
+        h = getattr(sheet, "_hidden", None)
+        if h and h.get("rows"):
+            h["rows"] = [r for r in h["rows"]
+                         if r not in sheet._filter_rows]
     for key, kind in (ins.get("note_kinds") or {}).items():
         r, c = (int(x) for x in key.split(","))
         note = sheet._cell_notes.get((r, c))

@@ -3513,6 +3513,15 @@ class SheetWidget(CellValues, QWidget):
         return compile_formula(formula, self._eval_ns, self._eval_ns_lower)
 
     # ── Cross-sheet support ──────────────────────────────────────────
+    def _hidden_rows(self, manual=False) -> set:
+        """Rows a filter hides (for SUBTOTAL), plus, with *manual*, the
+        rows hidden by hand."""
+        rows = set(getattr(self, "_filter_rows", ()))
+        if manual:
+            rows |= set((getattr(self, "_hidden", None) or {})
+                        .get("rows", []))
+        return rows
+
     def _workbook(self):
         """Walk up to the owning WorkbookWidget, or None."""
         w = self.parent()

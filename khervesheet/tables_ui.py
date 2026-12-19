@@ -51,6 +51,13 @@ def restore(s, snap) -> None:
     gone = [t.name for t in s._tables]
     s._tables[:] = [T.Table.from_dict(d) for d in snap]
     refresh(s, gone)
+    rows(s)
+
+
+def rows(s) -> None:
+    """Rows hidden or shown again for the tables' filters."""
+    from .auto_filter import apply_rows
+    apply_rows(s)
 
 
 class TablesCmd(QUndoCommand):
@@ -341,6 +348,11 @@ def add_menu(menu, s, row, col) -> None:
            lambda app, on: X.show_headers(app, t, on))
     toggle("Total Row", "totals",
            lambda app, on: X.show_totals(app, t, on))
+    if t.header:
+        a = sub.addAction("Filter Button")
+        a.setCheckable(True)
+        a.setChecked(t.filter_button)
+        a.triggered.connect(lambda on: _buttons(win, s, t, on))
     toggle("Banded Rows", "banded_rows")
     toggle("Banded Columns", "banded_cols")
     toggle("First Column", "first_col")
@@ -368,6 +380,11 @@ def add_menu(menu, s, row, col) -> None:
     sub.addAction("Resize Table…", lambda: _resize(win, s, t))
     sub.addAction("Convert to Range",
                   op("Convert to range", lambda app: X.unlist(app, t)))
+
+
+def _buttons(win, s, t, on):
+    from .auto_filter import set_buttons
+    set_buttons(win, s, t, on)
 
 
 def _set_style(app, sheet, t, name):
@@ -478,5 +495,6 @@ def save(s) -> list:
 
 
 def load(s, specs) -> None:
-    s._tables[:] = [T.Table.from_dict(d) for d in specs or ()]
+    s._tables[:] = [T.from_file(d, s.cell_text) for d in specs or ()]
     refresh(s)
+    rows(s)

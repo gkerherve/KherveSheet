@@ -265,6 +265,7 @@ def build_ribbon(win) -> Ribbon:
 
     # ── View ────────────────────────────────────────────────────────
     ribbon_more.view(rb, b, w, _ic, grid, heads)
+    ribbon_more.developer(rb, b, w, _ic, xh)
 
     # ── Examples / Help ─────────────────────────────────────────────
     ribbon_plot.build_examples(rb, b, w)

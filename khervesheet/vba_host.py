@@ -91,12 +91,15 @@ class DesktopHost(Host):
 
     def _flush_tables(self):
         """One undo step per sheet whose tables the run changed."""
-        from .tables_ui import TablesCmd, snapshot
+        from .tables_ui import TablesCmd, rows, snapshot
         for s in self.wb.all_sheets():
             before = self._tables_before.get(s, [])
             after = snapshot(s)
-            if after != before and self.undo is not None:
-                self.undo.push(TablesCmd(s, before, after, "Macro: table"))
+            if after != before:
+                rows(s)
+                if self.undo is not None:
+                    self.undo.push(TablesCmd(s, before, after,
+                                             "Macro: table"))
         self._tables_before = {}
 
     # ── Excel tables ─────────────────────────────────────────────────

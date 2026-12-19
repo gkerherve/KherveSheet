@@ -627,7 +627,7 @@ def tables_from_ws(ws) -> list:
     """The tables of an openpyxl worksheet as ``Table.to_dict()``s."""
     from openpyxl.utils import range_boundaries
 
-    from .tables import Table, unique_columns
+    from .tables import BLANK, Table, unique_columns
     out = []
     for tab in list(getattr(ws, "tables", {}).values()):
         try:
@@ -650,6 +650,16 @@ def tables_from_ws(ws) -> list:
             t.style = ""
         t.filter_button = tab.autoFilter is not None
         t.comment = tab.comment or ""
+        shown = {}
+        for fc in (tab.autoFilter.filterColumn
+                   if tab.autoFilter is not None else ()):
+            f = fc.filters
+            if f is None:
+                continue
+            vals = [str(x) for x in (f.filter or ())]
+            if f.blank:
+                vals.append(BLANK)
+            shown[int(fc.colId)] = vals
         cols = list(tab.tableColumns or [])
         t.columns = unique_columns(c.name for c in cols) if cols else \
             unique_columns([""] * t.col_count)
@@ -660,17 +670,27 @@ def tables_from_ws(ws) -> list:
                 t.totals_fn[key] = _XL_TOTALS_FN.get(fn, fn)
             if c.totalsRowLabel:
                 t.totals_label[key] = c.totalsRowLabel
-        out.append(t.to_dict())
+        d = t.to_dict()
+        if shown:
+            d["filters_shown"] = {t.columns[i]: v for i, v in shown.items()
+                                  if 0 <= i < len(t.columns)}
+        out.append(d)
     return out
 
 
-def write_tables(ws, specs) -> None:
-    """Add tables (``Table.to_dict()``s or Tables) to an openpyxl sheet."""
-    from openpyxl.worksheet.filters import AutoFilter
+def write_tables(ws, specs, text_of=None) -> None:
+    """Add tables (``Table.to_dict()``s or Tables) to an openpyxl sheet;
+    ``text_of(r, c)`` gives the shown text their filters are in terms of
+    (default: the cell's value as text)."""
+    from openpyxl.worksheet.filters import AutoFilter, FilterColumn, Filters
     from openpyxl.worksheet.table import (Table as XlTable, TableColumn,
                                           TableStyleInfo)
 
-    from .tables import Table, a1_range
+    from .tables import BLANK, Table, a1_range, shown_values
+    if text_of is None:
+        def text_of(r, c):
+            v = ws.cell(r + 1, c + 1).value
+            return "" if v is None else str(v)
     for spec in specs or ():
         t = spec if isinstance(spec, Table) else Table.from_dict(spec)
         tab = XlTable(displayName=t.name, name=t.name, ref=t.ref(),
@@ -696,6 +716,11 @@ def write_tables(ws, specs) -> None:
         if t.header and t.filter_button:
             tab.autoFilter = AutoFilter(ref=a1_range(
                 t.r1, t.c1, max(t.r1 + 1, t.body_r2), t.c2))
+            for i, vals in sorted(shown_values(t, text_of).items()):
+                tab.autoFilter.filterColumn.append(FilterColumn(
+                    colId=i, filters=Filters(
+                        blank=True if BLANK in vals else None,
+                        filter=[v for v in vals if v != BLANK])))
         ws.add_table(tab)
 
 
@@ -902,7 +927,7 @@ def write_xlsx(workbook, layout: dict) -> bytes:
         for c, px in extra.get("widths") or []:
             ws.column_dimensions[get_column_letter(c + 1)].width = max(
                 0.0, (px - _COL_PADDING) / _PX_PER_CHAR)
-        write_tables(ws, sheet._tables)
+        write_tables(ws, sheet._tables, sheet.text)
         fr, fc = extra.get("freezeRows") or 0, extra.get("freezeCols") or 0
         if fr or fc:
             ws.freeze_panes = f"{get_column_letter(fc + 1)}{fr + 1}"

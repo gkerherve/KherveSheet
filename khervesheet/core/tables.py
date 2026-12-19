@@ -53,6 +53,9 @@ class Table:
     totals_fn: Dict[str, str] = field(default_factory=dict)
     totals_label: Dict[str, str] = field(default_factory=dict)
     comment: str = ""
+    #: the AutoFilter: column name (lower case) → the values (shown
+    #: text, BLANK for empty cells) whose rows it hides
+    filters: Dict[str, List[str]] = field(default_factory=dict)
 
     # ── geometry ─────────────────────────────────────────────────────
     @property
@@ -106,7 +109,8 @@ class Table:
                 "columns": list(self.columns),
                 "totals_fn": dict(self.totals_fn),
                 "totals_label": dict(self.totals_label),
-                "comment": self.comment}
+                "comment": self.comment,
+                "filters": {k: list(v) for k, v in self.filters.items()}}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Table":
@@ -123,6 +127,8 @@ class Table:
         t.totals_label = {str(k): str(v) for k, v in
                           (d.get("totals_label") or {}).items()}
         t.comment = d.get("comment", "") or ""
+        t.filters = {str(k): [str(x) for x in v] for k, v in
+                     (d.get("filters") or {}).items() if v}
         fix_column_count(t)
         return t
 
@@ -207,9 +213,99 @@ def sync_columns(t: Table, text_of) -> bool:
                        for k, v in t.totals_fn.items()}
         t.totals_label = {old.get(k, k).lower(): v
                           for k, v in t.totals_label.items()}
+        t.filters = {old.get(k, k).lower(): v
+                     for k, v in t.filters.items()}
         t.columns = new
         return True
     return False
+
+
+def filter_box(t: Table):
+    """The rows and columns a table's AutoFilter covers (header row
+    first, totals row out), or None when it shows no filter buttons."""
+    if not (t.header and t.filter_button):
+        return None
+    return t.r1, t.c1, t.body_r2, t.c2
+
+
+def filter_hidden(t: Table) -> Dict[int, set]:
+    """The table's filter as sheet column → hidden values."""
+    out = {}
+    for key, vals in t.filters.items():
+        i = t.column_index(key)
+        if i is not None and vals:
+            out[t.c1 + i] = set(vals)       # matched with filter_key
+    return out
+
+
+BLANK = "(Blanks)"
+
+
+def filter_key(v: str):
+    """How a filter compares values: numbers by value (2 = 2.00 =
+    2.0E+00), text without case (Excel)."""
+    v = str(v).strip()
+    try:
+        return ("n", float(v.replace(",", "")))
+    except ValueError:
+        return ("t", v.lower())
+
+
+def column_texts(t: Table, i: int, text_of) -> list:
+    """The distinct shown values of column *i*'s data, BLANK for empty."""
+    out = []
+    for r in range(t.body_r1, t.body_r2 + 1):
+        v = text_of(r, t.c1 + i) or BLANK
+        if v not in out:
+            out.append(v)
+    return out
+
+
+def shown_values(t: Table, text_of) -> Dict[int, list]:
+    """The filter as .xlsx keeps it: column index → the values shown."""
+    out = {}
+    for key, hidden in t.filters.items():
+        i = t.column_index(key)
+        if i is not None and hidden:
+            gone = {filter_key(v) for v in hidden}
+            out[i] = [v for v in column_texts(t, i, text_of)
+                      if filter_key(v) not in gone]
+    return out
+
+
+def filtered_rows(tables, text_of) -> set:
+    """The sheet rows the tables' filters hide."""
+    out = set()
+    for t in tables or ():
+        hidden = filter_hidden(t) if filter_box(t) else {}
+        if not hidden:
+            continue
+        keys = {c: {filter_key(v) for v in vals}
+                for c, vals in hidden.items()}
+        for r in range(t.body_r1, t.body_r2 + 1):
+            if any(filter_key(text_of(r, c) or BLANK) in k
+                   for c, k in keys.items()):
+                out.add(r)
+    return out
+
+
+def from_file(d: dict, text_of=None) -> Table:
+    """A table from its saved form; an .xlsx filter ("filters_shown":
+    column → values shown) becomes the values hidden, read from the
+    cells with ``text_of(r, c)``."""
+    t = Table.from_dict(d)
+    shown = d.get("filters_shown")
+    if shown and text_of is not None:
+        for key, vals in shown.items():
+            i = t.column_index(key)
+            if i is None:
+                continue
+            keep = {filter_key(v) for v in vals}
+            hide = [v for v in column_texts(t, i, text_of)
+                    if filter_key(v) not in keep]
+            if hide:
+                t.filters[t.columns[i].lower()] = sorted(hide)
+    return t
 
 
 def guess_header(value_of, r1, c1, r2, c2) -> bool:
