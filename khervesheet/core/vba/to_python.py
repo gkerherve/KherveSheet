@@ -6,8 +6,9 @@ own functions keep their names and their behaviour: ``Range("A1").Value
 changes is the language: loops, If, Select Case, With, On Error, arrays
 and string joining become Python.
 
-What Python cannot say (GoTo, Resume, file statements, class modules,
-user-defined Types) is kept as a ``# TODO`` comment holding the VBA, so
+Class modules become Python classes (fields set in ``__init__``,
+Properties as properties); Types become :class:`pyxl.Record` classes.
+What Python cannot say (GoTo, Resume, file statements) is kept as a ``# TODO`` comment holding the VBA, so
 nothing is lost silently.  :func:`convert` returns the code and the
 number of such places.
 
@@ -29,6 +30,7 @@ from typing import Dict, List
 
 from .lexer import tokenize
 from .parser import Module, Proc, St, parse_module
+from .to_python_classes import ModuleParts
 
 # Python names the converted code relies on: a VBA variable of the same
 # name is renamed.
@@ -39,8 +41,14 @@ _RESERVED = {"range", "print", "int", "float", "str", "len", "bool",
 # default member) these get ".Value".
 _RANGEISH = {"range", "cells", "activecell", "selection", "offset",
              "resize", "currentregion", "usedrange", "end", "mergearea",
-             "entirerow", "entirecolumn", "item", "find", "findnext",
+             "entirerow", "entirecolumn", "find", "findnext",
              "intersect", "union", "rows", "columns", "databodyrange"}
+
+#: statements holding others: under On Error Resume Next their own
+#: statements are guarded one by one
+_COMPOUND = {"if", "for", "foreach", "do", "select", "with"}
+
+_COMPARE = {"=", "<>", "<", ">", "<=", ">="}
 
 _NUMERIC = {"integer": "CInt", "long": "CLng", "longlong": "CLng",
             "longptr": "CLng", "byte": "CByte", "single": "CDbl",
@@ -129,6 +137,25 @@ def _comments(source):
     return out
 
 
+def _declare_text(source, line):
+    """The ``Declare …`` statement at *line* (1-based), its ``_``
+    continuations joined; "" when that line holds no Declare."""
+    lines = source.split("\n")
+    i = line - 1
+    if not 0 <= i < len(lines) or "declare" not in lines[i].lower():
+        return ""
+    parts = []
+    while i < len(lines):
+        ln = lines[i].rstrip("\r").rstrip()
+        if ln.endswith(" _"):
+            parts.append(ln[:-2].strip())
+            i += 1
+            continue
+        parts.append(ln.strip())
+        break
+    return " ".join(parts)
+
+
 def _end_lines(source):
     return [i for i, raw in enumerate(source.split("\n"), 1)
             if re.match(r"(?i)\s*end\s+(sub|function|property)\b", raw)]
@@ -150,12 +177,24 @@ class _Scope:
         self.globals_used = set()
         self.err_used = False
         self.returns = ""                       # a Sub's ByRef outputs
+        self.ret = ""               # a Function's: "result, i"
 
 
-class Converter:
+class Converter(ModuleParts):
     def __init__(self, source, module_name="Module1", kind="standard",
-                 procs=(), module_names=()):
+                 procs=(), module_names=(), classes=(), class_methods=(),
+                 class_fields=()):
         self.source = source
+        self.is_class = kind == "class"
+        self.classes = {c.lower(): c for c in classes}
+        if self.is_class:
+            self.classes[module_name.lower()] = module_name
+        #: Subs/Functions of the project's classes: obj.Name calls them
+        self.class_methods = {m.lower() for m in class_methods}
+        #: …and their fields and Properties: a name that is both is
+        #: decided when the code runs (Read)
+        self.class_fields = {m.lower() for m in class_fields}
+        self.own_props = {}         # a class's Property name → its procs
         self.name = module_name
         self.kind = kind
         self.case = {}
@@ -170,7 +209,8 @@ class Converter:
         self.todos = 0
         self.ind = 0
         self.extra_procs = {p.lower() for p in procs}
-        self.module_names = {m.lower() for m in module_names}
+        # modules, and the libraries code names functions by (VBA.Left)
+        self.module_names = {m.lower() for m in module_names} | {"vba"}
         self.with_stack: List[str] = []
         self.loops: List[str] = []
         self.scope = _Scope()
@@ -214,7 +254,17 @@ class Converter:
 
     def proc_name(self, low):
         p = self.procs.get(low)
-        return self.var(p.name.lower()) if p is not None else self.var(low)
+        n = self.var(p.name.lower()) if p is not None else self.var(low)
+        if self.is_class and p is not None:
+            return "self." + n
+        return n
+
+    def own_prop(self, low):
+        """A Property of this class read without an object (``Count``
+        inside the class): ``self.Count``."""
+        if self.is_class and low in self.own_props:
+            return "self." + self.var(low)
+        return None
 
     def capital(self, low):
         n = self.cased(low)
@@ -242,17 +292,20 @@ class Converter:
         if k == "lit":
             return self.lit(e[1])
         if k == "const":
-            return {"nothing": "None", "empty": "Empty", "null": "None",
+            return {"nothing": "None", "empty": "Empty", "null": "Null",
                     "me": "self"}[e[1]]
         if k == "paren":
             return "(" + self.expr(e[1], value) + ")"
         if k == "bracket":
             return f"Evaluate({_str_lit(str(e[1]))})"
         if k == "new":
-            return f'New("{self.capital(e[1])}")'
+            return self.new_expr(e[1])
         if k == "typeof":
             if e[2] == "object":
                 return f"({self.expr(e[1])} is not None)"
+            if e[2] in self.classes:
+                return f"isinstance({self.expr(e[1])}, " \
+                       f"{self.classes[e[2]]})"
             return f'(TypeName({self.expr(e[1])}) == "{self.capital(e[2])}")'
         if k == "withobj":
             return self.with_stack[-1] if self.with_stack else "None"
@@ -268,6 +321,11 @@ class Converter:
         if k == "bin":
             return self.bin_expr(e)
         return "None"
+
+    def new_expr(self, typ):
+        if typ in self.classes:
+            return f"{self.classes[typ]}()"
+        return f'New("{self.capital(typ)}")'
 
     def lit(self, v):
         if isinstance(v, bool):
@@ -313,10 +371,14 @@ class Converter:
                     low == self.scope.proc.name.lower():
                 return self.scope.result
             if low in self.module_vars and low not in self.scope.locals:
+                if self.is_class and self.module_vars[low] != "const":
+                    return "self." + self.var(low)
                 self.scope.globals_used.add(low)
             return self.var(low)
         if low in self.module_names:
             return "None"
+        if self.own_prop(low) and low not in self.scope.locals:
+            return self.own_prop(low)
         if self.is_proc(low):
             return self.proc_name(low) + "()"
         if low == "err":
@@ -335,11 +397,12 @@ class Converter:
         self.scope.locals.setdefault(low, "variant")
         return self.var(low)
 
-    def member_expr(self, e, value):
+    def member_expr(self, e, value, target=False):
         obj, name = e[1], e[2]
         if obj is None:
             base = self.with_stack[-1] if self.with_stack else "None"
-        elif obj[0] == "name" and obj[1] in self.module_names:
+        elif obj[0] == "name" and obj[1] in self.module_names and \
+                not self.is_var(obj[1]):
             return self.name_expr(name, value)
         elif obj[0] == "name" and obj[1] == "err":
             self.scope.err_used = True
@@ -347,6 +410,13 @@ class Converter:
         else:
             base = self.expr(obj)
         s = f"{base}.{self.capital(name)}"
+        if target:
+            return s
+        if name in self.class_methods and not _is_method(name):
+            if name in self.class_fields or name in _RANGEISH or \
+                    name in _app_members():
+                return f"Read({s})"
+            return s + "()"
         if _is_method(name):
             s += "()"
         if value and name in _RANGEISH:
@@ -400,8 +470,12 @@ class Converter:
                 return f"{v}[{self.args(args)}]"
             if low == "ismissing" and len(args) == 1:
                 return f"({self.expr(args[0][1])} is None)"
+            if self.own_prop(low) and low not in self.scope.locals:
+                return f"{self.own_prop(low)}({self.args(args)})"
+            if self.byref_function(e):
+                return self.byref_expr(low, args)
             if self.is_proc(low):
-                return f"{self.proc_name(low)}({self.proc_args(low, args)})"
+                return self.raw_call(low, args)
             if low in self.module_names:
                 return "None"
             lib = _library().builtins
@@ -417,7 +491,7 @@ class Converter:
         if target[0] == "member":
             obj, name = target[1], target[2]
             if obj is not None and obj[0] == "name" and \
-                    obj[1] in self.module_names:
+                    obj[1] in self.module_names and not self.is_var(obj[1]):
                 return self.call_expr(("call", ("name", name), args), value)
             if obj is None:
                 base = self.with_stack[-1] if self.with_stack else "None"
@@ -428,7 +502,23 @@ class Converter:
                 s += ".Value"
             return s
         inner = self.expr(target)
+        if target[0] == "call":         # f()(0): an index into the result
+            return f"{inner}[{self.args(args)}]"
         return f"{inner}({self.args(args)})"
+
+    def raw_call(self, low, args):
+        return f"{self.proc_name(low)}({self.proc_args(low, args)})"
+
+    def byref_expr(self, low, args):
+        """A Function's value where its ByRef outputs also go back:
+        ``(_t := f(s, i), i := _t[1])[0][0]``."""
+        call = self.raw_call(low, args)
+        targets = self.out_targets(low, args, self.byref_out[low])
+        sets = [f"{t} := _t[{k + 1}]" for k, t in enumerate(targets)
+                if t != "_" and t.isidentifier()]
+        if not sets:
+            return f"{call}[0]"
+        return f"(_t := {call}, {', '.join(sets)})[0][0]"
 
     def bin_expr(self, e):
         op, a, b = e[1], e[2], e[3]
@@ -483,7 +573,21 @@ class Converter:
                 else self.operand(b)
             return f"{x} + {y}"
         py = _BIN.get(op, op)
+        if op in _COMPARE:
+            # a String variable against a number compares as numbers
+            if self.is_text_var(a) and _numeric_lit(b):
+                return f"Val({self.expr(a, True)}) {py} {self.operand(b)}"
+            if self.is_text_var(b) and _numeric_lit(a):
+                return f"{self.operand(a)} {py} Val({self.expr(b, True)})"
         return f"{self.operand(a)} {py} {self.operand(b)}"
+
+    def is_text_var(self, e):
+        while e[0] == "paren":
+            e = e[1]
+        if e[0] != "name" or not self.is_var(e[1]):
+            return False
+        typ = self.scope.locals.get(e[1]) or self.module_vars.get(e[1])
+        return typ == "string"
 
     # ── statements ───────────────────────────────────────────────────
     def block(self, body):
@@ -499,7 +603,8 @@ class Converter:
 
     def statements(self, body):
         i = 0
-        resume_next = False
+        # inside an If/For/With/… of a Resume Next stretch
+        resume_next = getattr(self, "_resume_inherit", False)
         while i < len(body):
             st = body[i]
             self.comments_before(st.line)
@@ -509,6 +614,7 @@ class Converter:
                     resume_next = True
                     self.emit("# On Error Resume Next: each statement "
                               "below goes on after an error")
+                    self.emit("Err.Clear()")
                     self.scope.err_used = True
                 elif mode == "off":
                     resume_next = False
@@ -539,7 +645,15 @@ class Converter:
                         self._assigned_next.add(nx.a[0][1])
                         continue
                     break
-            if resume_next and st.kind not in ("label", "dim", "const"):
+            if resume_next and st.kind in _COMPOUND:
+                # each statement inside goes on after an error, as in VBA
+                prev, self._resume_inherit = \
+                    getattr(self, "_resume_inherit", False), True
+                try:
+                    self.statement(st)
+                finally:
+                    self._resume_inherit = prev
+            elif resume_next and st.kind not in ("label", "dim", "const"):
                 self.emit("try:")
                 self.ind += 1
                 self.statement(st)
@@ -557,6 +671,7 @@ class Converter:
         self.scope.err_used = True
         exits = bool(guarded) and guarded[-1].kind == "exit"
         body = guarded[:-1] if exits else guarded
+        self.emit("Err.Clear()")
         self.emit("try:")
         self.ind += 1
         self.block(body)
@@ -571,7 +686,7 @@ class Converter:
                 return
             self.emit("else:")
             self.ind += 1
-            self.emit(f"return {self.scope.result}")
+            self.emit(f"return {self.scope.ret or self.scope.result}")
             self.ind -= 1
             return
         self.ind -= 1
@@ -621,9 +736,9 @@ class Converter:
         if typ in self.types:
             return f"{self.capital(typ)}()"
         if new:
-            return f'New("{self.capital(typ)}")'
-        if typ in _NUMERIC:
-            return "0" if typ in _WHOLE else "0.0"
+            return self.new_expr(typ)
+        if typ in _NUMERIC or typ in getattr(self, "enum_names", ()):
+            return "0" if typ not in _NUMERIC or typ in _WHOLE else "0.0"
         if typ in _DEFAULTS:
             return _DEFAULTS[typ]
         if typ == "variant" and low is not None and self.accumulates(low):
@@ -649,16 +764,20 @@ class Converter:
         k = t[0]
         if k == "name":
             low = t[1]
+            if not self.is_var(low) and self.own_prop(low):
+                return self.own_prop(low)
             if not self.is_var(low) and not is_set and \
                     low in _app_members():
                 return self.capital(low) + ".Value"
             return self.name_expr(low, False)
         if k == "member":
-            return self.member_expr(t, False).removesuffix("()")
+            return self.member_expr(t, False, target=True)
         if k == "call":
             base, args = t[1], t[2]
             if base[0] == "name" and self.is_var(base[1]):
                 return f"{self.name_expr(base[1], False)}[{self.args(args)}]"
+            if base[0] == "name" and self.own_prop(base[1]):
+                return f"{self.own_prop(base[1])}[{self.args(args)}]"
             if not is_set and self.rangeish_head(base):
                 return self.call_expr(t, False) + ".Value"
             if base[0] == "member":
@@ -672,6 +791,14 @@ class Converter:
     def st_assign(self, st):
         target, rhs, is_set = st.a[0], st.a[1], st.a[2]
         left = self.target_expr(target, is_set)
+        low = self.byref_function(rhs)
+        if low:
+            targets = self.out_targets(low, rhs[2], self.byref_out[low])
+            if any(t != "_" for t in targets):
+                self.emit(f"{left}, {', '.join(targets)} = "
+                          f"{self.raw_call(low, rhs[2])}" +
+                          self.set_mark(rhs, is_set))
+                return
         right = self.expr(rhs, value=not is_set)
         if not is_set:
             right = self.valued(rhs, right) if not right.endswith(
@@ -683,6 +810,9 @@ class Converter:
                 if self.scope.result is not None and \
                         low == self.scope.proc.name.lower():
                     typ = self.scope.proc.rtype
+            if typ in _COERCE and target[0] == "name" and \
+                    self.is_array(target[1]):
+                typ = None          # Dim parts() As String = Split(…)
             if typ in _COERCE and self.needs_coerce(rhs, typ):
                 right = f"{_COERCE[typ]}({right})"
             # "total = total + x" → "total += x"
@@ -692,13 +822,31 @@ class Converter:
                     right.startswith(f"{left} {rhs[1]} "):
                 self.emit(f"{left} {rhs[1]}= {right[len(left) + 3:]}")
                 return
-        self.emit(f"{left} = {right}")
+        self.emit(f"{left} = {right}" + self.set_mark(rhs, is_set))
+
+    def set_mark(self, rhs, is_set):
+        """``  # Set`` after an object taken from a Variant Function:
+        Python assigns both alike, From Python needs to know which."""
+        if not is_set:
+            return ""
+        while rhs[0] == "paren":
+            rhs = rhs[1]
+        name = rhs[1] if rhs[0] == "name" else \
+            rhs[1][1] if rhs[0] == "call" and rhs[1][0] == "name" else None
+        p = self.procs.get(name) if name else None
+        if p is not None and p.kind == "function" and \
+                p.rtype in (None, "variant"):
+            return "  # Set"
+        return ""
 
     def needs_coerce(self, rhs, typ):
         """A value read straight from a cell, a function or InputBox
         into a typed variable: VBA converts it, so Python does too."""
         while rhs[0] == "paren":
             rhs = rhs[1]
+        if typ == "date" and rhs[0] in ("bin", "un") and \
+                rhs[1] in ("+", "-"):
+            return True             # a Date variable keeps Date sums Dates
         if rhs[0] in ("call", "member"):
             return not (rhs[0] == "call" and rhs[1][0] == "name" and
                         self.is_var(rhs[1][1]))
@@ -714,29 +862,19 @@ class Converter:
             if low == "randomize":
                 self.emit("Randomize()")
                 return
-            if self.is_var(low) and not args:
+            own = self.scope.result is not None and \
+                low == self.scope.proc.name.lower()
+            if self.is_var(low) and not args and not own:
                 self.emit(self.var(low))
                 return
             call = self.call_expr(("call", target, args), False)
             outs = self.byref_out.get(low)
             if outs:
-                proc = self.procs[low]
-                pnames = [prm.name.lower() for prm in proc.params]
-                by_index = {}
-                for n, (name, a) in enumerate(args):
-                    idx = pnames.index(name) if name in pnames else n
-                    by_index[idx] = a
-                targets = []
-                for i in outs:
-                    a = by_index.get(i)
-                    if a is not None and a[0] == "name" and \
-                            (self.is_var(a[1]) or not self.is_proc(a[1])
-                             and a[1] not in _app_members()):
-                        targets.append(self.name_expr(a[1], False))
-                    else:
-                        targets.append("_")
+                targets = self.out_targets(low, args, outs)
                 if any(t != "_" for t in targets):
-                    self.emit(f"{', '.join(targets)} = {call}")
+                    if self.procs[low].kind == "function":
+                        targets.insert(0, "_")
+                    self.emit(f"{', '.join(targets)} = {self.raw_call(low, args)}")
                     return
             self.emit(call)
             return
@@ -858,6 +996,10 @@ class Converter:
         subject, arms, other = st.a
         s = self.expr(subject, True)
         s = self.valued(subject, s) if not s.endswith(".Value") else s
+        if self.is_text_var(subject) and any(
+                _numeric_lit(x) for conds, _b in arms for c in conds
+                for x in c[1:] if isinstance(x, tuple)):
+            s = f"Val({s})"         # Case 46, 48 To 57 on a String
         if not re.fullmatch(r"[A-Za-z_]\w*", s):
             self.emit(f"_case = {s}")
             s = "_case"
@@ -908,7 +1050,7 @@ class Converter:
                 self.emit("break")
             return
         if self.scope.result:
-            self.emit(f"return {self.scope.result}")
+            self.emit(f"return {self.scope.ret or self.scope.result}")
         elif self.scope.returns:
             self.emit(f"return {self.scope.returns}")
         else:
@@ -944,11 +1086,22 @@ class Converter:
         self.todo(st.kind, st.line)
 
     st_goto = st_gosub = st_return = st_ongoto = st_resume = _todo_st
-    st_file = st_midassign = st_raiseevent = st_unsupported = _todo_st
+    st_file = st_raiseevent = st_unsupported = _todo_st
+
+    def st_midassign(self, st):
+        args, value = st.a[0], st.a[1]
+        if not args or args[0][1] is None:
+            return self._todo_st(st)
+        target = self.target_expr(args[0][1], False)
+        rest = ", ".join(self.expr(a, True) if a is not None else "None"
+                         for _n, a in args[1:])
+        self.emit(f"{target} = MidAssign({self.expr(args[0][1], True)}, "
+                  f"{rest}, {self.expr(value, True)})")
 
     # ── procedures and modules ───────────────────────────────────────
     def proc(self, p: Proc, end_line):
         self.scope = _Scope(p)
+        self._resume_inherit = False
         self._accum = _accumulators(p.body)
         self._loop_vars = {st.a[0][1] for st in _walk(p.body)
                            if st.kind == "foreach" and st.a[0][0] == "name"}
@@ -967,7 +1120,12 @@ class Converter:
                 params.append(f"{n}={d}")
             else:
                 params.append(n)
-        self.emit(f"def {self.var(p.name.lower())}({', '.join(params)}):")
+        name = self.var(p.name.lower())
+        if self.is_class:
+            params.insert(0, "self")
+            if p.kind in ("get", "let", "set"):
+                name = f"_{p.kind}_{name}"
+        self.emit(f"def {name}({', '.join(params)}):")
         self.ind += 1
         start = len(self.out)
         if p.kind == "function" or p.kind == "get":
@@ -978,16 +1136,20 @@ class Converter:
                 res = "_" + res
             self.scope.result = res
             self.emit(f"{res} = {self.default(p.rtype)}")
-        elif p.kind in ("let", "set"):
+        elif p.kind in ("let", "set") and not self.is_class:
             self.todo(f"Property {p.kind.title()} {p.name}", p.line)
-        changed = _assigned(p.body)
-        outs = self.byref_out.get(p.name.lower()) if p.kind == "sub" \
-            else None
+        changed = _assigned(p.body) | self._passed_on(p.body)
+        outs = self.byref_out.get(p.name.lower()) \
+            if p.kind in ("sub", "function") else None
         if outs:
             self.scope.returns = ", ".join(
                 self.var(p.params[i].name.lower()) for i in outs)
             self.emit(f"# ByRef: returns the new "
-                      f"{self.scope.returns} to the caller")
+                      f"{self.scope.returns} to the caller" +
+                      (" after its result" if p.kind == "function" else ""))
+            if p.kind == "function":
+                self.scope.ret = f"{self.scope.result}, " \
+                                 f"{self.scope.returns}"
         for prm in p.params:
             if outs:
                 break
@@ -998,7 +1160,7 @@ class Converter:
         self.statements(p.body)
         self.comments_before(end_line - 1 if end_line else 10 ** 9)
         if self.scope.result:
-            self.emit(f"return {self.scope.result}")
+            self.emit(f"return {self.scope.ret or self.scope.result}")
         elif self.scope.returns:
             self.emit(f"return {self.scope.returns}")
         elif all(not ln.strip() or ln.strip().startswith("#")
@@ -1008,29 +1170,29 @@ class Converter:
         if g:
             names = ", ".join(self.var(x) for x in g)
             self.out.insert(start, "    " * self.ind + f"global {names}")
-        if self.scope.err_used:
-            self.out.insert(start, "    " * self.ind + "Err = ErrFrom(None)")
         self.ind -= 1
 
     def convert(self) -> Result:
         try:
-            mod: Module = parse_module(self.source, self.name, "standard")
+            mod: Module = parse_module(self.source, self.name,
+                                       "class" if self.is_class
+                                       else "standard")
         except Exception as exc:
             msg = getattr(exc, "message", str(exc))
             line = getattr(exc, "line", 0)
             return Result(f"# Could not read the VBA (line {line}): {msg}\n",
                           1)
         self.procs = dict(mod.procs)
-        for low, kinds in mod.props.items():
-            for p in kinds.values():
-                self.procs.setdefault(low, p)
+        if self.is_class:
+            self.own_props = dict(mod.props)
+        else:
+            for low, kinds in mod.props.items():
+                for p in kinds.values():
+                    self.procs.setdefault(low, p)
         self.emit(f"# {self.name}: converted from VBA by kSheet.")
         self.emit("# Range, Cells, ActiveSheet … and VBA's functions "
                   "(Left, Format, MsgBox …)")
         self.emit("# work as in VBA while the macro runs.")
-        if self.kind == "class":
-            self.todo(f"class module {self.name}: its procedures are "
-                      f"converted as plain functions")
         self.types = set(mod.types)
         for typ, fields in mod.types.items():
             self.emit()
@@ -1051,12 +1213,12 @@ class Converter:
                 parts.append(f'"{self.cased(fname.lower())}": {d}')
             self.emit("fields = {" + ", ".join(parts) + "}")
             self.ind -= 1
+        self.enum_names = set(mod.enums)
         for ename, members in mod.enums.items():
-            self.emit()
-            self.emit(f"# Enum {self.cased(ename)}")
-            for m, v in members.items():
-                self.emit(f"{self.var(m)} = {v}")
+            self.emit_enum(ename, members)
         decls = [d for d in mod.decls if isinstance(d, St)]
+        if self.is_class:
+            return self.convert_class(mod, decls)
         if decls:
             self.emit()
         for d in decls:
@@ -1078,22 +1240,13 @@ class Converter:
                     self.emit(f"{self.var(name.lower())} = {self.expr(e)}")
             else:
                 self.todo(d.kind, d.line)
-        procs = sorted({id(p): p for p in self.procs.values()}.values(),
-                       key=lambda p: p.line)
-        for p in procs:
-            if p.kind != "sub":
-                continue
-            changed = _assigned(p.body)
-            outs = [i for i, prm in enumerate(p.params)
-                    if prm.byref and not prm.paramarray and
-                    not prm.is_array and prm.name.lower() in changed]
-            if outs:
-                self.byref_out[p.name.lower()] = outs
+        procs = self.sorted_procs()
+        self.find_byref(procs)
         ends = _end_lines(self.source)
         macros = []
         for p in procs:
             if p.lib:
-                self.todo(f"Declare {p.name} (a Windows DLL)", p.line)
+                self.declare(p)
                 continue
             end = next((e for e in ends if e > p.line), None)
             self.emit()
@@ -1154,6 +1307,26 @@ def _walk_any(x):
     elif isinstance(x, (list, tuple)):
         for y in x:
             yield from _walk_any(y)
+
+
+def _calls_in(body):
+    """(target, args) of every call in *body*: Call statements and
+    calls inside expressions, however deep."""
+    def exprs(x):
+        if isinstance(x, St):
+            if x.kind == "call":
+                yield x.a[0], x.a[1]
+            for y in x.a:
+                yield from exprs(y)
+        elif isinstance(x, tuple):
+            if len(x) == 3 and x[0] == "call" and isinstance(x[2], list):
+                yield x[1], x[2]
+            for y in x:
+                yield from exprs(y)
+        elif isinstance(x, list):
+            for y in x:
+                yield from exprs(y)
+    yield from exprs(list(body))
 
 
 def _names_in(e):
@@ -1228,25 +1401,38 @@ def _app_members():
 
 
 def convert(source: str, module_name="Module1", kind="standard",
-            procs=(), module_names=()) -> Result:
+            procs=(), module_names=(), classes=(),
+            class_methods=(), class_fields=()) -> Result:
     """VBA module *source* as Python (see the module docstring).
     *procs* names procedures of the other modules (calls, not arrays);
-    *module_names* the modules (``Module2.Foo`` calls ``Foo``)."""
-    return Converter(source, module_name, kind, procs,
-                     module_names).convert()
+    *module_names* the modules (``Module2.Foo`` calls ``Foo``);
+    *classes* the project's class modules and *class_methods* their
+    Subs and Functions (``obj.Count`` calls a Function Count)."""
+    return Converter(source, module_name, kind, procs, module_names,
+                     classes, class_methods, class_fields).convert()
 
 
 def convert_project(modules) -> Dict[str, Result]:
     """Every module of a project: {name: Result}.  *modules* have
     ``name``, ``code`` and ``kind``."""
     all_procs, names = [], [m.name for m in modules]
+    classes = [m.name for m in modules if m.kind == "class"]
+    methods, fields = [], []
     for m in modules:
         try:
             pm = parse_module(m.code, m.name, m.kind)
-            all_procs += [p.name for p in pm.procs.values()]
         except Exception:
-            pass
-    return {m.name: convert(m.code, m.name, m.kind, all_procs, names)
+            continue
+        if m.kind == "class":
+            methods += [p.name for p in pm.procs.values()]
+            fields += list(pm.props)
+            for d in pm.decls:
+                if isinstance(d, St) and d.kind == "dim":
+                    fields += [item[0] for item in d.a[0]]
+        else:
+            all_procs += [p.name for p in pm.procs.values()]
+    return {m.name: convert(m.code, m.name, m.kind, all_procs, names,
+                            classes, methods, fields)
             for m in modules}
 
 

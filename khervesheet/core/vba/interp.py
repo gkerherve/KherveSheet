@@ -105,6 +105,8 @@ class Interpreter:
         self.app = app
         self.host_print = host_print
         self.abort_check = abort_check
+        #: (name, args) → (found, value): Run("Name") reaching Python
+        self.python_run = None
         self.modules: Dict[str, Module] = {}
         self.module_vars: Dict[str, dict] = {}
         self.module_types: Dict[str, dict] = {}
@@ -256,6 +258,10 @@ class Interpreter:
     def run(self, name: str, *args):
         """Run a macro; returns its value (a Function's)."""
         proc = self.find_macro(name)
+        if proc is None and self.python_run is not None:
+            found, value = self.python_run(name, args)
+            if found:
+                return value
         if proc is None:
             raise VbaError(1004, f"Cannot run the macro '{name}'. The "
                                  f"macro may not be available in this "

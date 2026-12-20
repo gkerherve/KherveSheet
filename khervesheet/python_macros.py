@@ -488,22 +488,39 @@ def from_vba(win, vba_modules, only=None):
 
 
 def to_vba(win, module: PyModule):
-    """Convert a Python module into a new VBA module (one undo step).
-    Returns (VBA module name, todos)."""
+    """Convert a Python module into a new VBA module, and each of its
+    classes into a class module (one undo step).  Returns (the VBA
+    module's name — the first class module's when there is only a
+    class —, todos)."""
     from . import macros
     from .core.vba import VbaModule
-    from .core.vba.from_python import convert
-    res = convert(module.code, module.name)
+    from .core.vba.from_python import convert_project
+    proj = project(win)
+    # the other modules tell it their classes and object-giving functions
+    sources = {m.name: m.code for m in proj.modules}
+    sources[module.name] = module.code
+    res = convert_project(sources)[module.name]
     vp = macros.project(win)
     before = macros._snapshot(vp)
-    base = re.sub(r"\W", "_", module.name)
-    base = base[:-3] if base.endswith("_py") else base + "_vba"
-    if not re.match(r"[A-Za-z]", base):
-        base = "Module" + base
-    name = base if vp.module(base) is None else vp.unique_name(base)
-    vp.modules.append(VbaModule(name, res.code, "standard"))
+    first = None
+    for cname, code in res.classes.items():
+        old = vp.module(cname)
+        if old is not None and old.kind == "class":
+            old.code = code             # converted again: same class
+        else:
+            cname = cname if old is None else vp.unique_name(cname)
+            vp.modules.append(VbaModule(cname, code, "class"))
+        first = first or cname
+    name = None
+    if res.code.strip():
+        base = re.sub(r"\W", "_", module.name)
+        base = base[:-3] if base.endswith("_py") else base + "_vba"
+        if not re.match(r"[A-Za-z]", base):
+            base = "Module" + base
+        name = base if vp.module(base) is None else vp.unique_name(base)
+        vp.modules.append(VbaModule(name, res.code, "standard"))
     macros._push_change(win, before, f"Convert {module.name} to VBA")
-    return name, res.todos
+    return name or first, res.todos
 
 
 def open_editor(win, module=None, line=None, cell=None):

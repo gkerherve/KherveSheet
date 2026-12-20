@@ -174,11 +174,23 @@ into a new module and import.
     VBA statements, absolute or relative to the start cell).
     `pyxl` (Excel's objects and VBA's functions for Python: `install(g)`
     puts them in a namespace's builtins, `running(g, interp)` binds
-    Range/Cells/ActiveSheet to a host for a macro run), `to_python`
-    (VBA → Python, comments kept, ByRef args returned, TODO lines for
+    Range/Cells/ActiveSheet to a host for a macro run; `VbaClass` with
+    `Property`/`IndexedProperty` for class modules, `XlDate` (dates that
+    subtract as days), `Null`, one shared `Err`, `Declared` for Declare
+    over `winapi`; `Application.Run` finds Python functions), `to_python`
+    (VBA → Python, comments kept, class modules → classes — those,
+    Enums, Declares and the ByRef analysis in `to_python_classes` —, ByRef args
+    returned — a Function's after its result —, a Declare's text kept
+    in a `# VBA:` comment, `# Set` on ambiguous Sets, TODO lines for
     GoTo/files) and `from_python` (Python → VBA for code VBA can
-    express). `tests/test_python_dev.py` runs every converted macro on
-    the engine against the original.
+    express; `convert_project` for several modules, whose classes come
+    back as class modules in `Result.classes`), with `py_classes`
+    (classes → class modules, Enums, which functions give objects) and
+    `py_collections` (dicts → Scripting.Dictionary, `.append`,
+    comprehensions). `tests/test_python_dev.py` runs every converted
+    macro on the engine against the original; `tests/test_vba_python_libs.py`
+    runs VBA-JSON / VBA-Dictionary's specs in Python and after VBA →
+    Python → VBA.
     `install_udfs` puts public VBA Functions into a formula namespace.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).

@@ -337,7 +337,7 @@ import numpy as np
 def f():
     a = np.arange(5)
     Range("A1").Value = 1
-    b = [x * x for x in range(3)]
+    b = sum(x * x for x in range(3))
 ''')
     assert py.todos == 2
     assert "' TODO (not converted): a = np.arange(5)" in py.code

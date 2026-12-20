@@ -24,8 +24,10 @@ import ast
 import io
 import re
 import tokenize as _tokenize
-from dataclasses import dataclass
-from typing import List
+from dataclasses import dataclass, field
+
+from . import py_collections as _pc
+from typing import Dict, List
 
 
 class _Unsupported(Exception):
@@ -36,6 +38,8 @@ class _Unsupported(Exception):
 class Result:
     code: str
     todos: int = 0
+    #: class modules made from Python classes: {name: VBA code}
+    classes: Dict[str, str] = field(default_factory=dict)
 
 
 # Python's functions → VBA
@@ -68,6 +72,9 @@ me mod new next not nothing null object on option optional or paramarray
 preserve private property public redim rem resume select set single static
 step stop string sub then to true type until variant wend while with xor
 debug""".split())
+
+
+_VBA_FUNC_WORDS = {"String", "Date", "Error", "Debug"}
 
 
 def vname(n):
@@ -143,18 +150,34 @@ class Converter:
         self.comments = _comments(source)
         self.loops: List[str] = []
         self.label_n = 0
+        self.resume_on = False      # inside On Error Resume Next
+        self.in_quiet = False       # converting a statement it guards
         self.objects = set()
         self.func = None
         self.module_vars = set()
         self.functions = {}
         self.byref = {}          # converted ByRef Subs: name → param indexes
+        self.byref_funcs = {}    # Functions returning (result, *ByRef params)
+        self.set_marker = False  # "# Set" after the statement's line
+        self.dicts = set()       # names holding a dict (Scripting.Dictionary)
+        self.appended = set()    # lists grown with .append
         self.result_var = False
+        self.result_name = "result"
+        self.func_byref = False
+        self.func_rtype = None      # a Function returning a Type
+        self.optional = set()       # parameters with "= None"
         self.func_kind = None
         self.current_body = None
         self.conts = []
         self.locals, self.arrays, self.whole = set(), set(), set()
         self.typed, self.types = {}, set()
         self.lists = set()
+        self.classes = set()        # the module's classes (New Cls)
+        self.class_modules = {}
+        self.in_class = False       # converting a class module's code
+        self.method = None          # (kind, VBA name) of a class member
+        self.obj_funcs = set()      # functions / Properties giving objects
+        self.fields_obj = set()     # a class's fields holding objects
 
     # ── output ───────────────────────────────────────────────────────
     def emit(self, text=""):
@@ -227,15 +250,23 @@ class Converter:
         raise _Unsupported("constant")
 
     def e_Name(self, e):
+        if e.id == "self" and self.in_class:
+            return "Me"
+        if e.id == "Null":
+            return "Null"
         if e.id == "Empty":
             return "Empty"
         if e.id == "Missing":
             return ""
-        if e.id == "result" and self.func is not None and self.result_var:
+        if e.id == self.result_name and self.func is not None and \
+                self.result_var:
             return self.func
         return vname(e.id)
 
     def e_Attribute(self, e):
+        if self.in_class and isinstance(e.value, ast.Name) and \
+                e.value.id == "self":
+            return vname(e.attr)            # a member, by its own name
         if isinstance(e.value, ast.Name) and e.value.id == "math":
             if e.attr == "pi":
                 return "WorksheetFunction.Pi()"
@@ -248,6 +279,9 @@ class Converter:
         return f"{self.expr(e.value)}.{e.attr}"
 
     def e_Subscript(self, e):
+        call = _walrus_call(e)
+        if call is not None:                # (_t := f(s, i), i := _t[1])[0][0]
+            return self.expr(call)
         base = self.expr(e.value)
         sl = e.slice
         if isinstance(sl, ast.Slice):
@@ -280,11 +314,13 @@ class Converter:
 
     def e_BinOp(self, e):
         op = type(e.op).__name__
+        # each side converted once: a long "a + b + c …" chain would
+        # otherwise cost 2**n
+        if op == "Add" and (self.is_text(e.left) or self.is_text(e.right)):
+            return f"{self.concat_part(e.left)} & " \
+                   f"{self.concat_part(e.right)}"
         a, b = self.paren(e.left), self.paren(e.right)
         if op == "Add":
-            if self.is_text(e.left) or self.is_text(e.right):
-                return f"{self.concat_part(e.left)} & " \
-                       f"{self.concat_part(e.right)}"
             return f"{a} + {b}"
         sym = {"Sub": "-", "Mult": "*", "Div": "/", "Pow": "^",
                "FloorDiv": "\\", "Mod": "Mod", "BitAnd": "And",
@@ -332,10 +368,15 @@ class Converter:
                 s = self.expr(a)
                 obj = self.is_object(a)
                 test = f"{s} Is Nothing" if obj else f"IsEmpty({s})"
+                if isinstance(a, ast.Name) and a.id in self.optional:
+                    test = f"IsMissing({s})"    # an Optional not given
                 return test if name == "Is" else f"Not {test}"
             s = f"{self.expr(a)} Is {self.expr(b)}"
             return s if name == "Is" else f"Not {s}"
         if name in ("In", "NotIn"):
+            got = _pc.contains(self, a, b, name == "NotIn")
+            if got is not None:
+                return got
             if isinstance(b, (ast.Tuple, ast.List, ast.Set)):
                 x = self.paren(a)
                 s = " Or ".join(f"{x} = {self.paren(v)}" for v in b.elts)
@@ -352,7 +393,8 @@ class Converter:
         if isinstance(e, (ast.List, ast.Tuple)):
             return True
         if isinstance(e, ast.Name):
-            return e.id in self.lists or e.id in self.arrays
+            return e.id in self.lists or e.id in self.arrays or \
+                e.id in self.appended
         if isinstance(e, ast.Call):
             f = e.func
             n = f.id if isinstance(f, ast.Name) else \
@@ -364,9 +406,13 @@ class Converter:
         if isinstance(e, ast.Name):
             return e.id in self.objects
         if isinstance(e, ast.Call):
-            return self.is_object(e.func)
+            return self.is_object(e.func) or self.obj_value(e)
         if isinstance(e, ast.Attribute):
-            return e.attr.lower() in _OBJECT_TAILS
+            if self.in_class and isinstance(e.value, ast.Name) and \
+                    e.value.id == "self":
+                return e.attr in self.fields_obj
+            return e.attr.lower() in _OBJECT_TAILS or \
+                e.attr in self.obj_funcs
         return False
 
     def obj_value(self, e):
@@ -374,18 +420,29 @@ class Converter:
         if isinstance(e, ast.Call):
             f = e.func
             if isinstance(f, ast.Name):
-                if f.id == "New":
+                if f.id == "New" or f.id in self.classes or \
+                        f.id in self.obj_funcs:
                     return True
                 if f.id in ("range", "sorted", "list"):     # Python's own
                     return False
                 return f.id.lower() in _OBJECT_HEADS and \
                     f.id.lower() not in ("application",)
             if isinstance(f, ast.Attribute):
-                return f.attr.lower() in _OBJECT_TAILS
+                if isinstance(f.value, ast.Name) and f.value.id == "self" \
+                        and self.in_class:
+                    return f.attr in self.obj_funcs     # its own method
+                return f.attr.lower() in _OBJECT_TAILS or \
+                    f.attr in self.obj_funcs
             return False
         if isinstance(e, ast.Attribute):
-            return e.attr.lower() in _OBJECT_TAILS
+            if self.in_class and isinstance(e.value, ast.Name) and \
+                    e.value.id == "self":
+                return e.attr in self.fields_obj
+            return e.attr.lower() in _OBJECT_TAILS or \
+                e.attr in self.obj_funcs
         if isinstance(e, ast.Name):
+            if e.id == "self" and self.in_class:
+                return True
             return e.id in self.objects or e.id.lower() in (
                 "activecell", "selection", "activesheet", "activeworkbook",
                 "thisworkbook")
@@ -437,6 +494,9 @@ class Converter:
             if n == "New" and len(args) == 1 and \
                     isinstance(args[0], ast.Constant):
                 return f"New {args[0].value}"
+            if n == "len" and len(args) == 1 and \
+                    _pc.length(self, args[0]) is not None:
+                return _pc.length(self, args[0])
             if n == "len" and len(args) == 1 and self.is_list(args[0]):
                 x = self.expr(args[0])
                 return f"(UBound({x}) - LBound({x}) + 1)"
@@ -446,15 +506,26 @@ class Converter:
                 fn = {"min": "Min", "max": "Max", "sum": "Sum"}[n]
                 return f"WorksheetFunction.{fn}(" + \
                     ", ".join(self.args(args)) + ")"
+            if n == "isinstance" and len(args) == 2 and \
+                    isinstance(args[1], ast.Name):
+                return f"(TypeOf {self.paren(args[0])} Is {args[1].id})"
             if n == "isinstance":
                 raise _Unsupported("isinstance")
+            if n == "Read" and len(args) == 1:
+                return self.expr(args[0])       # obj.Name, either way
+            if n in self.classes and not args:
+                return f"New {n}"
             if n in _FUNCS:
                 return f"{_FUNCS[n]}(" + ", ".join(self.args(args)) + ")"
             if n in ("print", "range", "list", "dict", "set", "sorted",
                      "enumerate", "zip", "map", "filter", "open", "type",
                      "getattr", "setattr", "iter", "next", "eval", "exec"):
                 raise _Unsupported(n)
-            return f"{vname(n)}(" + \
+            # String(n, c), Date(), Error(n): VBA's functions keep their
+            # names (a variable with a VBA word's name gets "_")
+            name = n if n in _VBA_FUNC_WORDS and n not in self.functions \
+                else vname(n)
+            return f"{name}(" + \
                 ", ".join(self.args(args, e.keywords)) + ")"
         if isinstance(f, ast.Attribute):
             owner = f.value
@@ -485,6 +556,9 @@ class Converter:
             if f.attr == "find" and len(args) == 1:
                 return f"(InStr({self.expr(owner)}, " \
                        f"{self.expr(args[0])}) - 1)"
+            got = _pc.call(self, owner, f.attr, args)
+            if got is not None:
+                return got
             if f.attr in ("append", "extend", "pop", "items", "keys",
                           "values", "get", "format") and \
                     not self.is_object(owner):
@@ -502,7 +576,17 @@ class Converter:
         return len(self.out) > n
 
     def statement(self, st):
+        self.set_marker = self.comments.get(st.lineno) == "Set" and \
+            isinstance(st, ast.Assign)
+        if self.set_marker:
+            self.comments.pop(st.lineno)
         self.comments_before(st.lineno)
+        if self.resume_on and not self.in_quiet and not _quiet_try(st) and \
+                not _holds_quiet(st) and \
+                not isinstance(st, (ast.Pass, ast.Global)):
+            # a statement whose errors must stop the macro again
+            self.emit("On Error GoTo 0")
+            self.resume_on = False
         m = getattr(self, "s_" + type(st).__name__, None)
         if m is None:
             self.todo(st)
@@ -566,6 +650,10 @@ class Converter:
             self.emit(f"Err.{f.attr}" + (" " + ", ".join(parts)
                                          if parts else ""))
             return
+        if isinstance(f, ast.Attribute) and f.attr == "append" and \
+                not self.is_object(f.value) and \
+                _pc.append(self, f.value, v.args):
+            return
         if isinstance(f, ast.Attribute) and f.attr in (
                 "append", "extend", "pop", "sort", "update") and \
                 not self.is_object(f.value):
@@ -603,6 +691,12 @@ class Converter:
             self.redim(t.id, v)
             return
         if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and \
+                v.func.id in self.byref_funcs and isinstance(t, ast.Name) \
+                and t.id == "_":
+            parts = self.args(v.args, v.keywords)
+            self.emit(f"{v.func.id} " + ", ".join(parts))
+            return
+        if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and \
                 v.func.id in self.byref and isinstance(t, ast.Name):
             parts = self.args(v.args, v.keywords)
             self.emit(f"{v.func.id} " + ", ".join(parts))
@@ -610,15 +704,30 @@ class Converter:
         if isinstance(t, ast.Name) and isinstance(v, ast.Call) and \
                 isinstance(v.func, ast.Name) and v.func.id in self.types \
                 and not v.args:
-            self.typed[t.id] = v.func.id         # Dim p As Pt
+            if t.id == self.result_name and self.result_var:
+                self.func_rtype = v.func.id     # Function f() As Pt
+            else:
+                self.typed[t.id] = v.func.id     # Dim p As Pt
             return
-        if isinstance(t, ast.Name) and isinstance(v, ast.Constant) and \
-                v.value is None and t.id in self.objects:
-            self.emit(f"Set {vname(t.id)} = Nothing")
+        if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and \
+                v.func.id == "MidAssign" and len(v.args) in (3, 4):
+            a = self.args(v.args)
+            mid = ", ".join([self.target(t)] + a[1:-1])
+            self.emit(f"Mid({mid}) = {a[-1]}")
+            return
+        if isinstance(v, ast.Constant) and v.value is None and (
+                (isinstance(t, ast.Name) and t.id in self.objects) or
+                (isinstance(t, ast.Attribute) and self.is_object(t))):
+            self.emit(f"Set {self.target(t)} = Nothing")
+            return
+        if _pc.assign(self, t, v):
             return
         left = self.target(t)
         right = self.expr(v)
-        if self.obj_value(v):
+        if self.set_marker or self.obj_value(v) or (
+                isinstance(t, ast.Attribute) and
+                                 self.is_object(t) and not (
+                                     isinstance(v, ast.Constant))):
             if isinstance(t, ast.Name):
                 self.objects.add(t.id)
             self.emit(f"Set {left} = {right}")
@@ -642,11 +751,22 @@ class Converter:
             self.emit(f"{v.func.id} " + ", ".join(parts) if parts
                       else v.func.id)
             return
+        if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and \
+                v.func.id in self.byref_funcs:
+            # a Function with ByRef parameters: the call changes them
+            first = t.elts[0]
+            if isinstance(first, ast.Name) and first.id == "_":
+                parts = self.args(v.args, v.keywords)
+                self.emit(f"{v.func.id} " + ", ".join(parts))
+                return
+            self.s_Assign(ast.Assign(targets=[first], value=v,
+                                     lineno=t.lineno))
+            return
         raise _Unsupported("tuple assignment")
 
     def target(self, t):
         if isinstance(t, ast.Name):
-            if self.func is not None and t.id == "result" and \
+            if self.func is not None and t.id == self.result_name and \
                     self.result_var:
                 return self.func
             return vname(t.id)
@@ -710,12 +830,22 @@ class Converter:
 
     def block(self, stmts):
         self.ind += 1
+        start = self.resume_on
         self.body(stmts)
+        if self.resume_on != start:     # leave as it came in (loops, Else)
+            self.emit("On Error Resume Next" if start else "On Error GoTo 0")
+            self.resume_on = start
         self.ind -= 1
+
+    def s_Delete(self, st):
+        if not _pc.delete(self, st):
+            raise _Unsupported("del")
 
     def s_For(self, st):
         if st.orelse:
             raise _Unsupported("for-else")
+        if _pc.for_loop(self, st):
+            return
         if not isinstance(st.target, ast.Name):
             raise _Unsupported("for target")
         var = st.target.id
@@ -805,9 +935,12 @@ class Converter:
 
     def s_Return(self, st):
         last = self.current_body and st is self.current_body[-1]
-        if st.value is not None and self.func_kind == "Function":
+        if self.func_byref and isinstance(st.value, ast.Tuple):
+            st = ast.Return(value=st.value.elts[0], lineno=st.lineno)
+        if st.value is not None and self.func_kind in ("Function",
+                                                       "Property"):
             v = st.value
-            if not (isinstance(v, ast.Name) and v.id == "result" and
+            if not (isinstance(v, ast.Name) and v.id == self.result_name and
                     self.result_var):
                 val = self.expr(v)
                 self.emit(f"Set {self.func} = {val}" if self.obj_value(v)
@@ -823,13 +956,17 @@ class Converter:
         hbody = h.body
         quiet = len(hbody) == 1 and _is_err_set(hbody[0])
         if quiet:
-            # converted "On Error Resume Next"
-            if self.out and self.out[-1].strip() == "On Error GoTo 0":
-                self.out.pop()
-            else:
+            # converted "On Error Resume Next": one stretch for the
+            # statements guarded one after another (On Error GoTo 0
+            # would clear Err between them)
+            if not self.resume_on:
                 self.emit("On Error Resume Next")
-            self.body(st.body)
-            self.emit("On Error GoTo 0")
+                self.resume_on = True
+            prev, self.in_quiet = self.in_quiet, True
+            try:
+                self.body(st.body)
+            finally:
+                self.in_quiet = prev
             if st.orelse:
                 self.body(st.orelse)
             return
@@ -842,10 +979,17 @@ class Converter:
             self.body([s for s in st.orelse])
         self.emit(f"GoTo Done{n}")
         self.emit_label(f"Handler{n}")
+        rest = [s for s in hbody if not _is_err_set(s)]
+        if rest and _ends_here(rest[-1]):
+            # the handler raises or leaves: VBA's own shape, and Err
+            # still holds the error it reads (Resume would clear it)
+            self.body(rest)
+            self.emit_label(f"Done{n}")
+            return
         self.emit(f"Resume Caught{n}")
         self.emit_label(f"Caught{n}")
         self.emit("On Error GoTo 0")
-        self.body([s for s in hbody if not _is_err_set(s)])
+        self.body(rest)
         self.emit_label(f"Done{n}")
 
     def s_ClassDef(self, st):
@@ -876,19 +1020,57 @@ class Converter:
             self.type_lines.append(f"    {k.value} As {typ}")
         self.type_lines.append("End Type")
 
+    def declare(self, node):
+        """``f = Declared("kernel32", "GetTickCount")``: the Declare
+        statement To Python kept in the comment above, else a TODO."""
+        name = node.targets[0].id
+        lib, entry = (a.value for a in node.value.args[:2])
+        kept = self.comments.get(node.lineno - 1, "")
+        if kept.startswith("VBA: ") and "declare" in kept.lower():
+            self.comments.pop(node.lineno - 1)
+            # the "# Declare … in …: kSheet answers …" note above it
+            for k in (node.lineno - 2, node.lineno - 3):
+                if self.comments.get(k, "").startswith("Declare "):
+                    self.comments.pop(k)
+            return [kept[5:]]
+        self.todos += 1
+        alias = f' Alias "{entry}"' if entry != name else ""
+        return [f"' TODO: give {name} its parameters and type",
+                f'Private Declare PtrSafe Function {vname(name)} Lib '
+                f'"{lib}"{alias} () As LongPtr']
+
     # ── functions and the module ─────────────────────────────────────
     def function(self, fn):
+        self.resume_on = False
         returns = any(isinstance(n, ast.Return) and n.value is not None and
                       not (isinstance(n.value, ast.Constant) and
                            n.value.value is None)
                       for n in ast.walk(fn))
         byref = self.byref.get(fn.name) or ()
         kind = "Function" if returns and not byref else "Sub"
+        self.func_byref = fn.name in self.byref_funcs
+        if self.func_byref:
+            byref = self.byref_funcs[fn.name]
+            kind = "Function"
         self.func, self.func_kind = vname(fn.name), kind
+        header_kind, scope = kind, ""
+        if self.method is not None:         # a class module's member
+            mkind, mname = self.method[:2]
+            self.func = mname
+            if mkind in ("get", "let", "set"):
+                self.func_kind = "Property"
+                kind = "Property"
+                header_kind = f"Property {mkind.title()}"
+            scope = "Private " if fn.name.startswith("_") and \
+                mkind not in ("get", "let", "set") or mname.lower() in (
+                    "class_initialize", "class_terminate") else ""
         self.locals, self.arrays, self.whole = set(), set(), set()
         self.objects = set()
         self.typed = {}
         self.lists = set()
+        self.dicts = _pc.dict_names(fn)
+        self.appended = _pc.appended_names(fn)
+        self.objects |= self.dicts
         for node in ast.walk(fn):
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and \
                     isinstance(node.targets[0], ast.Name) and \
@@ -902,15 +1084,29 @@ class Converter:
                                                         ast.Name) and \
                     self.obj_value(node.iter):
                 self.objects.add(node.target.id)
+        # a variable that also holds arrays or values stays a Variant
+        self.variants = {
+            node.targets[0].id for node in ast.walk(fn)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and
+            isinstance(node.targets[0], ast.Name) and
+            not self.obj_value(node.value) and
+            not (isinstance(node.value, ast.Constant) and
+                 node.value.value is None)}
         self.conts = []
         self.current_body = fn.body
         params = []
         a = fn.args
         if a.kwonlyargs or a.kwarg or a.posonlyargs:
             raise _Unsupported("parameters")
+        if self.method is not None and a.args and a.args[0].arg == "self":
+            a = ast.arguments(posonlyargs=[], args=a.args[1:],
+                              vararg=a.vararg, kwonlyargs=[], kw_defaults=[],
+                              kwarg=None, defaults=a.defaults)
         defaults = [None] * (len(a.args) - len(a.defaults)) + \
             list(a.defaults)
         pnames = set()
+        self.optional = {arg.arg for arg, d in zip(a.args, defaults)
+                         if isinstance(d, ast.Constant) and d.value is None}
         for i, (arg, d) in enumerate(zip(a.args, defaults)):
             pnames.add(arg.arg)
             how = "ByRef" if i in byref else "ByVal"
@@ -924,23 +1120,31 @@ class Converter:
         if a.vararg:
             params.append(f"ParamArray {vname(a.vararg.arg)}()")
             pnames.add(a.vararg.arg)
-        # a converted Function keeps its value in "result"
-        self.result_var = kind == "Function" and any(
-            isinstance(n, ast.Return) and isinstance(n.value, ast.Name)
-            and n.value.id == "result" for n in ast.walk(fn))
+        # a converted Function keeps its value in "result" ("_result"
+        # when the VBA had a variable of that name)
+        rets = [_first(n.value) for n in ast.walk(fn)
+                if isinstance(n, ast.Return)]
+        self.result_name = next(
+            (r.id for r in rets if isinstance(r, ast.Name) and
+             r.id.lstrip("_") == "result"), "result")
+        self.result_var = kind in ("Function", "Property") and any(
+            isinstance(r, ast.Name) and r.id == self.result_name
+            for r in rets)
         for node in ast.walk(fn):
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
                 self.locals.add(node.id)
             if isinstance(node, ast.Global):
                 pnames.update(node.names)
-        self.locals -= pnames | {"_", "_e", "Err"}
+        self.locals -= pnames | {"_", "_e", "Err", "self", "_t"}
         self.locals -= self.module_vars
         if self.result_var:
-            self.locals.discard("result")
-        header = f"{kind} {vname(fn.name)}({', '.join(params)})"
+            self.locals.discard(self.result_name)
+        header = f"{scope}{header_kind} {self.func}({', '.join(params)})"
         start = len(self.out)
         self.emit(header)
         self.ind += 1
+        if self.method is not None and len(self.method) > 2:
+            self.emit(self.method[2])       # Attribute X.VB_UserMemId = 0
         decl_at = len(self.out)
         body = list(fn.body)
         if body and isinstance(body[0], ast.Expr) and \
@@ -955,6 +1159,10 @@ class Converter:
             self.emit(f"' {self.comments.pop(k)}")
         self.ind -= 1
         self.emit(f"End {kind}")
+        if self.func_rtype:
+            self.out[start] += f" As {self.func_rtype}"
+            self.func_rtype = None
+        self.method = None
         dims = []
         for n in sorted(self.locals):
             v = vname(n)
@@ -964,7 +1172,7 @@ class Converter:
                 dims.append(f"{v}()")
             elif n in self.whole:
                 dims.append(f"{v} As Long")
-            elif n in self.objects:
+            elif n in self.objects and n not in self.variants:
                 dims.append(f"{v} As Object")
             else:
                 dims.append(v)
@@ -990,6 +1198,15 @@ class Converter:
                           f": {exc.msg}\n", 1)
         self.types = set()
         self.type_lines = []
+        from .py_classes import (class_module, enum_lines, is_enum,
+                                 is_module_class)
+        self.enums = {}
+        own = {n.name for n in tree.body
+               if isinstance(n, ast.ClassDef) and is_module_class(n)}
+        self.classes = own | getattr(self, "project_classes", set())
+        from .py_classes import object_functions
+        self.obj_funcs = object_functions([tree], self.classes) | \
+            getattr(self, "project_obj_funcs", set())
         self.functions = {n.name for n in tree.body
                           if isinstance(n, ast.FunctionDef)}
         for n in tree.body:
@@ -997,6 +1214,10 @@ class Converter:
                 idx = _byref_returns(n)
                 if idx:
                     self.byref[n.name] = idx
+                idx = None if n.name in self.byref else \
+                    _byref_func_returns(n)
+                if idx:
+                    self.byref_funcs[n.name] = idx
         for node in ast.walk(tree):
             if isinstance(node, ast.Global):
                 self.module_vars.update(node.names)
@@ -1004,6 +1225,34 @@ class Converter:
                 f"Python by kSheet."]
         decls = []
         for node in tree.body:
+            if isinstance(node, ast.ClassDef) and node.name in own:
+                try:
+                    code, todos = class_module(self, node)
+                except _Unsupported:
+                    self.todo(node)
+                else:
+                    self.class_modules[node.name] = code
+                    self.todos += todos
+                    self.emit(f"' class {node.name}: its own class module")
+                for k in list(self.comments):
+                    if node.lineno <= k <= (node.end_lineno or node.lineno):
+                        self.comments.pop(k)
+                continue
+            if isinstance(node, ast.ClassDef) and is_enum(node):
+                self.type_lines += enum_lines(self, node)
+                self.enums[node.name] = {
+                    st.targets[0].id for st in node.body
+                    if isinstance(st, ast.Assign)}
+                for k in list(self.comments):
+                    if node.lineno <= k <= (node.end_lineno or node.lineno):
+                        self.comments.pop(k)
+                continue
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and \
+                    _enum_alias(node, self.enums):
+                continue                    # Red = Colour.Red
+            if isinstance(node, ast.Assign) and _declared(node):
+                decls += self.declare(node)
+                continue
             if isinstance(node, ast.ClassDef):
                 mark = len(self.out)
                 try:
@@ -1022,9 +1271,19 @@ class Converter:
                 except _Unsupported:
                     self.todo(node)
                     continue
+                if isinstance(node.value, ast.Call) and \
+                        isinstance(node.value.func, ast.Name) and \
+                        node.value.func.id in self.types and \
+                        not node.value.args:
+                    decls.append(f"Public {vname(t.id)} As "
+                                 f"{node.value.func.id}")
+                    self.module_vars.add(t.id)
+                    continue
                 if t.id in self.module_vars:
-                    decls.append(f"Public {t.id}")
-                    if v not in ("0", "Empty", '""'):
+                    typ = {"False": " As Boolean", '""': " As String",
+                           "0.0": " As Double"}.get(v, "")
+                    decls.append(f"Public {t.id}{typ}")
+                    if v not in ("0", "Empty", '""', "False", "0.0"):
                         decls.append(f"' TODO: {t.id} starts as {v} in "
                                      f"Python; set it in a Sub")
                         self.todos += 1
@@ -1054,11 +1313,25 @@ class Converter:
             self.todo(node)
         self.comments_before(10 ** 9)
         body = list(self.out)
+        if own == {self.name} and not any(
+                isinstance(n, ast.FunctionDef) for n in tree.body):
+            # a class module converted on its own: its Enums and
+            # constants go back into it, and no standard module is left
+            moved = [ln.replace("Public Const ", "Private Const ")
+                     for ln in self.type_lines + [""] + decls]
+            code = self.class_modules[self.name]
+            at = code.find("Option Explicit\n")
+            if at >= 0 and any(ln.strip() for ln in moved):
+                at += len("Option Explicit\n")
+                code = code[:at] + "\n" + "\n".join(moved).rstrip() + \
+                    "\n" + code[at:]
+                self.class_modules[self.name] = code
+            return Result("", self.todos, dict(self.class_modules))
         lines = head + ([""] + self.type_lines if self.type_lines else []) \
             + ([""] + decls if decls else []) + body
         text = "\n".join(lines).rstrip() + "\n"
         text = re.sub(r"\n{3,}", "\n\n", text)
-        return Result(text, self.todos)
+        return Result(text, self.todos, dict(self.class_modules))
 
 
 def _byref_returns(fn):
@@ -1086,6 +1359,85 @@ def _byref_returns(fn):
     return found
 
 
+def _ends_here(st):
+    """A statement after which the procedure does not go on: raise,
+    return or Err.Raise."""
+    if isinstance(st, (ast.Raise, ast.Return)):
+        return True
+    return isinstance(st, ast.Expr) and isinstance(st.value, ast.Call) and \
+        isinstance(st.value.func, ast.Attribute) and \
+        isinstance(st.value.func.value, ast.Name) and \
+        st.value.func.value.id == "Err" and st.value.func.attr == "Raise"
+
+
+def _first(v):
+    """A return value, or the result in ``return result, i``."""
+    return v.elts[0] if isinstance(v, ast.Tuple) and v.elts else v
+
+
+def _byref_func_returns(fn):
+    """A Function converted from VBA with ByRef parameters returns
+    ``result, i``: the indexes of those parameters, else None."""
+    params = [a.arg for a in fn.args.args]
+    rets = [n.value for n in ast.walk(fn) if isinstance(n, ast.Return)]
+    found = None
+    for v in rets:
+        if not (isinstance(v, ast.Tuple) and len(v.elts) >= 2 and all(
+                isinstance(x, ast.Name) and x.id in params
+                for x in v.elts[1:])):
+            return None
+        idx = [params.index(x.id) for x in v.elts[1:]]
+        if found is not None and idx != found:
+            return None
+        found = idx
+    return found
+
+
+def _walrus_call(e):
+    """The call in ``(_t := f(s, i), i := _t[1])[0][0]``, else None."""
+    if not (isinstance(e, ast.Subscript) and
+            isinstance(e.value, ast.Subscript) and
+            isinstance(e.value.value, ast.Tuple)):
+        return None
+    elts = e.value.value.elts
+    if elts and isinstance(elts[0], ast.NamedExpr) and \
+            isinstance(elts[0].value, ast.Call) and all(
+                isinstance(x, ast.NamedExpr) for x in elts):
+        return elts[0].value
+    return None
+
+
+def _declared(node):
+    v = node.value
+    return len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+        and isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and \
+        v.func.id == "Declared" and len(v.args) >= 2 and all(
+            isinstance(a, ast.Constant) and isinstance(a.value, str)
+            for a in v.args[:2])
+
+
+def _enum_alias(node, enums):
+    """``Red = Colour.Red``: the plain name VBA gives an Enum member."""
+    v = node.value
+    return isinstance(v, ast.Attribute) and isinstance(v.value, ast.Name) \
+        and v.value.id in enums and v.attr in enums[v.value.id]
+
+
+def _quiet_try(st):
+    """``try: x  except Exception as _e: Err.Set(_e)`` — a statement
+    under VBA's On Error Resume Next."""
+    return isinstance(st, ast.Try) and len(st.handlers) == 1 and \
+        not st.finalbody and len(st.handlers[0].body) == 1 and \
+        _is_err_set(st.handlers[0].body[0])
+
+
+def _holds_quiet(st):
+    """An If/For/While/With whose statements are guarded that way."""
+    if not isinstance(st, (ast.If, ast.For, ast.While, ast.With)):
+        return False
+    return any(_quiet_try(n) for n in ast.walk(st) if n is not st)
+
+
 def _is_err_set(s):
     return isinstance(s, ast.Expr) and isinstance(s.value, ast.Call) and \
         isinstance(s.value.func, ast.Attribute) and \
@@ -1103,9 +1455,45 @@ def _adjust(text, delta):
     return f"{text} {'+' if delta > 0 else '-'} {abs(delta)}"
 
 
-def convert(source: str, module_name="Module1") -> Result:
-    """Python module *source* as VBA (see the module docstring)."""
-    return Converter(source, module_name).convert()
+def convert(source: str, module_name="Module1", classes=(),
+            object_funcs=()) -> Result:
+    """Python module *source* as VBA (see the module docstring).
+    *classes* names the project's other classes (``Cls()`` is ``New
+    Cls``); the module's own classes come back in ``Result.classes``."""
+    c = Converter(source, module_name)
+    c.project_classes = set(classes)
+    c.project_obj_funcs = set(object_funcs)
+    return c.convert()
 
 
-__all__ = ["convert", "Result"]
+def convert_project(sources: Dict[str, str]) -> Dict[str, Result]:
+    """Python modules {name: code} as VBA, each knowing the others'
+    classes and which of their functions give objects."""
+    from .py_classes import object_functions
+    trees = []
+    for src in sources.values():
+        try:
+            trees.append(ast.parse(src))
+        except SyntaxError:
+            pass
+    classes = project_classes(sources.values())
+    objs = object_functions(trees, classes)
+    return {name: convert(src, name, classes, objs)
+            for name, src in sources.items()}
+
+
+def project_classes(sources) -> set:
+    """The class names defined in Python *sources* (for :func:`convert`)."""
+    from .py_classes import is_module_class
+    out = set()
+    for src in sources:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        out |= {n.name for n in tree.body if isinstance(n, ast.ClassDef)
+                and is_module_class(n)}
+    return out
+
+
+__all__ = ["convert", "convert_project", "project_classes", "Result"]
