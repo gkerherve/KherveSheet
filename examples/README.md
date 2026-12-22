@@ -6,7 +6,8 @@ every `*.ksheet` in this folder).
 
 `macros/` holds the VBA examples (**Examples ▸ VBA Macro Examples**),
 written by `build_macros.py`: custom functions, first macros, a report
-with a chart, cleaning a list, events, numerical methods with a class.
+with a chart, cleaning a list, events, numerical methods with a class,
+and UserForms (an order form, and a search form beside the sheet).
 
 ## Authoring new examples
 

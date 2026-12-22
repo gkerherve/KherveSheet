@@ -185,7 +185,7 @@ class Converter(ModuleParts):
                  procs=(), module_names=(), classes=(), class_methods=(),
                  class_fields=()):
         self.source = source
-        self.is_class = kind == "class"
+        self.is_class = kind in ("class", "form")
         self.classes = {c.lower(): c for c in classes}
         if self.is_class:
             self.classes[module_name.lower()] = module_name
@@ -1416,14 +1416,14 @@ def convert_project(modules) -> Dict[str, Result]:
     """Every module of a project: {name: Result}.  *modules* have
     ``name``, ``code`` and ``kind``."""
     all_procs, names = [], [m.name for m in modules]
-    classes = [m.name for m in modules if m.kind == "class"]
+    classes = [m.name for m in modules if m.kind in ("class", "form")]
     methods, fields = [], []
     for m in modules:
         try:
             pm = parse_module(m.code, m.name, m.kind)
         except Exception:
             continue
-        if m.kind == "class":
+        if m.kind in ("class", "form"):
             methods += [p.name for p in pm.procs.values()]
             fields += list(pm.props)
             for d in pm.decls:

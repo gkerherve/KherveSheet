@@ -35,6 +35,50 @@ vbKeyControl 17  vbKeyMenu 18  vbKeyPause 19  vbKeyCapital 20
 vbKeyEscape 27  vbKeySpace 32  vbKeyPageUp 33  vbKeyPageDown 34
 vbKeyEnd 35  vbKeyHome 36  vbKeyLeft 37  vbKeyUp 38  vbKeyRight 39
 vbKeyDown 40  vbKeyInsert 45  vbKeyDelete 46  vbKeyNumlock 144
+# Microsoft Forms
+fmActionCut 0  fmActionCopy 1  fmActionPaste 2  fmActionDragDrop 3
+fmAlignmentLeft 0  fmAlignmentRight 1
+fmBackStyleTransparent 0  fmBackStyleOpaque 1
+fmBorderStyleNone 0  fmBorderStyleSingle 1
+fmButtonEffectFlat 0  fmButtonEffectSunken 2
+fmButtonLeft 1  fmButtonRight 2  fmButtonMiddle 4
+fmCycleAllForms 0  fmCycleCurrentForm 2
+fmDragBehaviorDisabled 0  fmDragBehaviorEnabled 1
+fmDropButtonStylePlain 0  fmDropButtonStyleArrow 1
+fmDropButtonStyleEllipsis 2  fmDropButtonStyleReduce 3
+fmEnterFieldBehaviorSelectAll 0  fmEnterFieldBehaviorRecallSelection 1
+fmListStylePlain 0  fmListStyleOption 1
+fmMatchEntryFirstLetter 0  fmMatchEntryComplete 1  fmMatchEntryNone 2
+fmMousePointerDefault 0  fmMousePointerArrow 1  fmMousePointerCross 2
+fmMousePointerIBeam 3  fmMousePointerSizeNESW 6  fmMousePointerSizeNS 7
+fmMousePointerSizeNWSE 8  fmMousePointerSizeWE 9  fmMousePointerUpArrow 10
+fmMousePointerHourglass 11  fmMousePointerNoDrop 12
+fmMousePointerAppStarting 13  fmMousePointerHelp 14
+fmMousePointerSizeAll 15  fmMousePointerCustom 99
+fmMultiSelectSingle 0  fmMultiSelectMulti 1  fmMultiSelectExtended 2
+fmOrientationAuto -1  fmOrientationVertical 0  fmOrientationHorizontal 1
+fmPictureAlignmentTopLeft 0  fmPictureAlignmentTopRight 1
+fmPictureAlignmentCenter 2  fmPictureAlignmentBottomLeft 3
+fmPictureAlignmentBottomRight 4
+fmPicturePositionLeftTop 0  fmPicturePositionLeftCenter 131073
+fmPicturePositionLeftBottom 262146  fmPicturePositionRightTop 131072
+fmPicturePositionRightCenter 196610  fmPicturePositionAboveCenter 458753
+fmPicturePositionBelowCenter 65543  fmPicturePositionCenter 262148
+fmPictureSizeModeClip 0  fmPictureSizeModeStretch 1
+fmPictureSizeModeZoom 3
+fmScrollBarsNone 0  fmScrollBarsHorizontal 1  fmScrollBarsVertical 2
+fmScrollBarsBoth 3
+fmShiftMask 1  fmCtrlMask 2  fmAltMask 4
+fmShowDropButtonWhenNever 0  fmShowDropButtonWhenFocus 1
+fmShowDropButtonWhenAlways 2
+fmSpecialEffectFlat 0  fmSpecialEffectRaised 1  fmSpecialEffectSunken 2
+fmSpecialEffectEtched 3  fmSpecialEffectBump 6
+fmStyleDropDownCombo 0  fmStyleDropDownList 2
+fmTabOrientationTop 0  fmTabOrientationBottom 1
+fmTabOrientationLeft 2  fmTabOrientationRight 3
+fmTabStyleTabs 0  fmTabStyleButtons 1  fmTabStyleNone 2
+fmTextAlignLeft 1  fmTextAlignCenter 2  fmTextAlignRight 3
+fmZOrderFront 0  fmZOrderBack 1
 # files (Scripting)
 ForReading 1  ForWriting 2  ForAppending 8
 TristateUseDefault -2  TristateTrue -1  TristateFalse 0

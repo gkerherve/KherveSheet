@@ -654,6 +654,20 @@ class Workbook:
         self.modules.append({"name": name, "code": code, "kind": kind})
         return self
 
+    def add_form(self, layout, code: str) -> "Workbook":
+        """A UserForm: *layout* is a ``core.vba.oforms.Item``, sizes in
+        points (needs the khervesheet package)."""
+        import base64
+        import sys
+        sys.path.insert(0, os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        from khervesheet.core.vba.oforms_write import build
+        self.add_module(layout.name, code, "form")
+        self.modules[-1]["designer"] = {
+            k: base64.b64encode(v).decode("ascii")
+            for k, v in build(layout).items()}
+        return self
+
     def add_sheet(self, name: str) -> Sheet:
         s = Sheet(name)
         self.sheets.append(s)

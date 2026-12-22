@@ -79,7 +79,7 @@ class VbaArray:
     """A VBA array: any number of dimensions, each with its own bounds;
     stored flat, row-major on the last index like VBA's own layout."""
 
-    __slots__ = ("bounds", "data", "fixed", "elem_type")
+    __slots__ = ("bounds", "data", "fixed", "elem_type", "auto_new")
 
     def __init__(self, bounds, fill=EMPTY, elem_type="variant"):
         self.bounds = [(int(lo), int(hi)) for lo, hi in bounds]
@@ -92,6 +92,7 @@ class VbaArray:
             self.data = [fill] * size
         self.fixed = False
         self.elem_type = elem_type
+        self.auto_new = False       # declared "As New Thing"
 
     @classmethod
     def from_list(cls, items, base=0):

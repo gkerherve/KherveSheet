@@ -21,7 +21,7 @@ import datetime as _dt
 import re
 from typing import Dict, List, Optional
 
-from . import events, flow
+from . import events, flow, forms
 from .lexer import VbaSyntaxError
 from .objects import (ClassInstance, Collection, DebugObject, Dictionary,
                       ErrObject, LibraryRef, ModuleRef,
@@ -127,6 +127,8 @@ class Interpreter:
         from .winapi import pointer_builtins
         self.builtins.update(pointer_builtins(self))
         self.files = FileTable()
+        self.forms = forms.Forms(self)
+        self.builtins.update(forms.builtins(self))
         from .excel_constants import CONSTANTS as EXCEL
         self.constants = {**EXCEL, **CONSTANTS}
         if app is not None and hasattr(app, "bind"):
@@ -135,6 +137,8 @@ class Interpreter:
         self._labels = {}            # id(block) → (block, {label: index})
         self._print_pending = ""     # Debug.Print … ; not yet ended
         for m in modules:
+            if m.kind == "form":
+                self.forms.sources[m.name.lower()] = m
             self.add_module(m.name, m.code, m.kind,
                             getattr(m, "attributes", ()))
         self.init_all()
@@ -177,7 +181,7 @@ class Interpreter:
                     self.own_consts.setdefault(key, {})[mname] = v
                     prev = v
         for key, mod in self.modules.items():
-            if mod.kind == "class":
+            if mod.is_class:
                 continue
             g, t = {}, {}
             self.module_vars[key] = g
@@ -218,7 +222,7 @@ class Interpreter:
         Subs without arguments; document-module ones qualified."""
         out = []
         for mod in self.modules.values():
-            if mod.kind == "class":
+            if mod.is_class:
                 continue
             for proc in mod.procs.values():
                 if proc.kind != "sub" or proc.private:
@@ -246,13 +250,13 @@ class Interpreter:
             mod = self.modules.get(mname.lower())
             return mod.procs.get(pname.lower()) if mod else None
         for mod in self.modules.values():
-            if mod.kind == "class":
+            if mod.is_class:
                 continue
             p = mod.procs.get(name.lower())
             if p is not None and mod.kind == "standard":
                 return p
         for mod in self.modules.values():
-            if mod.kind != "class" and name.lower() in mod.procs:
+            if not mod.is_class and name.lower() in mod.procs:
                 return mod.procs[name.lower()]
         return None
 
@@ -269,8 +273,11 @@ class Interpreter:
                                  f"workbook.")
         self.steps = 0
         try:
-            return self.call_proc(proc, list(args), {})
+            mod = self.modules[proc.module.lower()]
+            me = self.forms.default(mod) if mod.kind == "form" else None
+            return self.call_proc(proc, list(args), {}, me=me)
         except EndSignal:
+            self.forms.end()
             return None
         finally:
             self.files.close()       # files a macro left open
@@ -572,6 +579,7 @@ class Interpreter:
             if not dims:
                 a = VbaArray([], elem_type=typ)
                 a.data = []
+                a.auto_new = new
                 return a
             if frame is None and mod is not None:   # an array in a Type
                 frame = self._type_frame(mod)
@@ -583,6 +591,10 @@ class Interpreter:
             if rec is not None:
                 return VbaArray(bounds,
                                 lambda: self._new_record(typ, rec, mod), typ)
+            if new:
+                a = VbaArray(bounds, lambda: self._new_element(typ), typ)
+                a.auto_new = True
+                return a
             return VbaArray(bounds, default_for(self._base(typ)) if
                             self._is_value_type(typ) or typ == "variant"
                             else NOTHING, typ)
@@ -595,11 +607,18 @@ class Interpreter:
             return default_for(self._base(typ))
         return NOTHING
 
+    def _new_element(self, typ):
+        """An element of ``Dim b(1 To 9) As New Button``."""
+        try:
+            return self.new_object(typ)
+        except VbaError:
+            return NOTHING
+
     def _type_frame(self, mod):
         """Where a Type's array bounds are read: the module's constants
         (a class keeps them in each object, so they are set here)."""
         frame = self._module_frame(mod)
-        if mod.kind == "class" and not frame.mvars:
+        if mod.is_class and not frame.mvars:
             for st in mod.decls:
                 if st.kind == "const":
                     for name, expr in st.a[0]:
@@ -633,6 +652,8 @@ class Interpreter:
             from .regexp import RegExp
             return RegExp()
         mod = self.modules.get(typ)
+        if mod is not None and mod.kind == "form":
+            return self.forms.make(mod)
         if mod is not None and mod.kind == "class":
             inst = ClassInstance(self, mod)
             init = mod.procs.get("class_initialize")
@@ -667,6 +688,8 @@ class Interpreter:
                 if rec:
                     fill = (lambda: self._new_record(typ, rec,
                                                      frame.module))
+                elif cur.auto_new:
+                    fill = (lambda: self._new_element(typ))
                 else:
                     fill = self._fill_for(typ)
                 if not cur.bounds:
@@ -854,11 +877,18 @@ class Interpreter:
             name = target[1]
             store, types = self._storage(name, frame)
             if store is None:
+                if self._in_form(name, frame):      # Caption = "…"
+                    frame.me.set_member(name, (), value)
+                    return
                 prop = self._find_setter(name, frame, is_set)
                 if prop is not None:      # "Total = 5" calls Property Let
                     me = frame.me if prop.module.lower() == \
                         frame.module.name.lower() else None
                     self.call_proc(prop, [value], {}, me=me)
+                    return
+                if name in ("activecell", "selection") and not is_set \
+                        and self.app is not None:       # ActiveCell = 5
+                    self.app.get_member(name).default_set((), value)
                     return
                 if frame.module.explicit:
                     raise VbaError(1004, f"Variable not defined: {name}")
@@ -885,7 +915,7 @@ class Interpreter:
                 value = value.copy()
             store[name] = self.coerce_var(value, typ)
             if name in frame.module.withevents and \
-                    isinstance(value, ClassInstance):
+                    hasattr(value, "listeners"):
                 self.listen(value, frame.me, frame.module, name, store)
             return
         if kind == "member":
@@ -1007,10 +1037,21 @@ class Interpreter:
             return frame.locals, frame.types
         if name in frame.mvars:
             return frame.mvars, frame.mtypes
+        if self._in_form(name, frame):
+            return None, None
         mod = self.public_vars.get(name)
         if mod is not None:
             return self.module_vars[mod], self.module_types[mod]
         return None, None
+
+    @staticmethod
+    def _in_form(name, frame):
+        """In a form's code: does *name* mean a control, or a member of
+        the form?  (They come before the project's public names.)"""
+        me = frame.me
+        return me is not None and me.is_form and \
+            name not in frame.module.procs and \
+            name not in frame.module.props and me.own_member(name)
 
     def _member_owner(self, expr, frame):
         if expr is None:
@@ -1090,6 +1131,7 @@ class Interpreter:
             if not isinstance(v, VbaObject):
                 return False
             names = {v.type_name().lower()}
+            names.update(getattr(v, "interfaces", ()))
             if isinstance(v, ClassInstance):
                 names.update(v.module.implements)
             if e[2] == "object":
@@ -1114,6 +1156,8 @@ class Interpreter:
             return frame.locals[name]
         if name in frame.mvars:
             return frame.mvars[name]
+        if self._in_form(name, frame):
+            return frame.me.get_member(name)
         mod = self.public_vars.get(name)
         if mod is not None:
             return self.module_vars[mod][name]
@@ -1129,6 +1173,9 @@ class Interpreter:
 
     def _call_named(self, name, pos, kw, frame, statement, as_value=False,
                     raw_args=None):
+        if self._in_form(name, frame) and not (
+                pos and name in self.builtins):     # Left("abc", 1)
+            return frame.me.get_member(name, pos, kw)
         proc = self._find_proc(name, frame)
         if proc is not None:
             me = frame.me if proc.module.lower() == \
@@ -1151,6 +1198,9 @@ class Interpreter:
         if mod is None and name in LibraryRef.NAMES and not pos:
             return LibraryRef(self, name)
         if mod is not None:
+            if mod.kind == "form":
+                form = self.forms.default(mod)
+                return form.default_get(pos) if pos else form
             if mod.kind == "class":
                 if mod.predeclared:
                     return self.default_instance(mod)
@@ -1181,7 +1231,7 @@ class Interpreter:
         p = mod.procs.get(name)
         if p is not None:
             return p
-        if mod.kind == "class" and name in mod.props and frame.me is not None:
+        if mod.is_class and name in mod.props and frame.me is not None:
             return mod.props[name].get("get")
         for m in self.modules.values():
             if m.kind == "standard":
@@ -1275,6 +1325,10 @@ class Interpreter:
                     name == frame.proc.name.lower() and not args and \
                     not statement:
                 return store[name]
+            if name in ("load", "unload") and statement and \
+                    self._find_proc(name, frame) is None and \
+                    self.forms.statement(name, args, frame):
+                return None
             pos, kw = self.eval_args(args, frame)
             return self._call_named(name, pos, kw, frame, statement,
                                     raw_args=args)

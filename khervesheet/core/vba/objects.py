@@ -351,6 +351,8 @@ class DebugObject(VbaObject):
 class ClassInstance(VbaObject):
     """An object made with ``New`` from a class module."""
 
+    is_form = False             # a UserForm: see forms.py
+
     def __init__(self, interp, module):
         self.interp = interp
         self.module = module
@@ -415,7 +417,7 @@ class ClassInstance(VbaObject):
                     return
             self.vars[name] = self.interp.coerce_var(
                 value, self.types.get(name, "variant"))
-            if name in mod.withevents and isinstance(value, ClassInstance):
+            if name in mod.withevents and hasattr(value, "listeners"):
                 self.interp.listen(value, self, mod, name, self.vars)
             return
         raise VbaError(438, f"Object doesn't support this property or "

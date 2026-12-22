@@ -199,8 +199,17 @@ into a new module and import.
     `excel_cond` (FormatConditions), `excel_names`, `excel_events`
     (Worksheet_Change & co: `fire(app, sheet, event, …)`), `excel_constants`
     (xl…/mso… values), `filesystem` (FileSystemObject), `host_store` (what a
-    Host keeps for these objects). UserForms, pivot tables and other
-    programs' objects (Outlook, Word) are not supported.
+    Host keeps for these objects). Pivot tables and other programs'
+    objects (Outlook, Word) are not supported.
+    UserForms: `oforms` (reads a form's designer storage, MS-OFORMS, into
+    `Item`s; damage goes to `props["_problems"]`, never raised),
+    `oforms_write` (`build(Item)` → its streams, for forms made here; a
+    form read from a file keeps its own in `VbaModule.designer`), `forms`
+    (`UserForm`, `Forms` = `interp.forms`: Show/Hide/Load/Unload, events,
+    focus) and `forms_controls` (Label … RefEdit). A control tells the
+    screen through a `FormView` (`Host.form_view`), which calls the
+    `user_…` methods back; the one in `forms` shows nothing and runs
+    `EngineHost.on_form(form)` as the user.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).
   - `tables_ui.py`  — tables on the grid: Insert ▸ Table (Ctrl+T), Format as
@@ -215,6 +224,12 @@ into a new module and import.
     `vba_host_more.py` (`HostMore`) — hidden rows/sheets, merges, notes,
     charts, filters, names, OnTime; `show_books` gives workbooks a macro
     left open a window of their own.
+  - `vba_forms.py` + `vba_form_widgets.py` — `QtFormView`: UserForms as
+    dialogs. A modal form has its own event loop inside the macro (same
+    undo step); each event of a modeless form is a run of its own.
+    Handler errors go through `fail` / `raise_failure`, never into Qt.
+    Points × 4/3 = pixels; always Excel's light colours.
+    `macros.show_form` = F5 on a form. There is no form designer.
   - `vba_events.py` — `EventHub`: runs event macros by watching the undo
     stack (Change), the selection and the tabs; undo/redo fires none.
   - `xlsx_buttons.py` — an .xlsm's form buttons → cell buttons with their

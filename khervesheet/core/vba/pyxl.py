@@ -1097,6 +1097,8 @@ class ExcelBuiltins(dict):
         self._app_members = {n[2:] for n in dir(Application)
                              if n.startswith(("p_", "m_"))}
         self._app_members.add("application")
+        # the window's place: Application.Left only, Left() is VBA's
+        self._app_members -= {"left", "top", "width", "height"}
 
     def __missing__(self, name):
         if not name or not (name[0].isupper() or

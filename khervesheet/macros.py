@@ -71,7 +71,11 @@ class MacroProject:
             self.original_code == self.code_map()
 
     def invalidate(self):
-        self._interp = None
+        """The code changed: a new interpreter next time, no form of the
+        old one left on screen."""
+        old, self._interp = self._interp, None
+        if old is not None:
+            old.forms.end()
 
     def print_line(self, text):
         for fn in list(self.listeners):
@@ -222,7 +226,9 @@ def project(win) -> MacroProject:
 
 def set_project(win, proj: Optional[MacroProject]):
     from .macro_recorder import cancel
+    from .vba_forms import close_all
     cancel(win, "Macro recording stopped: another workbook was opened")
+    close_all(win)
     win._macro_project = proj or MacroProject()
     win._macros_blocked = False         # macro_security.after_open decides
     for t in win.__dict__.pop("_vba_timers", {}).values():
@@ -296,12 +302,22 @@ class _Watchdog:
 
     def __init__(self, win):
         self.win = win
+        self.restart()
+
+    def restart(self):
+        """The user is at work in a form: start counting afresh."""
         self.start = time.monotonic()
         self.next_ask = self.start + self.FIRST
 
     def __call__(self):
+        from PyQt5.QtCore import QEventLoop
         from PyQt5.QtWidgets import QApplication
-        QApplication.processEvents()
+        from .vba_forms import raise_failure, showing
+        # a click on a form waits for DoEvents, or the macro's end
+        QApplication.processEvents(QEventLoop.ExcludeUserInputEvents
+                                   if showing(self.win)
+                                   else QEventLoop.AllEvents)
+        raise_failure(self.win)
         now = time.monotonic()
         if now < self.next_ask:
             return False
@@ -332,11 +348,23 @@ def run_macro(win, name: str) -> bool:
     return bool(ok)
 
 
+def show_form(win, name: str) -> bool:
+    """Show UserForm *name*, from the Visual Basic editor."""
+    from .macro_security import refuse
+    if refuse(win):
+        return False
+    _commit_editor(win)
+    return bool(run_in_window(
+        win, f"Show {name}", lambda interp: interp.forms.default(
+            interp.modules[name.lower()]).m_show()))
+
+
 def run_in_window(win, label, fn):
     """``fn(interpreter)`` on the live grid, as one undo step called
     *label*.  True when it finished, False when the user stopped it, None
     after an error (shown)."""
-    from .core.vba.interp import AbortSignal
+    from .core.vba.interp import AbortSignal, EndSignal
+    from .vba_forms import HandlerError, raise_failure
     from .vba_host import DesktopHost
     from .vba_host_more import show_books
     host = DesktopHost(win)
@@ -348,8 +376,13 @@ def run_in_window(win, label, fn):
         host.begin(label)
         try:
             fn(interp)
+            raise_failure(win)
         except AbortSignal:
             ok = False
+        except EndSignal:               # End, in a form's handler
+            interp.forms.end()
+        except HandlerError as exc:
+            error = exc.error
         except RecursionError:
             error = VbaError(28)
         finally:
@@ -358,6 +391,9 @@ def run_in_window(win, label, fn):
         error = exc
     finally:
         win._macro_running = was
+        win._form_failure = None
+        if interp is not None and (error is not None or not ok):
+            interp.forms.end()          # as the End button of Excel's box
     if interp is not None and not was:
         show_books(win, interp.app)
     if error is None:
@@ -1051,6 +1087,9 @@ class VbaEditor(QMainWindow):
         mod = self.current
         line = self.code.textCursor().blockNumber()
         name = None
+        if mod is not None and mod.kind == "form":
+            show_form(self.win, mod.name)       # as F5 in Excel
+            return
         if mod is not None:
             lines = mod.code.split("\n")
             for i in range(min(line, len(lines) - 1), -1, -1):
@@ -1099,7 +1138,8 @@ class VbaEditor(QMainWindow):
         if refuse(self.win):
             self._print("The macros in this workbook are disabled.")
             return
-        from .core.vba.interp import AbortSignal
+        from .core.vba.interp import AbortSignal, EndSignal
+        from .vba_forms import HandlerError
         from .vba_host import DesktopHost
         proj = project(self.win)
         host = DesktopHost(self.win)
@@ -1120,8 +1160,14 @@ class VbaEditor(QMainWindow):
             self._print(f"Compile error: {exc.message}")
         except VbaError as exc:
             self._print(str(exc))
+        except HandlerError as exc:
+            self._print(str(exc.error))
+            interp.forms.end()
+        except EndSignal:
+            interp.forms.end()
         except AbortSignal:
             self._print("Stopped.")
+            interp.forms.end()
         finally:
             interp.modules.pop("__immediate__", None)
             host.end()

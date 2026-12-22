@@ -171,6 +171,9 @@ def write_compound(streams: Dict[str, bytes]) -> bytes:
         for part in parts[:-1]:
             node = node["kids"].setdefault(part.upper(), {
                 "name": part, "type": 1, "kids": {}})
+        if parts[-1] == "\x01CompObj" and len(parts) > 1 and \
+                len(data) >= 28:
+            node["clsid"] = data[12:28]     # a form's Frame, Page …
         node["kids"][parts[-1].upper()] = {"name": parts[-1], "type": 2,
                                            "data": data, "kids": {}}
     entries = []
@@ -289,6 +292,7 @@ def _dir_entry(e: Optional[dict]) -> bytes:
     struct.pack_into("<H", raw, 0x40, len(name) + 2)
     raw[0x42] = e["type"]
     raw[0x43] = 1                         # black
+    raw[0x50:0x60] = e.get("clsid") or bytes(16)
     struct.pack_into("<III", raw, 0x44, e.get("left", NOSTREAM),
                      e.get("right", NOSTREAM), e.get("child", NOSTREAM))
     if e["type"] == 2:

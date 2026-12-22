@@ -11,8 +11,13 @@ Copyright (C) 2026 Gwilherm Kerherve — GPL-3.0-or-later.
 
 import os
 import random
+import sys
 
 from ksheet_author import Workbook
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+from khervesheet.core.vba.oforms import Item  # noqa: E402
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "macros")
 
@@ -576,9 +581,245 @@ End Property
     return wb
 
 
+# ── 7. UserForms ─────────────────────────────────────────────────────
+def control(kind, name, left, top, width, height, *kids, **props):
+    return Item(kind, name, {"left": left, "top": top, "width": width,
+                             "height": height, **props}, list(kids))
+
+
+def forms():
+    wb, s = book(
+        "7 User Forms", "User Forms",
+        "Dialogs with text boxes, lists and buttons, written in VBA",
+        "New order opens a form. Pick a product, a quantity and a "
+        "delivery: the total follows. Add writes one row under the "
+        "table. The form stays open for the next order.\n"
+        "Find opens a form that lets you keep working on the sheet. Type "
+        "a few letters: the list shows the orders that hold them. Click "
+        "one to go to its row.\n"
+        "Everything New order adds is one undo step: close the form, "
+        "then press Ctrl+Z.\n"
+        "Press Alt+F11 and look under Forms for the code. F5 there shows "
+        "the form.", span=6, cols=16)
+    s.button(3, 0, "New order", "NewOrder")
+    s.button(3, 1, "Find", "FindOrder")
+    s.table(5, 0, headers=["Customer", "Product", "Quantity", "Delivery",
+                           "Gift", "Total"],
+            rows=[["Ann Smith", "Desk lamp", 2, "Standard", "No", 48],
+                  ["Bob Jones", "Office chair", 1, "Express", "No", 195],
+                  ["Chloe Martin", "Web cam", 3, "Standard", "Yes", 184]])
+    for r in range(6, 30):
+        s.fmt(r, 2, number_format="0")
+        s.fmt(r, 5, number_format="0.00")
+    p = wb.add_sheet("Products")
+    p.table(0, 0, headers=["Product", "Price"],
+            rows=[["Desk lamp", 24], ["Office chair", 180],
+                  ["Standing desk", 420], ["Monitor", 260],
+                  ["Keyboard", 45], ["Web cam", 60]])
+
+    wb.add_module("Module1", '''Option Explicit
+
+Sub NewOrder()
+    OrderForm.Show
+End Sub
+
+Sub FindOrder()
+    FindForm.Show vbModeless        ' the sheet stays usable
+End Sub
+
+' The first empty row of the orders.
+Function NextRow() As Long
+    NextRow = Sheets("Sheet1").Cells(Rows.Count, 1).End(xlUp).Row + 1
+End Function
+''')
+
+    wb.add_form(Item("UserForm", "OrderForm", {
+        "caption": "New order", "clientwidth": 252.0,
+        "clientheight": 204.0}, [
+        control("Label", "lblCustomer", 12, 14, 54, 12,
+                caption="Customer:", accelerator="C", tabindex=0),
+        control("TextBox", "txtCustomer", 72, 11, 168, 18, tabindex=1),
+        control("Label", "lblProduct", 12, 38, 54, 12,
+                caption="Product:", accelerator="P", tabindex=2),
+        control("ComboBox", "cboProduct", 72, 35, 168, 18, style=2,
+                columncount=2, columnwidths="110 pt;40 pt",
+                rowsource="Products!A2:B7", tabindex=3),
+        control("Label", "lblQuantity", 12, 62, 54, 12,
+                caption="Quantity:", accelerator="Q", tabindex=4),
+        control("TextBox", "txtQuantity", 72, 59, 36, 18, value="1",
+                textalign=3, tabindex=5),
+        control("SpinButton", "spnQuantity", 109, 59, 13, 18, min=1,
+                max=99, value=1, tabindex=6),
+        control("Frame", "fraDelivery", 12, 84, 130, 58,
+                control("OptionButton", "optStandard", 8, 5, 110, 16,
+                        caption="Standard (free)", value=True, tabindex=0),
+                control("OptionButton", "optExpress", 8, 23, 110, 16,
+                        caption="Express (+15)", tabindex=1),
+                caption="Delivery", tabindex=7),
+        control("CheckBox", "chkGift", 152, 92, 90, 16,
+                caption="Gift wrap (+4)", tabindex=8),
+        control("Label", "lblTotal", 152, 114, 88, 20, caption="",
+                tabindex=9, textalign=3, forecolor=0x994411,
+                font={"name": "Tahoma", "size": 12.0, "bold": True}),
+        control("Label", "lblMessage", 12, 150, 228, 12, caption="",
+                forecolor=0x2020C0, tabindex=10),
+        control("CommandButton", "cmdAdd", 108, 172, 63, 22, caption="Add",
+                default=True, accelerator="A", tabindex=11),
+        control("CommandButton", "cmdClose", 177, 172, 63, 22,
+                caption="Close", cancel=True, tabindex=12),
+    ]), '''Option Explicit
+
+Private added As Long
+
+Private Sub UserForm_Initialize()
+    cboProduct.ListIndex = 0
+    ShowTotal
+End Sub
+
+' ── what it costs ──
+Private Function Total() As Double
+    If cboProduct.ListIndex < 0 Then Exit Function
+    Total = cboProduct.Column(1) * Val(txtQuantity.Text)
+    If optExpress.Value Then Total = Total + 15
+    If chkGift.Value Then Total = Total + 4
+End Function
+
+Private Sub ShowTotal()
+    lblTotal.Caption = Format(Total(), "#,##0.00")
+End Sub
+
+Private Sub cboProduct_Change()
+    ShowTotal
+End Sub
+
+Private Sub optStandard_Click()
+    ShowTotal
+End Sub
+
+Private Sub optExpress_Click()
+    ShowTotal
+End Sub
+
+Private Sub chkGift_Click()
+    ShowTotal
+End Sub
+
+' ── the quantity: arrows and text follow each other ──
+Private Sub spnQuantity_Change()
+    txtQuantity.Text = spnQuantity.Value
+End Sub
+
+Private Sub txtQuantity_Change()
+    Dim n As Long
+    n = Val(txtQuantity.Text)
+    If n >= spnQuantity.Min And n <= spnQuantity.Max Then
+        spnQuantity.Value = n
+    End If
+    ShowTotal
+End Sub
+
+' Digits only.
+Private Sub txtQuantity_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)
+    If KeyAscii <> 8 And (KeyAscii < 48 Or KeyAscii > 57) Then
+        KeyAscii = 0
+    End If
+End Sub
+
+' ── the buttons ──
+Private Sub cmdAdd_Click()
+    Dim r As Long
+    If Trim(txtCustomer.Text) = "" Then
+        lblMessage.Caption = "Write the customer's name first."
+        txtCustomer.SetFocus
+        Exit Sub
+    End If
+    If Val(txtQuantity.Text) < 1 Then
+        lblMessage.Caption = "The quantity is 1 or more."
+        txtQuantity.SetFocus
+        Exit Sub
+    End If
+    r = NextRow()
+    With Sheets("Sheet1")
+        .Cells(r, 1).Value = Trim(txtCustomer.Text)
+        .Cells(r, 2).Value = cboProduct.Value
+        .Cells(r, 3).Value = Val(txtQuantity.Text)
+        .Cells(r, 4).Value = IIf(optExpress.Value, "Express", "Standard")
+        .Cells(r, 5).Value = IIf(chkGift.Value, "Yes", "No")
+        .Cells(r, 6).Value = Total()
+    End With
+    added = added + 1
+    lblMessage.Caption = added & " added. Next order?"
+    txtCustomer.Text = ""
+    txtQuantity.Text = "1"
+    chkGift.Value = False
+    txtCustomer.SetFocus
+End Sub
+
+Private Sub cmdClose_Click()
+    Unload Me
+End Sub
+''')
+
+    wb.add_form(Item("UserForm", "FindForm", {
+        "caption": "Find an order", "clientwidth": 220.0,
+        "clientheight": 170.0, "showmodal": False}, [
+        control("Label", "lblText", 10, 13, 40, 12, caption="Text:",
+                tabindex=0),
+        control("TextBox", "txtText", 52, 10, 158, 18, tabindex=1),
+        control("ListBox", "lstOrders", 10, 34, 200, 100, columncount=4,
+                columnwidths="70 pt;70 pt;44 pt;0 pt", tabindex=2),
+        control("Label", "lblCount", 10, 146, 90, 12, caption="",
+                tabindex=3),
+        control("CommandButton", "cmdClose", 147, 142, 63, 22,
+                caption="Close", cancel=True, tabindex=4),
+    ]), '''Option Explicit
+
+Private Sub UserForm_Activate()
+    FillList
+End Sub
+
+Private Sub txtText_Change()
+    FillList
+End Sub
+
+' The orders that hold the text, with their row in a hidden column.
+Private Sub FillList()
+    Dim r As Long, all As String
+    lstOrders.Clear
+    With Sheets("Sheet1")
+        For r = 7 To NextRow() - 1
+            all = .Cells(r, 1).Value & " " & .Cells(r, 2).Value
+            If InStr(1, all, txtText.Text, vbTextCompare) > 0 Then
+                lstOrders.AddItem .Cells(r, 1).Value
+                lstOrders.List(lstOrders.ListCount - 1, 1) = _
+                    .Cells(r, 2).Value
+                lstOrders.List(lstOrders.ListCount - 1, 2) = _
+                    .Cells(r, 6).Text
+                lstOrders.List(lstOrders.ListCount - 1, 3) = r
+            End If
+        Next r
+    End With
+    lblCount.Caption = lstOrders.ListCount & " found"
+End Sub
+
+Private Sub lstOrders_Click()
+    Dim r As Long
+    If lstOrders.ListIndex < 0 Then Exit Sub
+    r = lstOrders.List(lstOrders.ListIndex, 3)
+    Sheets("Sheet1").Activate
+    Range("A" & r & ":F" & r).Select
+End Sub
+
+Private Sub cmdClose_Click()
+    Unload Me
+End Sub
+''')
+    return wb
+
+
 def build():
     books = [f() for f in (functions, first_macros, report, cleaning,
-                           events, numerical)]
+                           events, numerical, forms)]
     return [wb.save(wb.path) for wb in books]
 
 

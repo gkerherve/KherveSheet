@@ -82,6 +82,11 @@ class Module:
     predeclared: bool = False       # Attribute VB_PredeclaredId = True
     member_ids: Dict[int, str] = field(default_factory=dict)
 
+    @property
+    def is_class(self) -> bool:
+        """Its code belongs to objects: a class module, or a form."""
+        return self.kind in ("class", "form")
+
 
 _STATEMENT_WORDS = {
     "dim", "private", "public", "global", "static", "const", "set", "let",
@@ -941,8 +946,15 @@ class Parser:
         self._skip_line()
         return St("unsupported", line, word)
 
-    st_get = st_put = st_seek = st_lock = st_unlock = st_load = \
-        st_unload = st_appactivate = st_sendkeys = st_width = _unsupported
+    st_get = st_put = st_seek = st_lock = st_unlock = st_appactivate = \
+        st_sendkeys = st_width = _unsupported
+
+    def _load(self, line):
+        """Load UserForm1, Unload Me."""
+        word = self.next().value.lower()
+        return St("call", line, ("name", word), [(None, self.parse_expr())])
+
+    st_load = st_unload = _load
 
     # ── files: Open, Close, Print #, Write #, Input #, Line Input # ──
     def _file_number(self):

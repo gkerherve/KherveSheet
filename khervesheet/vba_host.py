@@ -535,7 +535,8 @@ class DesktopHost(HostMore, Host):
             4: [(QMessageBox.Yes, 6), (QMessageBox.No, 7)],
             5: [(QMessageBox.Retry, 4), (QMessageBox.Cancel, 2)],
         }.get(buttons & 7, [(QMessageBox.Ok, 1)])
-        box = QMessageBox(icon, title, text, parent=self.win)
+        from .vba_forms import dialog_parent
+        box = QMessageBox(icon, title, text, parent=dialog_parent(self.win))
         std = 0
         for b, _code in kinds:
             std |= b
@@ -550,7 +551,9 @@ class DesktopHost(HostMore, Host):
         return 2 if any(c == 2 for _b, c in kinds) else kinds[0][1]
 
     def inputbox(self, prompt, title, default):
-        text, ok = QInputDialog.getText(self.win, title, prompt,
+        from .vba_forms import dialog_parent
+        text, ok = QInputDialog.getText(dialog_parent(self.win), title,
+                                        prompt,
                                         text=default)
         return text if ok else None
 
@@ -569,7 +572,18 @@ class DesktopHost(HostMore, Host):
         self.wb.refresh_cross_sheet()
 
     def doevents(self):
+        from .vba_forms import raise_failure
         QApplication.processEvents()
+        raise_failure(self.win)         # an error in a form's handler
+
+    def form_view(self, form):
+        from .vba_forms import QtFormView
+        return QtFormView(self.win, form)
+
+    def window_box(self):
+        g = self.win.frameGeometry()
+        return (g.x() * 0.75, g.y() * 0.75, g.width() * 0.75,
+                g.height() * 0.75)
 
     def evaluate(self, sheet, formula):
         from .core.compiler import run_formula

@@ -306,4 +306,12 @@ _API = {
     # harmless no-ops: sounds, keyboard state, window handles
     "messagebeep": _one, "beep": _one, "getasynckeystate": _zero,
     "getkeystate": _zero,
+    # a UserForm here is no Windows window: none is found, and the calls
+    # that would restyle it say that they did nothing
+    "findwindow": _zero, "findwindowex": _zero, "getactivewindow": _zero,
+    "getforegroundwindow": _zero, "getwindowlong": _zero,
+    "getwindowlongptr": _zero, "setwindowlong": _zero,
+    "setwindowlongptr": _zero, "drawmenubar": _zero,
+    "setwindowpos": _zero, "showwindow": _zero,
+    "setforegroundwindow": _zero, "setlayeredwindowattributes": _zero,
 }

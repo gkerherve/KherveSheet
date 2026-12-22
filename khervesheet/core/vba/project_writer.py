@@ -33,6 +33,10 @@ _REFS = [
                "C:\\Program Files\\Common Files\\Microsoft Shared\\OFFICE16"
                "\\MSO.DLL#Microsoft Office 16.0 Object Library"),
 ]
+_FORMS_REF = ("MSForms", "*\\G{0D452EE1-E08F-101A-852E-02608C4D0BB4}#2.0#0#"
+              "C:\\Windows\\System32\\FM20.DLL#Microsoft Forms 2.0 Object "
+              "Library")
+_FORMS_PACKAGE = "{AC9F2F90-E877-11CE-9F68-00AA00574A4F}"
 
 
 def _rec(rid, body=b""):
@@ -88,6 +92,16 @@ def _attributes(m: VbaModule):
     if attrs:
         return head + attrs
     doc = m.kind == "document"
+    if m.kind == "form":
+        base = "".join("{%s}" % str(uuid.uuid4()).upper() for _ in "ab")
+        return head + [
+            f'Attribute VB_Base = "0{base}"',
+            "Attribute VB_GlobalNameSpace = False",
+            "Attribute VB_Creatable = False",
+            "Attribute VB_PredeclaredId = True",
+            "Attribute VB_Exposed = False",
+            "Attribute VB_TemplateDerived = False",
+            "Attribute VB_Customizable = False"]
     return head + [
         "Attribute VB_Base = \"0{00020820-0000-0000-C000-000000000046}\""
         if m.name.lower() == "thisworkbook" and doc else
@@ -130,7 +144,7 @@ def build_vba_project(modules: List[VbaModule],
                       project_name: str = "VBAProject") -> bytes:
     """A vbaProject.bin holding *modules*."""
     mods = [m for m in modules if m.kind in ("standard", "class",
-                                             "document")]
+                                             "document", "form")]
     # Excel needs ThisWorkbook among the document modules
     if not any(m.name.lower() == "thisworkbook" for m in mods):
         mods.insert(0, VbaModule("ThisWorkbook", "", "document"))
@@ -152,6 +166,9 @@ def build_vba_project(modules: List[VbaModule],
     refs = _original_references(original_bin)
     if refs is None:
         refs = b"".join(_reference(n, lib) for n, lib in _REFS)
+    forms = [m for m in mods if m.kind == "form"]
+    if forms and _FORMS_REF[1][:43].encode(ENC) not in refs:
+        refs += _reference(*_FORMS_REF)
     d += refs
     d += _rec(0x000F, struct.pack("<H", len(mods)))
     d += _rec(0x0013, struct.pack("<H", 0xFFFF))
@@ -166,6 +183,14 @@ def build_vba_project(modules: List[VbaModule],
         d += _rec(0x0021 if m.kind == "standard" else 0x0022)
         d += _rec(0x002B)
         streams["VBA/" + m.name] = compress(_source(m))
+    for m in forms:                 # the layouts, as they were read
+        designer = m.designer
+        if not designer:
+            from .oforms import Item
+            from .oforms_write import build
+            designer = build(Item("UserForm", m.name))
+        for path, body in designer.items():
+            streams[f"{m.name}/{path}"] = body
     d += _rec(0x0010)
     streams["VBA/dir"] = compress(bytes(d))
     streams["VBA/_VBA_PROJECT"] = b"\xcc\x61\xff\xff\x00\x00\x00"
@@ -176,6 +201,10 @@ def build_vba_project(modules: List[VbaModule],
             lines.append(f"Document={m.name}/&H00000000")
         elif m.kind == "class":
             lines.append(f"Class={m.name}")
+        elif m.kind == "form":
+            if m is forms[0]:
+                lines.append(f"Package={_FORMS_PACKAGE}")
+            lines.append(f"BaseClass={m.name}")
         else:
             lines.append(f"Module={m.name}")
     lines += [f'Name="{project_name}"', 'HelpContextID="0"',

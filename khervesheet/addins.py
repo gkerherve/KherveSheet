@@ -98,7 +98,7 @@ def read_file(path: str) -> List[VbaModule]:
         return [read_bas(path)]
     from .core.vba import read_macros
     return [m for m in read_macros(path) if m.kind in ("standard",
-                                                        "class")]
+                                                        "class", "form")]
 
 
 def modules_of(path: str) -> List[VbaModule]:
@@ -138,7 +138,8 @@ def loaded_modules(taken=()) -> List[VbaModule]:
             if name.lower() in names:
                 name = f"{stem}_{m.name}"
             names.add(name.lower())
-            out.append(VbaModule(name, m.code, m.kind, list(m.attributes)))
+            out.append(VbaModule(name, m.code, m.kind, list(m.attributes),
+                                 m.designer))
     return out
 
 

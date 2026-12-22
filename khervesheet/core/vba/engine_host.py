@@ -32,6 +32,9 @@ class EngineHost(Host):
         self._msgbox = msgbox
         self._inputbox = inputbox
         self.inputs = []
+        #: called with each UserForm shown modally: a script playing the
+        #: user (``form.named["button1"].user_click()``)
+        self.on_form = None
 
     def _sheet(self, name):
         s = self.wb.sheet_by_name(name)

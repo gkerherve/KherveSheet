@@ -520,13 +520,24 @@ class AppMore:
     def p_interactive(self):
         return True
 
-    def p_usablewidth(self):
-        return 1000.0
+    def p_left(self):
+        return self.root.host.window_box()[0]
 
-    def p_usableheight(self):
-        return 600.0
+    def p_top(self):
+        return self.root.host.window_box()[1]
 
-    p_width, p_height = p_usablewidth, p_usableheight
+    def p_width(self):
+        return self.root.host.window_box()[2]
+
+    def p_height(self):
+        return self.root.host.window_box()[3]
+
+    p_usablewidth, p_usableheight = p_width, p_height
+
+    def p_displayformulabar(self):
+        return True
+
+    p_displaystatusbar = p_displayscrollbars = p_displayformulabar
 
     def p_sheetsinnewworkbook(self):
         return 1

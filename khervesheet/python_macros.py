@@ -24,6 +24,8 @@ from typing import List, Optional
 
 from PyQt5.QtWidgets import QMessageBox, QUndoCommand
 
+from .core.vba.interp import _Signal
+
 #: a module's name: a Python identifier
 NAME_RE = re.compile(r"[A-Za-z_]\w*\Z")
 
@@ -319,7 +321,7 @@ def run_code(win, label, fn, show_errors=True, out=None):
     except KeyboardInterrupt:
         ok = False
         proj.say("Stopped.")
-    except Exception:
+    except (Exception, _Signal):        # _Signal: from a form's handler
         ok = False
         tb = _short_tb_any()
         proj.say(tb)

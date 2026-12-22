@@ -19,12 +19,13 @@ the Free Software Foundation, either version 3 of the License, or
 
 from __future__ import annotations
 
+import base64
 import io
 import os
 import re
 import zipfile
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 
 class VbaFormatError(ValueError):
@@ -37,15 +38,38 @@ class VbaModule:
     code: str                       # the source, Attribute lines removed
     kind: str = "standard"          # standard | class | document | form
     attributes: List[str] = field(default_factory=list)
+    #: a form's designer storage, stream by stream, as it was read (see
+    #: ``oforms``): kept so that saving the file loses nothing
+    designer: Optional[Dict[str, bytes]] = None
+
+    def layout(self):
+        """The form's controls (:class:`oforms.Item`), None for a module
+        that is not a form."""
+        if self.kind != "form":
+            return None
+        from .oforms import read_layout
+        return read_layout(self.designer or {}, self.name)
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "code": self.code, "kind": self.kind,
-                "attributes": list(self.attributes)}
+        out = {"name": self.name, "code": self.code, "kind": self.kind,
+               "attributes": list(self.attributes)}
+        if self.designer:
+            out["designer"] = {
+                k: base64.b64encode(v).decode("ascii")
+                for k, v in self.designer.items()}
+        return out
 
     @classmethod
     def from_dict(cls, d: dict) -> "VbaModule":
+        designer = {}
+        for k, v in (d.get("designer") or {}).items():
+            try:
+                designer[k] = base64.b64decode(v)
+            except (ValueError, TypeError):
+                continue
         return cls(d.get("name", "Module1"), d.get("code", ""),
-                   d.get("kind", "standard"), list(d.get("attributes") or []))
+                   d.get("kind", "standard"), list(d.get("attributes") or []),
+                   designer or None)
 
 
 # ── MS-OVBA compression ──────────────────────────────────────────────
@@ -215,7 +239,7 @@ def _project_kinds(text: str) -> dict:
             kinds[val.lower()] = "class"
         elif key == "document":
             kinds[val.split("/")[0].lower()] = "document"
-        elif key == "basemodule" or key == "package":
+        elif key == "baseclass":
             kinds[val.split("/")[0].lower()] = "form"
     return kinds
 
@@ -298,7 +322,11 @@ def read_vba_project(data: bytes) -> List[VbaModule]:
             continue
         attrs, code = split_attributes(src.replace("\r\n", "\n"))
         kind = kinds.get(m["name"].lower(), m["kind"])
-        out.append(VbaModule(m["name"], code, kind, attrs))
+        designer = None
+        if kind == "form":
+            from .oforms import designer_streams
+            designer = designer_streams(cf, m["stream"], root[:-len("VBA/")])
+        out.append(VbaModule(m["name"], code, kind, attrs, designer))
     return out
 
 

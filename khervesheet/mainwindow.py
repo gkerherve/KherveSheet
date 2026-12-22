@@ -1456,6 +1456,8 @@ class MainWindow(QMainWindow):
         if not self._maybe_save_changes():
             event.ignore()
             return
+        from .vba_forms import close_all
+        close_all(self)
         if hasattr(self, '_ai_dock'):
             self._ai_dock._backend.shutdown()
         if getattr(self, "_mcp_bridge", None) is not None:

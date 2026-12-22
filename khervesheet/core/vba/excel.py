@@ -137,6 +137,15 @@ class Host(HostStore):
     def screen_updating(self, on): pass
     def username(self): return ""
 
+    def window_box(self):
+        """(left, top, width, height) of the window, in points."""
+        return 0.0, 0.0, 1000.0, 600.0
+
+    def form_view(self, form):
+        """What puts a UserForm on screen (see forms.FormView)."""
+        from .forms import FormView
+        return FormView(form)
+
 
 def _to_core_arg(v):
     """A VBA argument as a worksheet function wants it."""
