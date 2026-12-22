@@ -24,14 +24,26 @@ from PyQt5.QtWidgets import (QApplication, QInputDialog, QMessageBox,
 from .core.values import BLANK
 from .core.vba.excel import Host
 from .core.vba.values import VbaError
+from .vba_host_more import HostMore
 
 _PX_PER_CHAR = 7.0          # Excel column width (characters) → pixels
 
 
-def _qt_align(halign):
-    v = Qt.AlignVCenter
-    return {"left": Qt.AlignLeft | v, "center": Qt.AlignHCenter | v,
-            "right": Qt.AlignRight | v}.get(halign)
+def _qt_align(halign, valign=None):
+    v = {"top": Qt.AlignTop, "bottom": Qt.AlignBottom}.get(
+        valign, Qt.AlignVCenter)
+    h = {"left": Qt.AlignLeft, "center": Qt.AlignHCenter,
+         "right": Qt.AlignRight}.get(halign)
+    if h is None:
+        return None if valign in (None, "center") else int(v)
+    return int(h | v)
+
+
+def _valign(flags):
+    if flags is None:
+        return None
+    return "top" if int(flags) & Qt.AlignTop else \
+        "bottom" if int(flags) & Qt.AlignBottom else None
 
 
 def _halign(flags):
@@ -47,11 +59,14 @@ def _halign(flags):
     return None
 
 
-class DesktopHost(Host):
+class DesktopHost(HostMore, Host):
     def __init__(self, win):
         self.win = win
         self.wb = win._workbook
         self._pending = {}          # sheet widget → (old, new)
+        self._charts = {}           # sheet widget → [[chart, was, spec]]
+        self._label = None          # the undo step to open, if needed
+        self._open = False
         self.started = False
         self._tables_before = {}    # sheet widget → tables at the start
         self._moving = False        # cells being shifted: no AutoExpansion
@@ -59,11 +74,20 @@ class DesktopHost(Host):
     # ── run bracket ──────────────────────────────────────────────────
     @property
     def undo(self):
+        """The undo stack, with the macro's step open on it."""
+        self.touch()
         return getattr(self.win, "_undo_stack", None)
 
+    def touch(self):
+        """The run is about to change something: open its undo step (one
+        that changes nothing leaves none)."""
+        stack = getattr(self.win, "_undo_stack", None)
+        if self._label and not self._open and stack is not None:
+            self._open = True
+            stack.beginMacro(self._label)
+
     def begin(self, label):
-        if self.undo is not None:
-            self.undo.beginMacro(label)
+        self._label = label
         self.started = True
         from .tables_ui import snapshot
         self._tables_before = {s: snapshot(s) for s in self.wb.all_sheets()}
@@ -71,8 +95,12 @@ class DesktopHost(Host):
     def end(self):
         self.flush()
         self._flush_tables()
-        if self.started and self.undo is not None:
-            self.undo.endMacro()
+        self.flush_charts()
+        if self._open:
+            self.win._undo_stack.endMacro()
+        self._open = False
+        self._label = None
+        self._charts = {}
         self.started = False
         for s in self.wb.all_sheets():
             s.table.viewport().update()
@@ -187,6 +215,8 @@ class DesktopHost(Host):
         if new.lower() != old.lower() and self.wb.sheet_by_name(new):
             raise VbaError(1004, "That name is already taken.")
         self.wb.tabs.setTabText(self.wb.tabs.indexOf(s), new)
+        from .core.names import rename_sheet
+        rename_sheet(self.wb.defined_names, old, new)
         self.wb.refresh_cross_sheet()
 
     def move_sheet(self, name, index):
@@ -244,6 +274,8 @@ class DesktopHost(Host):
         s._apply_cell_sources(cells)
         if grew is not None:
             self.tables_changed(sheet)
+        if self.on_change is not None and not self._moving:
+            self.on_change(sheet, cells)
 
     def _grow(self, s, rows, cols):
         t = s.table
@@ -278,13 +310,17 @@ class DesktopHost(Host):
                           ("font_size", "font_size"),
                           ("font_family", "font_family"),
                           ("font_color", "font_color"), ("bg", "bg_color"),
-                          ("wrap_text", "wrap_text")):
+                          ("wrap_text", "wrap_text"),
+                          ("indent", "indent"), ("rotation", "rotation")):
             v = getattr(cf, attr, None)
             if v is not None:
                 out[key] = v
         h = _halign(cf.alignment)
         if h:
             out["halign"] = h
+        v = _valign(cf.alignment)
+        if v:
+            out["valign"] = v
         if cf.number_format:
             from .excel_export import xl_number_format
             out["excel_number_format"] = xl_number_format(cf.number_format)
@@ -321,11 +357,15 @@ class DesktopHost(Host):
                               ("font_size", "font_size"),
                               ("font_family", "font_family"),
                               ("font_color", "font_color"),
-                              ("bg", "bg_color"), ("wrap_text", "wrap_text")):
+                              ("bg", "bg_color"), ("wrap_text", "wrap_text"),
+                              ("indent", "indent"),
+                              ("rotation", "rotation")):
                 if key in props:
                     setattr(cf, attr, props[key])
-            if "halign" in props:
-                cf.alignment = _qt_align(props["halign"])
+            if "halign" in props or "valign" in props:
+                cf.alignment = _qt_align(
+                    props.get("halign", _halign(cf.alignment)),
+                    props.get("valign", _valign(cf.alignment)))
             if "_nf" in props:
                 cf.number_format = props["_nf"]
             elif "excel_number_format" in props:
@@ -380,23 +420,6 @@ class DesktopHost(Host):
         cmd._apply(new)
         self._redisplay(s, cells)
 
-    def set_note(self, sheet, r, c, text):
-        s = self._sheet(sheet)
-        s._cell_notes[(r, c)] = {"text": text, "kind": "note"}
-        s.table.viewport().update()
-
-    def merge(self, sheet, r1, c1, r2, c2):
-        self.flush()
-        s = self._sheet(sheet)
-        self.select(sheet, r1, c1, r2, c2, r1, c1)
-        s.merge_selection()
-
-    def unmerge(self, sheet, r1, c1, r2, c2):
-        s = self._sheet(sheet)
-        self.select(sheet, r1, c1, r2, c2, r1, c1)
-        if hasattr(s, "unmerge_selection"):
-            s.unmerge_selection()
-
     def column_width(self, sheet, c):
         return round(self._sheet(sheet).table.columnWidth(c) /
                      _PX_PER_CHAR, 2)
@@ -421,14 +444,12 @@ class DesktopHost(Host):
             self._grow(s, idx + 1, 1)
             old = {idx: t.rowHeight(idx)}
         cmd = ResizeSectionsCmd(s, old, {idx: px}, axis, "Macro: resize")
-        if self.undo is not None:
-            self.undo.push(cmd)
-        else:
-            cmd.redo()
+        self.push(cmd)
 
     # ── rows and columns: the sheet's own commands ───────────────────
     def insert_rows(self, sheet, r, n):
         self.flush()
+        self.touch()
         s = self._sheet(sheet)
         self._grow(s, r + 1, 1)
         self.select(sheet, r, 0, r + n - 1, 0, r, 0)
@@ -436,6 +457,7 @@ class DesktopHost(Host):
 
     def delete_rows(self, sheet, r, n):
         self.flush()
+        self.touch()
         s = self._sheet(sheet)
         t = s.table
         if r >= t.rowCount():
@@ -447,6 +469,7 @@ class DesktopHost(Host):
 
     def insert_cols(self, sheet, c, n):
         self.flush()
+        self.touch()
         s = self._sheet(sheet)
         self._grow(s, 1, c + 1)
         for _ in range(n):
@@ -454,6 +477,7 @@ class DesktopHost(Host):
 
     def delete_cols(self, sheet, c, n):
         self.flush()
+        self.touch()
         s = self._sheet(sheet)
         for _ in range(n):
             if c < s.table.columnCount():
@@ -565,6 +589,8 @@ class DesktopHost(Host):
         return getattr(self.win, "_current_file", None) or ""
 
     def save(self):
+        self.flush()
+        self.flush_charts()
         if hasattr(self.win, "_save_file"):
             self.win._save_file()
 

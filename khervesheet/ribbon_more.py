@@ -152,6 +152,13 @@ def formulas(rb, b, w, ic, accent) -> None:
             large.append(btn)
     large.append(b.menu_act("More\nFunctions", xi.more_functions(), more))
     fo.add_group("Function Library", large=large)
+    from .names_ui import open_manager
+    from . import icons
+    names = b.act("Name\nManager", icons.themed_icon("mdi.tag-outline"),
+                  lambda: open_manager(w), tip="Name Manager (Ctrl+F3)")
+    names.setShortcut("Ctrl+F3")
+    w.addAction(names)
+    fo.add_group("Defined Names", large=[names])
     w._show_formulas_act = QAction(xi.show_formulas(), "Show\nFormulas", w)
     w._show_formulas_act.setCheckable(True)
     w._show_formulas_act.setShortcut("Ctrl+`")

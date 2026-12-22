@@ -4,6 +4,10 @@ Rich, ready-to-open `.ksheet` workbooks shipped with KherveSheet. They
 appear in the app under **Help ▸ Example Files** (the menu auto-discovers
 every `*.ksheet` in this folder).
 
+`macros/` holds the VBA examples (**Examples ▸ VBA Macro Examples**),
+written by `build_macros.py`: custom functions, first macros, a report
+with a chart, cleaning a list, events, numerical methods with a class.
+
 ## Authoring new examples
 
 `ksheet_author.py` is a small, Qt-free library for writing `.ksheet`

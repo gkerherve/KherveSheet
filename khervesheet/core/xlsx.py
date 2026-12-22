@@ -397,7 +397,7 @@ def number_format_from_xl(code: str):
         return "Date:%Y-%m-%d" if year_first else "Date:%d/%m/%Y"
     if "h" in low and ("m" in low or "s" in low):
         return "Time:%H:%M"
-    m = re.fullmatch(r"#?,?#*0(?:\.(0{1,4}))?", plain.replace("#,##", ""))
+    m = re.fullmatch(r"#?,?#*0(?:\.(0{1,15}))?", plain.replace("#,##", ""))
     if m:
         return "0." + m.group(1) if m.group(1) else "0"
     return None
@@ -571,7 +571,9 @@ def read_xlsx(data: bytes) -> dict:
 
     book = openpyxl.load_workbook(io.BytesIO(data), data_only=False)
     palette = build_theme_palette(book)
-    out = {"sheets": [], "charts": []}
+    from .names import from_openpyxl, to_list
+    out = {"sheets": [], "charts": [],
+           "names": to_list(from_openpyxl(book))}
     for ws in book.worksheets:
         cells, formats = [], []
         max_r = max_c = 0
@@ -941,6 +943,8 @@ def write_xlsx(workbook, layout: dict) -> bytes:
             anchor = f"{get_column_letter(int(spec.get('col') or 0) + 1)}" \
                      f"{int(spec.get('row') or 0) + 1}"
             ws.add_chart(chart, anchor)
+    from .names import into_openpyxl
+    into_openpyxl(workbook.defined_names, book)
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

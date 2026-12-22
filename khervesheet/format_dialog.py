@@ -25,6 +25,7 @@ from PyQt5.QtWidgets import (
 )
 
 from .cellformat import CellFormat, BorderSpec
+from .core.numbers import fixed_places
 
 
 # ── Number format categories ────────────────────────────────────────
@@ -55,10 +56,6 @@ _CAT_TO_FMT = {
     "Date": "Date:%Y-%m-%d",
     "Time": "Time:%H:%M:%S",
     "Text": "Text",
-}
-
-_NUMBER_PRECISIONS = {
-    0: "0", 1: "0.0", 2: "0.00", 3: "0.000", 4: "0.0000",
 }
 
 _CURRENCY_SYMBOLS = [
@@ -420,10 +417,9 @@ class FormatCellsDialog(QDialog):
         fmt = self._current_num_fmt
         cat = "General"
         # Map format strings back to category names.
-        if fmt in ("0", "0.0", "0.00", "0.000", "0.0000"):
+        prec = fixed_places(fmt)
+        if prec is not None:
             cat = "Number"
-            prec = {"0": 0, "0.0": 1, "0.00": 2, "0.000": 3,
-                     "0.0000": 4}.get(fmt, 2)
             self._prec_spin.setValue(prec)
         elif fmt.startswith("Sci"):
             cat = "Scientific"
@@ -500,7 +496,7 @@ class FormatCellsDialog(QDialog):
         cat = self._selected_num_category()
         if cat == "Number":
             prec = self._prec_spin.value()
-            return _NUMBER_PRECISIONS.get(prec, "0.00")
+            return "0." + "0" * prec if prec else "0"
         if cat == "Scientific":
             return f"Sci:{self._prec_spin.value()}"
         if cat == "Currency":

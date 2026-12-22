@@ -57,6 +57,8 @@ class WorkbookWidget(QWidget):
     def __init__(self, title: Optional[str] = None):
         super().__init__()
         WorkbookWidget._counter += 1
+        #: Defined names (core.names): lower-case name → (name, "=ref").
+        self.defined_names: dict = {}
         self.title = title or f"Workbook{WorkbookWidget._counter}"
         self.file_path: Optional[str] = None
 
@@ -202,6 +204,8 @@ class WorkbookWidget(QWidget):
         menu = QMenu(self)
         cur = self.tabs.currentIndex()
         for i in range(self.tabs.count()):
+            if not self.tabs.isTabVisible(i):
+                continue
             act = menu.addAction(self.tabs.tabText(i))
             act.setCheckable(True)
             act.setChecked(i == cur)
@@ -232,6 +236,41 @@ class WorkbookWidget(QWidget):
     def all_sheets(self) -> List[SheetWidget]:
         return [self.tabs.widget(i) for i in range(self.tabs.count())
                 if isinstance(self.tabs.widget(i), SheetWidget)]
+
+    def set_tab_state(self, sheet, state: int) -> None:
+        """Show (-1), hide (0) or hide deeply (2, macros only) a sheet."""
+        idx = self.tabs.indexOf(sheet)
+        if idx < 0:
+            return
+        sheet._tab_state = state
+        if state != -1 and self.tabs.currentIndex() == idx:
+            others = [s for s in self.all_sheets()
+                      if getattr(s, "_tab_state", -1) == -1]
+            if others:
+                self.tabs.setCurrentWidget(min(others, key=lambda s: abs(
+                    self.tabs.indexOf(s) - idx)))
+        self.tabs.setTabVisible(idx, state == -1)
+
+    def show_tab_states(self) -> None:
+        """Hide the sheets a file has hidden (after loading)."""
+        for s in self.all_sheets():
+            if getattr(s, "_tab_state", -1) != -1:
+                self.set_tab_state(s, s._tab_state)
+
+    def _change_tab_state(self, sheet, state):
+        from .vba_host_more import SheetVisibleCmd
+        cmd = SheetVisibleCmd(self, sheet, state)
+        stack = getattr(sheet, "_undo_stack", None)
+        if stack is not None:
+            stack.push(cmd)
+        else:
+            cmd.redo()
+
+    def names_changed(self) -> None:
+        """Defined names changed: formulas using them are worked out
+        again."""
+        from .core.names import refresh
+        refresh(self.all_sheets())
 
     def all_tables(self) -> list:
         """Excel tables: ``[(sheet, sheet name, table)]``."""
@@ -320,6 +359,20 @@ class WorkbookWidget(QWidget):
             if idx < self.tabs.count() - 1:
                 menu.addAction("Move Right",
                                lambda: self._move_tab(idx, idx + 1))
+            sheet = self.tabs.widget(idx)
+            shown = [s for s in self.all_sheets()
+                     if getattr(s, "_tab_state", -1) == -1]
+            menu.addSeparator()
+            menu.addAction("Hide Sheet",
+                           lambda: self._change_tab_state(sheet, 0)
+                           ).setEnabled(len(shown) > 1)
+        gone = [s for s in self.all_sheets()
+                if getattr(s, "_tab_state", -1) == 0]
+        if gone:
+            un = menu.addMenu("Unhide Sheet")
+            for s in gone:
+                un.addAction(self.name_of_sheet(s),
+                             lambda s=s: self._change_tab_state(s, -1))
         menu.exec_(bar.mapToGlobal(pos))
 
     def _rename_tab(self, idx: int):
@@ -328,6 +381,8 @@ class WorkbookWidget(QWidget):
             self, "Rename Sheet", "Name:", text=cur)
         if ok and new.strip():
             self.tabs.setTabText(idx, new.strip())
+            from .core.names import rename_sheet
+            rename_sheet(self.defined_names, cur, new.strip())
 
     def _duplicate_tab(self, idx: int):
         src = self.tabs.widget(idx)

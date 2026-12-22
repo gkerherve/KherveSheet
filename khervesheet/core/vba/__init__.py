@@ -54,8 +54,10 @@ def make_interpreter(modules, host, debug_print=None, abort_check=None):
     from .excel import Application
     from .interp import Interpreter
     app = Application(host)
-    return Interpreter(modules, app=app, host_print=debug_print,
-                       abort_check=abort_check)
+    interp = Interpreter(modules, app=app, host_print=debug_print,
+                         abort_check=abort_check)
+    app.listen()                        # events, now the code is known
+    return interp
 
 
 # ── VBA Functions called from cell formulas (Excel's UDFs) ───────────

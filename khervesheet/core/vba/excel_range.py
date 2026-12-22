@@ -20,6 +20,7 @@ import re
 
 from ..refs import col_index_to_letter, letter_to_col_index
 from .objects import VbaObject
+from .range_more import RangeMore
 from .r1c1 import a1_to_r1c1, r1c1_to_a1
 from .values import (EMPTY, MISSING, NOTHING, VbaArray, VbaCvErr, VbaError,
                      default_value, to_bool, to_double, to_long,
@@ -61,6 +62,8 @@ def parse_address(text):
             areas.append((min(ra, rb), min(ca, cb), max(ra, rb),
                           max(ca, cb)))
             continue
+        if ":" not in part:             # "Qty" is a name, not a column
+            return None
         m = _COLS.match(part)
         if m and not part.isdigit():
             a = letter_to_col_index(m.group(1).upper())
@@ -202,13 +205,13 @@ def _check_formula(text):
         raise VbaError(1004, "Application-defined or object-defined error")
 
 
-class Range(VbaObject):
+class Range(RangeMore, VbaObject):
     """One or more rectangular areas of one worksheet."""
 
     IGNORED_SETS = frozenset({
-        "verticalalignment", "indentlevel", "orientation", "shrinktofit",
-        "readingorder", "addindent", "locked", "formulahidden", "hidden",
-        "style", "outlinelevel", "showdetail", "usestandardheight",
+        "shrinktofit", "readingorder", "addindent", "locked",
+        "formulahidden", "outlinelevel", "pagebreak", "allowedit",
+        "id", "showdetail", "usestandardheight",
         "usestandardwidth"})
 
     def __init__(self, app, sheet, areas):
@@ -230,7 +233,7 @@ class Range(VbaObject):
 
     def same_as(self, other):
         return isinstance(other, Range) and other.sheet == self.sheet \
-            and other.areas == self.areas
+            and other.app is self.app and other.areas == self.areas
 
     def _sub(self, r1, c1, r2, c2):
         r1, c1 = max(0, r1), max(0, c1)
@@ -270,8 +273,24 @@ class Range(VbaObject):
 
     p_value2 = p_value
 
+    def _relative(self, value):
+        """One formula written to several cells is the first cell's; the
+        others get it as Excel fills it, B2 → B3 → B4."""
+        r0, c0 = self.areas[0][:2]
+        if isinstance(value, VbaArray) or not isinstance(
+                default_value(value), str):
+            return lambda s, r, c: s
+        from ..refs import shift_formula
+
+        def shift(s, r, c):
+            if (r, c) == (r0, c0) or not s.startswith("="):
+                return s
+            return shift_formula(s, r - r0, c - c0)
+        return shift
+
     def s_value(self, value, *_):
-        self._write(value, lambda v, r, c: vba_to_source(v))
+        shift = self._relative(value)
+        self._write(value, lambda v, r, c: shift(vba_to_source(v), r, c))
 
     s_value2 = s_value
 
@@ -312,6 +331,16 @@ class Range(VbaObject):
         return src if src is not None else ""
 
     def s_formula(self, value, *_):
+        shift = self._relative(value)
+
+        def conv(v, r, c):
+            s = vba_to_source(v)
+            _check_formula(s)
+            return shift(self.app.formula_in(s), r, c)
+        self._write(value, conv)
+
+    def s_formulaarray(self, value, *_):
+        """One array formula for the whole range: not adjusted."""
         def conv(v, r, c):
             s = vba_to_source(v)
             _check_formula(s)
@@ -319,7 +348,7 @@ class Range(VbaObject):
         self._write(value, conv)
 
     p_formulalocal = p_formula2 = p_formulaarray = p_formula
-    s_formulalocal = s_formula2 = s_formulaarray = s_formula
+    s_formulalocal = s_formula2 = s_formula
 
     def p_formular1c1(self):
         r1, c1, _r2, _c2 = self.clipped()
@@ -439,12 +468,12 @@ class Range(VbaObject):
         return rng.default_get([index])
 
     def p_entirerow(self):
-        r1, _c1, r2, _c2 = self.box
-        return self._sub(r1, 0, r2, MAXCOL - 1)
+        return Range(self.app, self.sheet, _merge_spans(
+            [(a[0], 0, a[2], MAXCOL - 1) for a in self.areas]))
 
     def p_entirecolumn(self):
-        _r1, c1, _r2, c2 = self.box
-        return self._sub(0, c1, MAXROW - 1, c2)
+        return Range(self.app, self.sheet, _merge_spans(
+            [(0, a[1], MAXROW - 1, a[3]) for a in self.areas]))
 
     def p_areas(self, index=MISSING):
         areas = [Range(self.app, self.sheet, [a]) for a in self.areas]
@@ -460,17 +489,11 @@ class Range(VbaObject):
         from .excel_tables import table_for_range
         return table_for_range(self.app, self.sheet, *self.box[:2])
 
-    def p_mergecells(self):
-        return False
-
     def s_mergecells(self, v, *_):
         if to_bool(v):
             self.m_merge()
         else:
             self.m_unmerge()
-
-    def p_mergearea(self):
-        return self
 
     def _filled(self, r, c):
         if r < 0 or c < 0 or r >= MAXROW or c >= MAXCOL:
@@ -574,9 +597,6 @@ class Range(VbaObject):
     def p_borders(self, index=MISSING):
         return Borders(self, None if index is MISSING else to_long(index))
 
-    def m_borderaround(self, *a, **kw):
-        return True
-
     def p_numberformat(self):
         return self._fmt().get("excel_number_format", "General")
 
@@ -615,9 +635,6 @@ class Range(VbaObject):
         for r in range(r1, r2 + 1):
             self.host.set_row_height(self.sheet, r, to_double(v))
 
-    def m_autofit(self):
-        return True
-
     # ── actions ──────────────────────────────────────────────────────
     def m_clearcontents(self):
         self.host.set_sources(self.sheet, [(r, c, "")
@@ -632,15 +649,16 @@ class Range(VbaObject):
     def m_clear(self):
         self.m_clearcontents()
         self.m_clearformats()
+        self.m_clearcomments()
         return True
-
-    m_clearnotes = m_clearcomments = m_clearhyperlinks = \
-        lambda self: True
 
     def m_select(self, replace=MISSING):
         self.app.activate_sheet(self.sheet)
         r1, c1, r2, c2 = self.box
         self.host.select(self.sheet, r1, c1, r2, c2, r1, c1)
+        if self.app.has_events:
+            from .excel_events import fire
+            fire(self.app, self.sheet, "SelectionChange", [self])
         return True
 
     def m_activate(self):
@@ -704,6 +722,10 @@ class Range(VbaObject):
         return True
 
     def m_delete(self, shift=MISSING):
+        if len(self.areas) > 1:               # last first: nothing moves
+            for a in sorted(set(self.areas), reverse=True):
+                Range(self.app, self.sheet, [a]).m_delete(shift)
+            return True
         r1, c1, r2, c2 = self.box
         sh = to_long(shift) if shift is not MISSING else None
         if c1 == 0 and c2 == MAXCOL - 1:
@@ -830,8 +852,19 @@ class Range(VbaObject):
 
     def m_specialcells(self, type, value=MISSING):
         t = to_long(type)
+        if t == 12:                           # xlCellTypeVisible
+            return self._visible_cells()
+        if t in (-4144, -4174, -4175, -4172, -4173):
+            return self._special(t)
+        kinds = 23 if value is MISSING else to_long(value)
         cells = []
         for r, c in self.cells_iter():
+            if t in (2, -4123) and kinds != 23:
+                v = self._read(r, c)
+                k = 16 if isinstance(v, VbaCvErr) else 4 if \
+                    isinstance(v, bool) else 2 if isinstance(v, str) else 1
+                if not k & kinds:
+                    continue
             src = self.host.source(self.sheet, r, c) or ""
             if t == 4 and not src:            # xlCellTypeBlanks
                 cells.append((r, c))
@@ -839,36 +872,123 @@ class Range(VbaObject):
                 cells.append((r, c))
             elif t == -4123 and src.startswith("="):
                 cells.append((r, c))
-            elif t == 12:
-                cells.append((r, c))
             elif t == 11:
                 nr, nc = self.host.used_extent(self.sheet)
                 return self._sub(max(nr - 1, 0), max(nc - 1, 0),
                                  max(nr - 1, 0), max(nc - 1, 0))
         if not cells:
             raise VbaError(1004, "No cells were found.")
-        return Range(self.app, self.sheet, [(r, c, r, c) for r, c in cells])
+        return Range(self.app, self.sheet, _boxes(cells))
 
-    def m_addcomment(self, text=MISSING):
-        r, c = self.box[0], self.box[1]
-        self.host.set_note(self.sheet, r, c, "" if text is MISSING
-                           else to_str(text))
-        return True
+    def _visible_cells(self):
+        host = self.host
+        rows = set(host.hidden(self.sheet, "rows")) | \
+            host.filtered_rows(self.sheet)
+        cols = set(host.hidden(self.sheet, "cols"))
+        out = []
+        for area in self.areas:
+            r1, c1, r2, c2 = self.clipped(area)
+            for a, b in _runs(r1, r2, rows):
+                out += [(a, x, b, y) for x, y in _runs(c1, c2, cols)]
+        if not out:
+            raise VbaError(1004, "No cells were found.")
+        return Range(self.app, self.sheet, out)
 
-    def p_comment(self):
-        return NOTHING
+    def _special(self, t):
+        """Cells with notes, validation or conditional formats."""
+        host = self.host
+        if t == -4144:
+            have = set(host.notes(self.sheet))
+        elif t in (-4174, -4175):
+            have = set(host.dropdowns(self.sheet))
+            boxes = [v["box"] for v in host.validations(self.sheet)]
+        else:
+            have, boxes = set(), [(x["r1"], x["c1"], x["r2"], x["c2"])
+                                  for x in host.cond_rules(self.sheet)]
+        if t != -4144:
+            have |= {(r, c) for r, c in self.cells_iter() if any(
+                b[0] <= r <= b[2] and b[1] <= c <= b[3] for b in boxes)}
+        cells = [rc for rc in self.cells_iter() if rc in have]
+        if not cells:
+            raise VbaError(1004, "No cells were found.")
+        return Range(self.app, self.sheet, _boxes(cells))
 
     def m_printout(self, *a, **kw):
         return True
 
-    def p_name(self):
-        return NOTHING
-
     def p_dependents(self):
+        from ..refs import parse_cell_refs
+        mine, hits = set(self.cells_iter()), []
+        for r, c, f in self.host.formulas(self.sheet):
+            if mine & set(parse_cell_refs(f)):
+                hits.append((r, c))
+        if hits:
+            return Range(self.app, self.sheet, _boxes(hits))
         raise VbaError(1004, "No cells were found.")
+
+    p_directdependents = p_dependents
 
     def m_calculaterowmajororder(self):
         return self.m_calculate()
+
+
+def _merge_spans(boxes):
+    """Whole rows (or columns), each once, neighbours joined."""
+    if len(boxes) == 1:
+        return boxes
+    rows = boxes[0][1] == 0 and boxes[0][3] == MAXCOL - 1
+    i, j = (0, 2) if rows else (1, 3)
+    out = []
+    for b in sorted(boxes, key=lambda x: x[i]):
+        if out and b[i] <= out[-1][j] + 1:
+            out[-1][j] = max(out[-1][j], b[j])
+        else:
+            out.append(list(b))
+    return [tuple(b) for b in out]
+
+
+def _runs(a, b, gone):
+    """The stretches of a … b left once *gone* is taken out."""
+    out, start = [], None
+    for i in range(a, b + 1):
+        if i in gone:
+            if start is not None:
+                out.append((start, i - 1))
+                start = None
+        elif start is None:
+            start = i
+    if start is not None:
+        out.append((start, b))
+    return out
+
+
+def _boxes(cells):
+    """Cells as few rectangles: runs down a column, then side by side
+    ones of the same height joined."""
+    cols = {}
+    for r, c in cells:
+        cols.setdefault(c, []).append(r)
+    open_, out = {}, []
+    for c in sorted(cols):
+        rows, now = sorted(set(cols[c])), {}
+        start = prev = rows[0]
+        runs = []
+        for r in rows[1:]:
+            if r != prev + 1:
+                runs.append((start, prev))
+                start = r
+            prev = r
+        runs.append((start, prev))
+        for run in runs:
+            box = open_.get(run)
+            if box is not None and box[3] == c - 1:
+                box[3] = c
+            else:
+                box = [run[0], c, run[1], c]
+                out.append(box)
+            now[run] = box
+        open_ = now
+    return sorted(tuple(b) for b in out)
 
 
 class _Lines(Range):
@@ -930,7 +1050,7 @@ class _Areas(VbaObject):
 class Font(VbaObject):
     IGNORED_SETS = frozenset({
         "strikethrough", "superscript", "subscript", "outlinefont",
-        "shadow", "themecolor", "tintandshade", "themefont", "fontstyle",
+        "shadow", "themecolor", "tintandshade", "themefont",
         "background"})
 
     def __init__(self, rng):
@@ -979,7 +1099,22 @@ class Font(VbaObject):
         self.rng.set_format(font_color=color_to_hex(v))
 
     def p_colorindex(self):
-        return 1
+        h = (self._f().get("font_color") or "").lstrip("#").upper()
+        return PALETTE.index(h) + 1 if h in PALETTE else 1
+
+    def s_fontstyle(self, v):
+        t = to_str(v).lower()
+        self.rng.set_format(bold="bold" in t, italic="italic" in t)
+
+    def p_fontstyle(self):
+        return " ".join(n for n, on in (("Bold", self.p_bold()),
+                                        ("Italic", self.p_italic()))
+                        if on) or "Regular"
+
+    def p_strikethrough(self):
+        return False
+
+    p_superscript = p_subscript = p_strikethrough
 
     def s_colorindex(self, v):
         i = to_long(v)
@@ -1035,6 +1170,7 @@ class Borders(VbaObject):
     """Borders(xlEdgeBottom).LineStyle = xlContinuous and friends."""
 
     _SIDES = {7: ("left",), 8: ("top",), 9: ("bottom",), 10: ("right",),
+              11: ("right",), 12: ("bottom",),
               None: ("left", "top", "bottom", "right")}
 
     def __init__(self, rng, index=None):
@@ -1056,23 +1192,43 @@ class Borders(VbaObject):
 
     def _current(self):
         sides = self._sides()
-        return (self.rng._fmt().get("b_" + sides[0]) or {}) if sides \
+        return (self._target()._fmt().get("b_" + sides[0]) or {}) if sides \
             else {}
 
     def _apply(self, **change):
         """Change one aspect of each side's border, keeping the rest:
         .Weight after .Color must not lose the colour."""
-        fmt = self.rng._fmt()
+        fmt = self._target()._fmt()
         for side in self._sides():
             if change.get("style", "") is None:
-                self.rng.set_format(borders={"sides": (side,),
-                                             "style": None})
+                self._draw({"sides": (side,), "style": None})
                 continue
             cur = fmt.get("b_" + side) or {}
             new = {"style": cur.get("style") or "thin",
                    "color": cur.get("color"), "line": cur.get("line", 1)}
             new.update(change)
-            self.rng.set_format(borders={"sides": (side,), **new})
+            self._draw({"sides": (side,), **new})
+
+    def _target(self):
+        """The cells the border is on: an edge is the outer row or
+        column only, xlInside… all but the last."""
+        return Range(self.rng.app, self.rng.sheet,
+                     [b for b in map(self._part, self.rng.areas)
+                      if b[0] <= b[2] and b[1] <= b[3]] or
+                     [self.rng.box])
+
+    def _part(self, a):
+        r1, c1, r2, c2 = a
+        return {7: (r1, c1, r2, c1), 8: (r1, c1, r1, c2),
+                9: (r2, c1, r2, c2), 10: (r1, c2, r2, c2),
+                11: (r1, c1, r2, c2 - 1), 12: (r1, c1, r2 - 1, c2)}.get(
+                    self.index, a)
+
+    def _draw(self, borders):
+        if self.index == 11 and self.rng.box[1] == self.rng.box[3] or \
+                self.index == 12 and self.rng.box[0] == self.rng.box[2]:
+            return                       # one column / row: no inside
+        self._target().set_format(borders=borders)
 
     def s_linestyle(self, v):
         n = to_long(v)

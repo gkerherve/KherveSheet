@@ -15,7 +15,9 @@ Center, Macro Settings).
 
 While disabled, Run refuses and the workbook's VBA Functions are not
 in the formulas.  Macros you write or record yourself are yours, so a
-new workbook is never blocked.  Opened from a tool call (MCP, the AI
+new workbook is never blocked, and saving it (or a workbook whose macros
+are enabled) trusts the saved file.  The examples that ship with the app
+are trusted.  Opened from a tool call (MCP, the AI
 chat), a file's open handlers never run.
 """
 
@@ -90,6 +92,57 @@ def trust(path, proj) -> None:
     _put(_TRUST, json.dumps(t))
 
 
+def saved(win, path) -> None:
+    """The workbook was written to *path* with its macros enabled: they
+    are the user's own (or allowed already), so opening the file again
+    does not disable them.  Never trusts code that is still disabled."""
+    from . import macros
+    proj = macros.project(win)
+    if not proj or blocked(win):
+        return
+    if path.lower().endswith((".xlsm", ".xlam")):
+        # Hash what the file gives back: Excel's format may add the
+        # sheets' empty modules and change line ends.
+        from .core.vba import VbaFormatError, read_macros
+        try:
+            proj = macros.MacroProject(read_macros(path))
+        except (VbaFormatError, OSError):
+            return
+    elif not path.lower().endswith(".ksheet"):
+        return
+    trust(path, proj)
+
+
+def _shipped(win, path) -> bool:
+    """One of the examples installed with the app."""
+    base = win._examples_dir() if hasattr(win, "_examples_dir") else None
+    if not base:
+        return False
+    base = os.path.realpath(base)
+    try:
+        return os.path.commonpath([base, os.path.realpath(path)]) == base
+    except ValueError:              # another drive on Windows
+        return False
+
+
+def remind(win) -> None:
+    """A formula names a function of the disabled macros: say why it
+    shows #NAME?, and bring the yellow bar back if it was closed."""
+    if level() == "disable_all":
+        win._status_msg("#NAME?: this workbook's macros are disabled "
+                        "(Developer ▸ Macro Security)", 10000)
+        return
+    win._status_msg("#NAME?: this function is in the workbook's macros, "
+                    "which are disabled — click Enable Content", 10000)
+    _show_bar(win)
+
+
+def _tell_editor(win) -> None:
+    ed = getattr(win, "_vba_editor", None)
+    if ed is not None:
+        ed.show_blocked()
+
+
 def blocked(win) -> bool:
     return bool(getattr(win, "_macros_blocked", False))
 
@@ -105,12 +158,14 @@ def after_open(win, path) -> str:
     if not proj:
         return "none"
     lvl = level()
-    if lvl == "enable_all" or is_trusted(path, proj):
+    if lvl == "enable_all" or is_trusted(path, proj) or \
+            (lvl == "notify" and _shipped(win, path)):
         enable(win, path, run_open=True, remember=False)
         return "enabled"
     win._macros_blocked = True
     win._macros_path = path
     macros.sync_udfs(win)
+    _tell_editor(win)
     if lvl == "disable_all":
         win._status_msg("This workbook's macros are disabled "
                         "(Developer ▸ Macro Security)", 8000)
@@ -129,6 +184,7 @@ def enable(win, path=None, run_open=True, remember=True):
     if remember and path:
         trust(path, proj)
     macros.sync_udfs(win)
+    _tell_editor(win)
     if run_open and not getattr(win, "_headless_open", False):
         run_open_handlers(win)
 
@@ -178,7 +234,13 @@ def _show_bar(win):
         bar.setFloatable(False)
         bar.setObjectName("MacroSecurityBar")
         bar.setStyleSheet("QToolBar#MacroSecurityBar { background: "
-                          "#fff4ce; border-bottom: 1px solid #e0c97a; }")
+                          "#fff4ce; border-bottom: 1px solid #e0c97a; }"
+                          "QToolBar#MacroSecurityBar QLabel, "
+                          "QToolBar#MacroSecurityBar QPushButton "
+                          "{ color: #3b3000; }"
+                          "QToolBar#MacroSecurityBar QPushButton "
+                          "{ background: #ffe69a; border: 1px solid "
+                          "#c9ad4f; padding: 2px 8px; }")
         body = QWidget()
         row = QHBoxLayout(body)
         row.setContentsMargins(8, 2, 8, 2)

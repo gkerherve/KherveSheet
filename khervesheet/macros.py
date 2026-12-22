@@ -19,7 +19,7 @@ import re
 import time
 from typing import List, Optional
 
-from PyQt5.QtCore import QRect, QSize, Qt, QTimer
+from PyQt5.QtCore import QEvent, QRect, QSize, Qt, QTimer
 from PyQt5.QtGui import (QColor, QFont, QFontDatabase, QKeySequence,
                          QPainter, QSyntaxHighlighter, QTextCharFormat,
                          QTextCursor, QTextFormat)
@@ -96,8 +96,7 @@ class MacroProject:
                                             debug_print=self.print_line,
                                             abort_check=abort_check)
         else:
-            self._interp.app.host = host
-            self._interp.app._sheets.clear()
+            self._interp.app.reset(host)
             self._interp.abort_check = abort_check
         return self._interp
 
@@ -191,6 +190,29 @@ def sync_udfs(win, recalc=True):
         DesktopHost(win).recalc()
 
 
+def name_error(win, formula) -> bool:
+    """A formula just typed shows #NAME?.  True when it is worth another
+    try: the function was still being typed in the editor.  A function
+    of disabled macros brings the security warning back instead."""
+    proj = getattr(win, "_macro_project", None)
+    if not proj:
+        return False
+    ed = getattr(win, "_vba_editor", None)
+    if ed is not None and ed.pending():
+        ed.commit()
+        if not getattr(win, "_macros_blocked", False):
+            return True
+    if getattr(win, "_macros_blocked", False):
+        words = {w.lower() for w in re.findall(r"[^\W\d]\w*(?=\s*\()",
+                                               formula)}
+        mine = {m.group(2).lower() for mod in proj.modules
+                for m in map(_PROC.match, mod.code.split("\n")) if m}
+        if words & mine:
+            from .macro_security import remind
+            remind(win)
+    return False
+
+
 def project(win) -> MacroProject:
     p = getattr(win, "_macro_project", None)
     if p is None:
@@ -203,6 +225,10 @@ def set_project(win, proj: Optional[MacroProject]):
     cancel(win, "Macro recording stopped: another workbook was opened")
     win._macro_project = proj or MacroProject()
     win._macros_blocked = False         # macro_security.after_open decides
+    for t in win.__dict__.pop("_vba_timers", {}).values():
+        t.stop()                        # Application.OnTime of the old one
+    from .macro_security import _hide_bar
+    _hide_bar(win)                      # the old workbook's warning
     if proj is None:                    # a new or another workbook
         from . import python_macros
         python_macros.set_project(win, None)
@@ -290,8 +316,6 @@ class _Watchdog:
 def run_macro(win, name: str) -> bool:
     """Run macro *name* on the window's workbook.  Every change it makes
     is one undo step."""
-    from .core.vba.interp import AbortSignal
-    from .vba_host import DesktopHost
     from .macro_security import refuse
     from . import python_macros
     if not find_proc(project(win), name)[0] and \
@@ -299,39 +323,50 @@ def run_macro(win, name: str) -> bool:
         return python_macros.run_macro(win, name)
     if refuse(win):
         return False
-    proj = project(win)
     _commit_editor(win)
+    ok = run_in_window(win, f"Run macro {name}",
+                       lambda interp: interp.run(name))
+    if ok is not None:
+        win._status_msg(f"Macro {name} {'finished' if ok else 'stopped'}",
+                        4000 if ok else 6000)
+    return bool(ok)
+
+
+def run_in_window(win, label, fn):
+    """``fn(interpreter)`` on the live grid, as one undo step called
+    *label*.  True when it finished, False when the user stopped it, None
+    after an error (shown)."""
+    from .core.vba.interp import AbortSignal
+    from .vba_host import DesktopHost
+    from .vba_host_more import show_books
     host = DesktopHost(win)
-    try:
-        interp = proj.interpreter(host, _Watchdog(win))
-    except VbaSyntaxError as exc:
-        _compile_error(win, exc)
-        return False
-    except VbaError as exc:
-        _runtime_error(win, exc, None)
-        return False
-    host.begin(f"Run macro {name}")
+    was, win._macro_running = getattr(win, "_macro_running", False), True
+    interp = error = None
     ok = True
     try:
-        interp.run(name)
-        win._status_msg(f"Macro {name} finished", 4000)
-    except AbortSignal:
-        win._status_msg(f"Macro {name} stopped", 6000)
-        ok = False
-    except VbaError as exc:
-        ok = False
-        host.end()
-        _runtime_error(win, exc, interp)
-        return ok
-    except RecursionError:
-        ok = False
-        host.end()
-        _runtime_error(win, VbaError(28), interp)
-        return ok
-    finally:
-        if host.started:
+        interp = project(win).interpreter(host, _Watchdog(win))
+        host.begin(label)
+        try:
+            fn(interp)
+        except AbortSignal:
+            ok = False
+        except RecursionError:
+            error = VbaError(28)
+        finally:
             host.end()
-    return ok
+    except (VbaSyntaxError, VbaError) as exc:
+        error = exc
+    finally:
+        win._macro_running = was
+    if interp is not None and not was:
+        show_books(win, interp.app)
+    if error is None:
+        return ok
+    if isinstance(error, VbaSyntaxError):
+        _compile_error(win, error)
+    else:
+        _runtime_error(win, error, interp)
+    return None
 
 
 def _compile_error(win, exc: VbaSyntaxError):
@@ -799,6 +834,23 @@ class VbaEditor(QMainWindow):
         act("To Python", "mdi.language-python", self.to_python, None,
             "Convert this module into a Python module (the VBA stays)")
 
+        # Macros that came with a file and are not enabled yet: compiling
+        # them works, running them and using them in cells does not.
+        self.addToolBarBreak(Qt.TopToolBarArea)
+        self.banner = QToolBar("Macros disabled", self)
+        self.banner.setMovable(False)
+        self.banner.setStyleSheet(
+            "QToolBar { background: #fff4ce; } QLabel { color: #3b3000; "
+            "padding: 2px 8px; }")
+        self.banner.addWidget(QLabel(
+            "<b>These macros are disabled.</b> They do not run, and their "
+            "functions show #NAME? in cells."))
+        self.enable_button = QPushButton("Enable Content")
+        self.enable_button.clicked.connect(self._enable)
+        self.banner.addWidget(self.enable_button)
+        self.addToolBar(Qt.TopToolBarArea, self.banner)
+        self.show_blocked()
+
         split = QSplitter(Qt.Horizontal, self)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabel("Project — VBAProject")
@@ -835,8 +887,29 @@ class VbaEditor(QMainWindow):
         project(win).listeners.append(self._print)
         self.reload()
 
+    def show_blocked(self):
+        from .macro_security import blocked
+        self.banner.setVisible(blocked(self.win))
+
+    def _enable(self):
+        from .macro_security import enable
+        self.commit()
+        enable(self.win, run_open=False)
+
+    def pending(self) -> bool:
+        """Something typed and not stored yet."""
+        return self.current is not None and self.code.toPlainText() not in (
+            self.current.code, self._loaded_code)
+
+    def event(self, e):
+        # Back to the workbook: the functions just typed must be there.
+        if e.type() == QEvent.WindowDeactivate and hasattr(self, "_timer"):
+            self.commit()
+        return super().event(e)
+
     # modules ------------------------------------------------------------
     def reload(self):
+        self.show_blocked()
         proj = project(self.win)
         if self._print not in proj.listeners:
             proj.listeners.append(self._print)
@@ -961,7 +1034,11 @@ class VbaEditor(QMainWindow):
         self.commit()
         errs = compile_errors(project(self.win).modules)
         if not errs:
-            self._print("Compiled: no errors.")
+            sync_udfs(self.win)
+            from .macro_security import blocked
+            self._print("Compiled: no errors." + (
+                " The macros are disabled: click Enable Content to use "
+                "them." if blocked(self.win) else ""))
             return True
         name, err = errs[0]
         self.show_module(project(self.win).module(name), err.line)
@@ -1018,6 +1095,10 @@ class VbaEditor(QMainWindow):
         self.input.clear()
         self._print("> " + text)
         self.commit()
+        from .macro_security import refuse
+        if refuse(self.win):
+            self._print("The macros in this workbook are disabled.")
+            return
         from .core.vba.interp import AbortSignal
         from .vba_host import DesktopHost
         proj = project(self.win)
@@ -1029,6 +1110,8 @@ class VbaEditor(QMainWindow):
             return
         body = ("Debug.Print " + text[1:]) if text.startswith("?") else text
         host.begin("Immediate: " + text[:40])
+        was = getattr(self.win, "_macro_running", False)
+        self.win._macro_running = True
         try:
             mod = interp.add_module("__immediate__",
                                     f"Sub __imm__()\n{body}\nEnd Sub\n")
@@ -1042,6 +1125,10 @@ class VbaEditor(QMainWindow):
         finally:
             interp.modules.pop("__immediate__", None)
             host.end()
+            self.win._macro_running = was
+            if not was:
+                from .vba_host_more import show_books
+                show_books(self.win, interp.app)
 
     def _print(self, text):
         self.output.appendPlainText(text)

@@ -306,6 +306,7 @@ def run_code(win, label, fn, show_errors=True, out=None):
     buf = io.StringIO()
     guard = _Guard(win)
     host.begin(label)
+    was, win._macro_running = getattr(win, "_macro_running", False), True
     ok, value = True, None
     old_trace = sys.gettrace()
     try:
@@ -334,6 +335,10 @@ def run_code(win, label, fn, show_errors=True, out=None):
                 g[k] = v
         if host.started:
             host.end()
+        win._macro_running = was
+        if not was:
+            from .vba_host_more import show_books
+            show_books(win, interp.app)
     text = buf.getvalue().rstrip("\n")
     if text:
         proj.say(text)

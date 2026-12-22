@@ -220,7 +220,10 @@ def _sp(shape, sheet, sid):
                 '</a:prstGeom>')
         fill = _fill_xml(shape._fill_color)
     name = f"{kind.replace('_', ' ').title()} {sid}"
-    body = (f'<xdr:sp macro="" textlink=""><xdr:nvSpPr>'
+    macro = escape(getattr(shape, "_macro", "") or "", {'"': "&quot;"})
+    if macro:
+        macro = "[0]!" + macro
+    body = (f'<xdr:sp macro="{macro}" textlink=""><xdr:nvSpPr>'
             f'<xdr:cNvPr id="{sid}" name="{escape(name)}" descr="{MARK} {sid}"/>'
             f'<xdr:cNvSpPr{txbox}/></xdr:nvSpPr><xdr:spPr>'
             f'{_xfrm(x, y, w, h, shape._rotation)}{geom}{fill}'
@@ -542,6 +545,9 @@ def read_shapes(sheet, d_root, anchor_box, skip=()) -> int:
                 shape._points = points
                 shape._fill_color = None
             _text_from(shape, el)
+            if el.get("macro"):
+                from .xlsx_buttons import macro_name
+                shape._apply_style({"macro": macro_name(el.get("macro"))})
             shape.move(int(x) - _PAD, int(y) - _PAD)
             shape.resize(max(12, int(w) + 2 * _PAD), max(12, int(h) + 2 * _PAD))
             shape.show()

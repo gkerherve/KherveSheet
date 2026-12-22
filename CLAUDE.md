@@ -192,14 +192,33 @@ into a new module and import.
     runs VBA-JSON / VBA-Dictionary's specs in Python and after VBA →
     Python → VBA.
     `install_udfs` puts public VBA Functions into a formula namespace.
+    Excel's other objects: `excel_books` (Workbooks.Open/Add/SaveAs — a
+    `BookHost` per other workbook, saved by changing only its changed cells),
+    `excel_more` (Worksheet/Application extras: comments, hyperlinks,
+    AutoFilter, shapes, dialogs, OnTime), `range_more`, `excel_charts`,
+    `excel_cond` (FormatConditions), `excel_names`, `excel_events`
+    (Worksheet_Change & co: `fire(app, sheet, event, …)`), `excel_constants`
+    (xl…/mso… values), `filesystem` (FileSystemObject), `host_store` (what a
+    Host keeps for these objects). UserForms, pivot tables and other
+    programs' objects (Outlook, Word) are not supported.
     `tests/test_vba_examples.py` runs VBA-JSON and VBA-Dictionary with their
     own Excel-TDD specs (MIT code in `tests/data/vba/examples/`).
   - `tables_ui.py`  — tables on the grid: Insert ▸ Table (Ctrl+T), Format as
     Table gallery, the right-click Table menu, painting the style under the
     cells' own formats, `TablesCmd` undo; saved in the insert-ops metadata
     and as native .xlsx tables.
+  - `core/names.py` + `names_ui.py` — defined names (`wb.defined_names`),
+    used by formulas and macros, saved in both file formats; Name Manager.
   - `vba_host.py`   — `DesktopHost`: the Host over the live grid; a macro's
-    writes become one `_BulkWriteUndo` macro on the undo stack.
+    writes become one `_BulkWriteUndo` macro on the undo stack, opened at
+    the first change (`touch()`), so a macro that only reads leaves none.
+    `vba_host_more.py` (`HostMore`) — hidden rows/sheets, merges, notes,
+    charts, filters, names, OnTime; `show_books` gives workbooks a macro
+    left open a window of their own.
+  - `vba_events.py` — `EventHub`: runs event macros by watching the undo
+    stack (Change), the selection and the tabs; undo/redo fires none.
+  - `xlsx_buttons.py` — an .xlsm's form buttons → cell buttons with their
+    macro; drawn shapes keep theirs in `EmbeddedShape._macro`.
   - `macros.py`     — `MacroProject` (the window's modules, kept in
     `.ksheet` attr `vba_project` and written into .xlsm on export), the
     Macros dialog (Alt+F8), the Visual Basic editor (Alt+F11, Immediate
@@ -233,6 +252,8 @@ into a new module and import.
   - `xml_maps.py` + `core/xml_maps.py` — XML Import (as a table with an
     XML map), Refresh, Export, Source, Map Properties; maps per sheet
     in insert-ops data. Values starting "=" get a leading space.
+- `examples/macros/` — VBA example workbooks built by
+  `examples/build_macros.py`; `tests/test_vba_window.py` clicks every button.
 - `requirements.txt`, `LICENSE` (GPL-3.0).
 - Packaging — one PyInstaller spec, two platform tails:
   - `KherveSheet.spec` — shared Analysis; branches on `sys.platform` for

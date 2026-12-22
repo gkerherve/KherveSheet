@@ -206,9 +206,12 @@ def load_xlsx(win, path):
             wb.tabs.removeTab(idx)
             s.deleteLater()
 
+    from .core.names import from_openpyxl
+    wb.defined_names.clear()
+    wb.defined_names.update(from_openpyxl(wb_f))
     palette = build_theme_palette(wb_f)
     titles = [n for n in wb_f.sheetnames if n != xlsx_layer.SHEET
-              and getattr(wb_f[n], "sheet_state", "visible") != "veryHidden"]
+              and hasattr(wb_f[n], "iter_rows")]
     total = sum((wb_f[n].max_row or 0) for n in titles) or 1
     done = [0]
 
@@ -233,6 +236,8 @@ def load_xlsx(win, path):
     for title in titles:
         sheet, ws = sheet_by_title[title], wb_f[title]
         xlsx_features.read_features(sheet, ws, palette)
+        sheet._tab_state = {"hidden": 0, "veryHidden": 2}.get(
+            ws.sheet_state, -1)
         st = layer_sheets.get(title) or {}
         xlsx_layer.restore_extras(sheet, st)
         # Charts kSheet wrote natively come back from the layer.
@@ -264,6 +269,7 @@ def load_xlsx(win, path):
     wb.refresh_cross_sheet()
     for title in titles:
         _recompute(sheet_by_title[title])
+    wb.show_tab_states()
     ls = layer.get("layout_settings")
     if ls and getattr(wb, "_combined_tab", None) is not None:
         try:
@@ -533,6 +539,17 @@ def import_drawings(path, sheet_by_title, layer_sheets=None):
             ws_rels = _read_rels(
                 zf, names, posixpath.dirname(ws_path) + "/_rels/"
                 + posixpath.basename(ws_path) + ".rels")
+            if not (layer_sheets.get(title) or {}).get(
+                    "insert", {}).get("buttons"):
+                for vml in ws_rels.values():
+                    if vml.endswith(".vml") and vml in names:
+                        from .xlsx_buttons import import_buttons
+                        try:
+                            import_buttons(sheet, zf.read(vml).decode(
+                                "utf-8", "replace"))
+                        except Exception:
+                            import traceback
+                            traceback.print_exc()
             for draw_path in ws_rels.values():
                 if "drawings/" not in draw_path \
                         or not draw_path.endswith(".xml") \

@@ -502,13 +502,14 @@ def make_builtins(interp):
 
     def strconv(s, conversion, lcid=MISSING):
         s, c = to_str(s), to_long(conversion)
+        if c & 3 == 3:                  # vbProperCase; "O'neil" as in VBA
+            import re
+            return re.sub(r"[^\s\0]+",
+                          lambda m: m.group(0)[:1].upper() +
+                          m.group(0)[1:].lower(), s)
         if c & 1:
             return s.upper()
-        if c & 2:
-            return s.lower()
-        if c & 3 == 3:
-            return s.title()
-        return s
+        return s.lower() if c & 2 else s
 
     def string_(number, character):
         ch = character
@@ -1019,9 +1020,14 @@ def make_builtins(interp):
         "vartype": vartype, "hex": hex_, "hex$": hex_, "oct": oct_,
         "nz": nz, "doevents": doevents, "rgb": rgb, "qbcolor": qbcolor,
         "filter": filter_, "callbyname": callbyname, "sleep": sleep,
-        "beep": lambda: None,
+        "beep": lambda: None, "shell": shell,
     }
     return table
+
+
+def shell(*a, **kw):
+    raise VbaError(70, "Starting other programs from a macro is not "
+                       "allowed in kSheet")
 
 
 _NO_DEFAULT = object()

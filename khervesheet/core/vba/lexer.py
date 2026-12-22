@@ -54,7 +54,7 @@ _NUM = re.compile(
     r"(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?[%&!#@^]?")
 _HEX = re.compile(r"&[hH]([0-9A-Fa-f]+)[&^%]?")
 _OCT = re.compile(r"&[oO]?([0-7]+)&?")
-_ID = re.compile(r"[A-Za-z_À-￿][A-Za-z0-9_À-￿]*")
+_ID = re.compile(r"[A-Za-z_ªµºÀ-￿][A-Za-z0-9_ªµºÀ-￿]*")
 # "n& = 1", "If n& < 9 Then": after these, & ends a Long name and
 # cannot be the concatenation operator.
 _AMP_SUFFIX = re.compile(r"[ \t]*(?:$|[=,)<>:'\n*/\\^]|"

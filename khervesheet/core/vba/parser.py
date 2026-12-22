@@ -78,6 +78,7 @@ class Module:
     public_names: set = field(default_factory=set)
     events: set = field(default_factory=set)
     withevents: set = field(default_factory=set)    # WithEvents variables
+    implements: list = field(default_factory=list)  # interfaces
     predeclared: bool = False       # Attribute VB_PredeclaredId = True
     member_ids: Dict[int, str] = field(default_factory=dict)
 
@@ -119,6 +120,7 @@ class Parser:
         self.mod_name = module
         self.member_ids = {}            # VB_UserMemId → member name
         self.withevents = set()
+        self.implements = []
         self.toks = tokenize(preprocess(source, module), module)
         self.i = 0
 
@@ -214,6 +216,9 @@ class Parser:
                 self._skip_line()
                 continue
             if t.is_kw("implements"):
+                nxt = self.peek()
+                if nxt.kind == "id":
+                    self.implements.append(nxt.value.lower())
                 self._skip_line()
                 continue
             private = False
@@ -269,6 +274,7 @@ class Parser:
             raise self.error("Invalid outside procedure")
         mod.member_ids = self.member_ids
         mod.withevents = self.withevents
+        mod.implements = self.implements
         return mod
 
     def _skip_line(self):
@@ -351,7 +357,7 @@ class Parser:
         kw = self.ident().lower()
         if kw not in ("function", "sub"):
             raise self.error("Expected: Sub or Function")
-        name = self.ident()
+        name = self.ident().rstrip("$%&#@!")
         self.expect_kw("lib")
         lib = self.next().value
         alias = name
@@ -918,7 +924,11 @@ class Parser:
     st_rset = st_lset
 
     def st_mid(self, line):
-        # Mid(s, start[, len]) = text
+        # Mid(s, start[, len]) = text, or a variable called mid
+        if self.peek().is_op("="):
+            target = ("name", self.next().value.lower())
+            self.next()
+            return St("assign", line, target, self.parse_expr(), False)
         self.next()
         self.expect_op("(")
         args = self.parse_args()

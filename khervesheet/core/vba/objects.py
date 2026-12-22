@@ -378,11 +378,29 @@ class ClassInstance(VbaObject):
             if args:
                 return self.interp.index_value(v, list(args))
             return v
+        full = self._implemented(name)
+        if full:
+            proc = mod.props.get(full, {}).get("get") or mod.procs.get(full)
+            if proc is not None:
+                return self.interp.call_proc(proc, list(args), kwargs or {},
+                                             me=self)
         raise VbaError(438, f"Object doesn't support this property or "
                             f"method ({mod.name}.{name})")
 
+    def _implemented(self, name):
+        """An interface's member, in the class as Interface_Member."""
+        for iface in self.module.implements:
+            full = f"{iface}_{name}"
+            if full in self.module.procs or full in self.module.props:
+                return full
+        return None
+
     def set_member(self, name, args, value, is_set=False):
         mod = self.module
+        full = None if name in mod.props or name in self.vars else \
+            self._implemented(name)
+        if full:
+            name = full
         props = mod.props.get(name, {})
         prop = props.get("set") if is_set else props.get("let")
         prop = prop or props.get("let") or props.get("set")
@@ -484,6 +502,8 @@ class LibraryRef(VbaObject):
             return self.interp.constants[name]
         if name == "err":
             return self.interp.err
+        if name in self.NAMES and not args:     # VBA.Information.Err
+            return LibraryRef(self.interp, name)
         raise VbaError(438, f"Object doesn't support this property or "
                             f"method (VBA.{name})")
 

@@ -229,6 +229,7 @@ class EmbeddedShape(QWidget):
         self._group_drag = None
         # Identity that connectors glue to, kept in the file.
         self._uid = new_uid()
+        self._macro = ""            # run by a click (Assign Macro)
         # Each end of a connector: None, or [uid of a shape, site n/e/s/w].
         self._glue = [None, None]
         # Freeform ink: points in 0..1 of the content rect.
@@ -337,6 +338,7 @@ class EmbeddedShape(QWidget):
             "text_align": self._text_align,
             "rotation": self._rotation,
             "dash": self._dash,
+            "macro": self._macro,
         }
 
     def _apply_style(self, d):
@@ -354,6 +356,9 @@ class EmbeddedShape(QWidget):
         self._text_align = int(d.get("text_align", self._text_align))
         self._rotation = float(d.get("rotation", self._rotation))
         self._dash = d.get("dash", self._dash) or "solid"
+        self._macro = d.get("macro", self._macro) or ""
+        if self._macro:
+            self.setCursor(Qt.PointingHandCursor)
         self.update()
 
     # ── Painting ──────────────────────────────────────────────────────
@@ -581,6 +586,10 @@ class EmbeddedShape(QWidget):
     def mousePressEvent(self, ev):
         if ev.button() != Qt.LeftButton:
             return
+        if self._macro and not self._selected and \
+                not ev.modifiers() & Qt.ControlModifier:
+            self._clicking = True       # as in Excel: Ctrl+click selects
+            return
         overlay.handle_select_on_press(
             self, bool(ev.modifiers() & Qt.ControlModifier))
         self.update()
@@ -611,6 +620,8 @@ class EmbeddedShape(QWidget):
             self._group_drag = overlay.begin_group_drag(self)
 
     def mouseMoveEvent(self, ev):
+        if getattr(self, "_clicking", False):
+            return
         if self._is_segment():
             self._segment_mouse_move(ev)
             return
@@ -677,6 +688,15 @@ class EmbeddedShape(QWidget):
             self.setCursor(Qt.SizeAllCursor)
 
     def mouseReleaseEvent(self, ev):
+        if getattr(self, "_clicking", False):
+            self._clicking = False
+            win = self.window()
+            if self.rect().contains(ev.pos()) and \
+                    hasattr(win, "_undo_stack"):
+                from . import macros
+                macro = self._macro
+                QTimer.singleShot(0, lambda: macros.run_macro(win, macro))
+            return
         if self._rotating:
             self._rotating = False
             self._push_change(getattr(self, "_rot_before",
@@ -693,6 +713,8 @@ class EmbeddedShape(QWidget):
         self._drag_ep = None
 
     def mouseDoubleClickEvent(self, ev):
+        if self._macro and not self._selected:
+            return
         self._begin_inline_edit()
 
     def moveEvent(self, ev):
@@ -718,11 +740,29 @@ class EmbeddedShape(QWidget):
         menu = QMenu(self)
         menu.addAction("Properties…", self._open_properties)
         menu.addAction("Edit Text", self._begin_inline_edit)
+        menu.addAction("Assign Macro…", self._assign_macro)
         menu.addSeparator()
         overlay.add_arrange_actions(menu, self)
         menu.addSeparator()
         menu.addAction("Delete", self._delete)
         menu.exec_(ev.globalPos())
+
+    def _assign_macro(self):
+        """Excel's Assign Macro: what a click on the shape runs."""
+        from PyQt5.QtWidgets import QInputDialog
+        from . import macros, python_macros
+        win = self.window()
+        names = [""] + macros.project(win).macros() + \
+            [n for n, _m in python_macros.project(win).macros()]
+        if self._macro and self._macro not in names:
+            names.append(self._macro)
+        name, ok = QInputDialog.getItem(
+            self, "Assign Macro", "Macro a click runs (empty for none):",
+            names, names.index(self._macro), True)
+        if ok:
+            before = self._style_dict()
+            self._apply_style({"macro": name.strip()})
+            self._push_change(before, "Assign Macro")
 
     # ── Editing ───────────────────────────────────────────────────────
 

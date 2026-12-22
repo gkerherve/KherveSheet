@@ -127,7 +127,8 @@ class Interpreter:
         from .winapi import pointer_builtins
         self.builtins.update(pointer_builtins(self))
         self.files = FileTable()
-        self.constants = dict(CONSTANTS)
+        from .excel_constants import CONSTANTS as EXCEL
+        self.constants = {**EXCEL, **CONSTANTS}
         if app is not None and hasattr(app, "bind"):
             app.bind(self)
         self.predeclared = {}        # class module → its default instance
@@ -572,6 +573,8 @@ class Interpreter:
                 a = VbaArray([], elem_type=typ)
                 a.data = []
                 return a
+            if frame is None and mod is not None:   # an array in a Type
+                frame = self._type_frame(mod)
             base = frame.module.option_base if frame else 0
             bounds = [(to_long(self.eval(lo, frame)) if lo is not None
                        else base, to_long(self.eval(hi, frame)))
@@ -591,6 +594,17 @@ class Interpreter:
         if self._is_value_type(typ) or typ == "variant":
             return default_for(self._base(typ))
         return NOTHING
+
+    def _type_frame(self, mod):
+        """Where a Type's array bounds are read: the module's constants
+        (a class keeps them in each object, so they are set here)."""
+        frame = self._module_frame(mod)
+        if mod.kind == "class" and not frame.mvars:
+            for st in mod.decls:
+                if st.kind == "const":
+                    for name, expr in st.a[0]:
+                        frame.mvars[name.lower()] = self.eval(expr, frame)
+        return frame
 
     def _find_type(self, typ, mod=None):
         """A Type's fields; the module's own (Private) Type comes first,
@@ -1076,6 +1090,8 @@ class Interpreter:
             if not isinstance(v, VbaObject):
                 return False
             names = {v.type_name().lower()}
+            if isinstance(v, ClassInstance):
+                names.update(v.module.implements)
             if e[2] == "object":
                 return True
             return e[2] in names
@@ -1154,6 +1170,8 @@ class Interpreter:
                 return obj.default_get(pos) if pos else obj
         if as_value and not frame.module.explicit and not pos:
             return EMPTY
+        if pos and (name in frame.locals or name in frame.mvars):
+            raise VbaError(13)              # x(1) where x is no array
         if as_value and not pos:
             raise VbaError(1004, f"Variable not defined: {name}")
         raise VbaError(35, f"Sub or Function not defined: {name}")

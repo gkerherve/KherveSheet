@@ -4,6 +4,9 @@ data bars and colour scales over a range, kept per sheet.
 A rule is a plain dict (saved as JSON with the sheet):
     {"r1", "c1", "r2", "c2",            # the range, 0-based, inclusive
      "type": "gt" | "lt" | "between" | "eq" | "text" | "dup" | "unique"
+             | "ge" | "le" | "ne" | "notbetween"
+             | "expr"                    # v1: a formula, as written for
+                                         # the range's first cell
              | "top" | "bottom" | "above_avg" | "below_avg"
              | "scale" | "databar",
      "v1", "v2",                         # values for the comparisons
@@ -130,9 +133,38 @@ class CondEngine(QObject):
         return st
 
     # ── matching ────────────────────────────────────────────────────
+    def _formula(self, rule, formula, r, c):
+        """*formula*, written for the rule's first cell, at (r, c)."""
+        key = ("f", formula, rule["r1"], rule["c1"], r, c)
+        if key not in self._stats:
+            from .core.compiler import run_formula
+            from .core.refs import shift_formula
+            try:
+                self._stats[key] = run_formula(self.sheet, shift_formula(
+                    formula, r - rule["r1"], c - rule["c1"]))
+            except Exception:
+                self._stats[key] = None
+        return self._stats[key]
+
+    def _with_values(self, rule, r, c):
+        """*rule* with its bounds that are formulas worked out."""
+        got = {k: self._formula(rule, rule[k], r, c) for k in ("v1", "v2")
+               if isinstance(rule.get(k), str) and rule[k].startswith("=")}
+        return {**rule, **got} if got else rule
+
     def _matches(self, i, rule, r, c) -> bool:
         v = self._val(r, c)
         t = rule["type"]
+        if t == "expr":
+            ok = self._formula(rule, rule["v1"], r, c)
+            return bool(ok) if isinstance(ok, (bool, int, float)) else \
+                str(ok).upper() == "TRUE"
+        if t in ("gt", "lt", "ge", "le", "eq", "ne", "between",
+                 "notbetween"):
+            rule = self._with_values(rule, r, c)
+        if t == "ne":
+            return v is not None and not self._matches(
+                i, {**rule, "type": "eq"}, r, c)
         n = _num(v)
         if t == "dup" or t == "unique":
             if v is None:
@@ -153,9 +185,13 @@ class CondEngine(QObject):
             return n > float(rule["v1"])
         if t == "lt":
             return n < float(rule["v1"])
-        if t == "between":
+        if t == "ge":
+            return n >= float(rule["v1"])
+        if t == "le":
+            return n <= float(rule["v1"])
+        if t in ("between", "notbetween"):
             lo, hi = sorted((float(rule["v1"]), float(rule["v2"])))
-            return lo <= n <= hi
+            return (lo <= n <= hi) == (t == "between")
         st = self._stat(i, rule)
         if t == "top":
             return "cut" in st and n >= st["cut"]
@@ -420,6 +456,12 @@ def _describe(rule) -> str:
         "between": f"Cell Value between {rule.get('v1')} and "
                    f"{rule.get('v2')}",
         "eq": f"Cell Value = {rule.get('v1')}",
+        "ne": f"Cell Value <> {rule.get('v1')}",
+        "ge": f"Cell Value >= {rule.get('v1')}",
+        "le": f"Cell Value <= {rule.get('v1')}",
+        "notbetween": f"Cell Value not between {rule.get('v1')} and "
+                      f"{rule.get('v2')}",
+        "expr": f"Formula: {rule.get('v1')}",
         "text": f"Cell Value contains \"{rule.get('v1')}\"",
         "dup": "Duplicate Values", "unique": "Unique Values",
         "top": f"Top {rule.get('n')}", "bottom": f"Bottom {rule.get('n')}",

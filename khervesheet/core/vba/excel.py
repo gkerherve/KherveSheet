@@ -15,18 +15,21 @@ from __future__ import annotations
 import re
 
 from ..refs import shift_formula
+from .excel_more import (AppMore, Loose as _Loose, SheetMore,  # noqa: F401
+                         apply_look)
 from .excel_range import (MAXCOL, MAXROW, Range, _Lines,
                           cell_to_vba, parse_address, vba_to_source)
+from .host_store import HostStore
 from .objects import VbaObject
 from .values import (EMPTY, MISSING, NOTHING, VbaArray, VbaCvErr, VbaError,
                      default_value, to_bool, to_long, to_str)
 
 
-class Host:
+class Host(HostStore):
     """What a workbook offers the macro engine.  Rows and columns are
     0-based; *sheet* is a sheet's name.  Formats are dicts with the keys
     bold italic underline font_size font_family font_color bg halign
-    wrap_text excel_number_format, and ``borders`` when setting."""
+    valign wrap_text excel_number_format, and ``borders`` when setting."""
 
     # sheets
     def sheet_names(self): raise NotImplementedError
@@ -54,9 +57,6 @@ class Host:
     def get_format(self, sheet, r, c): return {}
     def set_format(self, sheet, cells, props): pass
     def clear_formats(self, sheet, cells): pass
-    def set_note(self, sheet, r, c, text): pass
-    def merge(self, sheet, r1, c1, r2, c2): pass
-    def unmerge(self, sheet, r1, c1, r2, c2): pass
     def column_width(self, sheet, c): return 8.43
     def set_column_width(self, sheet, c, width): pass
     def row_height(self, sheet, r): return 15.0
@@ -234,10 +234,13 @@ class WorksheetFunction(VbaObject):
         return _from_core(out)
 
 
-class Worksheet(VbaObject):
+class Worksheet(SheetMore, VbaObject):
     IGNORED_SETS = frozenset({"enablecalculation", "displaypagebreaks",
                               "scrollarea", "enableselection",
-                              "tab", "standardwidth"})
+                              "standardwidth", "enableoutlining",
+                              "enableautofilter", "codename",
+                              "displayrighttoleft", "transitionexpeval",
+                              "enablepivottable", "enableformatconditionscalculation"})
 
     def __init__(self, app, name):
         self.app = app
@@ -249,9 +252,6 @@ class Worksheet(VbaObject):
 
     def type_name(self):
         return "Worksheet"
-
-    def same_as(self, other):
-        return isinstance(other, Worksheet) and other.name == self.name
 
     def _check(self):
         if self.name not in self.host.sheet_names():
@@ -341,47 +341,6 @@ class Worksheet(VbaObject):
     def p_protectcontents(self):
         return False
 
-    def p_visible(self):
-        return -1
-
-    def s_visible(self, v):
-        pass
-
-    def p_parent(self):
-        return self.app.p_activeworkbook()
-
-    def m_copy(self, before=MISSING, after=MISSING):
-        names = self.host.sheet_names()
-        idx = len(names)
-        if before is not MISSING:
-            idx = names.index(before.name)
-        elif after is not MISSING:
-            idx = names.index(after.name) + 1
-        base = self.name
-        new = f"{base} (2)"
-        n = 2
-        while new in names:
-            n += 1
-            new = f"{base} ({n})"
-        self.host.add_sheet(new, idx)
-        nr, nc = self.host.used_extent(self.name)
-        self.host.set_sources(new, [(r, c, self.host.source(self.name, r, c))
-                                    for r in range(nr) for c in range(nc)
-                                    if self.host.source(self.name, r, c)])
-        self.app.activate_sheet(new)
-        return True
-
-    def m_move(self, before=MISSING, after=MISSING):
-        names = self.host.sheet_names()
-        if before is not MISSING:
-            idx = names.index(before.name)
-        elif after is not MISSING:
-            idx = names.index(after.name) + 1
-        else:
-            return True
-        self.host.move_sheet(self.name, idx)
-        return True
-
     def p_next(self):
         names = self.host.sheet_names()
         i = names.index(self.name) + 1
@@ -399,19 +358,6 @@ class Worksheet(VbaObject):
     def p_sort(self):
         return self.app.sort_object(self.name)
 
-    def p_autofiltermode(self):
-        return False
-
-    def s_autofiltermode(self, v):
-        pass
-
-    def p_shapes(self):
-        return _Empty("Shapes")
-
-    def p_chartobjects(self, index=MISSING):
-        coll = _Empty("ChartObjects")
-        return coll if index is MISSING else coll.default_get([index])
-
     def p_pivottables(self, index=MISSING):
         coll = _Empty("PivotTables")
         return coll if index is MISSING else coll.default_get([index])
@@ -420,12 +366,6 @@ class Worksheet(VbaObject):
         from .excel_tables import ListObjects
         coll = ListObjects(self.app, self.name)
         return coll if index is MISSING else coll.default_get([index])
-
-    def p_hyperlinks(self):
-        return _Empty("Hyperlinks")
-
-    def p_pagesetup(self):
-        return _Sink("PageSetup")
 
     def m_printout(self, *a, **kw):
         return True
@@ -548,119 +488,67 @@ class Sheets(VbaObject):
         return -1
 
 
-class Workbook(VbaObject):
-    IGNORED_SETS = frozenset({"saved", "checkcompatibility"})
-
-    def __init__(self, app):
-        self.app = app
-
-    def type_name(self):
-        return "Workbook"
-
-    def same_as(self, other):
-        return isinstance(other, Workbook)
-
-    def p_name(self):
-        return self.app.host.workbook_name()
-
-    def p_fullname(self):
-        path = self.app.host.workbook_path()
-        return path or self.p_name()
-
-    def p_path(self):
-        import os
-        path = self.app.host.workbook_path()
-        return os.path.dirname(path) if path else ""
-
-    def p_worksheets(self, index=MISSING):
-        s = Sheets(self.app)
-        return s if index is MISSING else s.m_item(index)
-
-    p_sheets = p_worksheets
-
-    def p_activesheet(self):
-        return self.app.p_activesheet()
-
-    def m_save(self):
-        self.app.host.save()
-        return True
-
-    def m_close(self, *a, **kw):
-        return True
-
-    def m_activate(self):
-        return True
-
-    def p_saved(self):
-        return False
-
-    def p_application(self):
-        return self.app
-
-    def p_names(self):
-        return _Empty("Names")
-
-
-class Workbooks(VbaObject):
-    def __init__(self, app):
-        self.app = app
-
-    def p_count(self):
-        return 1
-
-    def default_get(self, args=()):
-        if not args:
-            return self
-        return self.m_item(args[0])
-
-    def m_item(self, index):
-        index = default_value(index)
-        if isinstance(index, str) and index.lower() not in (
-                self.app.host.workbook_name().lower(),):
-            raise VbaError(9)
-        if not isinstance(index, str) and to_long(index) != 1:
-            raise VbaError(9)
-        return self.app.workbook
-
-    def iterate(self):
-        return [self.app.workbook]
-
-    def m_open(self, *a, **kw):
-        raise VbaError(1004, "Workbooks.Open is not supported in kSheet "
-                             "macros")
-
-    def m_add(self, *a, **kw):
-        raise VbaError(1004, "Workbooks.Add is not supported in kSheet "
-                             "macros")
-
-
-class Application(VbaObject):
+class Application(AppMore, VbaObject):
     """The Application object; its members are also VBA's globals
     (Range, Cells, ActiveSheet …)."""
 
     IGNORED_SETS = frozenset({
-        "cursor", "enablecancelkey", "askToupdatelinks", "interactive",
-        "displayformulabar", "displaystatusbar", "windowstate",
+        "cursor", "enablecancelkey", "interactive",
+        "displayformulabar", "displaystatusbar", "windowstate", "visible",
         "printcommunication", "asktoupdatelinks", "calculatebeforesave",
-        "iteration", "maxiterations", "referencestyle", "cutcopymode",
-        "displayfullscreen", "caption", "enableanimations"})
+        "iteration", "maxiterations", "maxchange", "referencestyle",
+        "displayfullscreen", "caption", "enableanimations",
+        "automationsecurity", "sheetsinnewworkbook", "width", "height",
+        "left", "top", "username", "onentry", "ondata", "onsheetactivate",
+        "displayclipboardwindow", "displaycommentindicator",
+        "moveafterreturn", "moveafterreturndirection", "celldraganddrop",
+        "fixeddecimal", "standardfont", "standardfontsize",
+        "copyobjectswithcells", "enablesound", "editdirectlyincell",
+        "extendlist", "usesystemseparators", "decimalseparator",
+        "thousandsseparator", "showtooltips", "defaultfilepath",
+        "alertbeforeoverwriting", "displayscrollbars",
+        "displayalertsrecentfiles", "displayrecentfiles", "ondoubleclick",
+        "enableautocomplete", "genetatetabledata", "largebuttons",
+        "enablelargeoperationalert", "displaynoteindicator",
+        "showwindowsintaskbar", "displayexcel4menus", "defaultsaveformat",
+        "multithreadedcalculation", "userlibrarypath"})
 
-    def __init__(self, host):
+    def __init__(self, host, root=None):
+        from .excel_books import Workbook
         self.host = host
         self.interp = None
+        self.start(root)
         self.workbook = Workbook(self)
         self.screen_updating = True
-        self.display_alerts = True
-        self.enable_events = True
         self.calculation = -4105
         self.status_bar = False
-        self.clipboard = None
-        self.last_find = None
         self._sheets = {}
         self._sorts = {}
 
     def bind(self, interp):
         self.interp = interp
+        self.listen()
+
+    def listen(self):
+        """Tell the host to report writes when a sheet listens."""
+        from .excel_events import changed
+        it = self.interp
+        self.has_events = it is not None and any(
+            n.startswith(("worksheet_", "workbook_sheet"))
+            for m in it.modules.values() if m.kind == "document"
+            for n in m.procs)
+        self.host.on_change = (
+            lambda sheet, cells: changed(self, sheet, cells)) \
+            if self.has_events else None
+
+    def reset(self, host):
+        """The same workbook through a new host (another run)."""
+        self.host = host
+        self._sheets.clear()
+        self.current = self
+        self.enable_events = self.display_alerts = True
+        self.screen_updating = True
+        self.listen()
 
     def type_name(self):
         return "Application"
@@ -696,8 +584,14 @@ class Application(VbaObject):
         return self.sheet_object(name)
 
     def activate_sheet(self, name):
-        if name != self.host.active_sheet():
+        self.root.current = self
+        was = self.host.active_sheet()
+        if name != was:
             self.host.activate_sheet(name)
+            if self.root is self and self.has_events:
+                from .excel_events import fire
+                fire(self, was, "Deactivate")
+                fire(self, name, "Activate")
 
     def workbook_name(self):
         return self.host.workbook_name()
@@ -728,21 +622,57 @@ class Application(VbaObject):
             text = f"{text}:{to_str(cell2)}"
         parsed = parse_address(text)
         if parsed is None:
+            named = self._named_range(sheet, text)
+            if named is not None:
+                return named
             raise VbaError(1004, f"Method 'Range' of object '_Global' "
                                  f"failed ({text})")
         s, areas = parsed
         if s is not None:
-            if s not in self.host.sheet_names():
+            if s.startswith("["):              # [Book2.xlsx]Sheet1!A1
+                book, _, s = s[1:].partition("]")
+                return self.p_workbooks(book).app.make_range(
+                    s, text.rpartition("!")[2])
+            s = next((n for n in self.host.sheet_names()
+                      if n.lower() == s.lower()), None)
+            if s is None:
                 raise VbaError(1004)
             sheet = s
         return Range(self, sheet, areas)
+
+    def _named_range(self, sheet, text):
+        """Range("Prices"), Range("Sales[Qty]"): a defined name, a table
+        or part of one; or None."""
+        names = self.host.names()
+        key = text.strip().rpartition("!")[2].lower()
+        if key in names:
+            ref = names[key][1][1:]
+            if parse_address(ref) is None:
+                raise VbaError(1004)
+            return self.make_range(sheet, ref)
+        from ..tables import expand
+        for home, t in self.host.all_tables():
+            if key.partition("[")[0] == t.name.lower():
+                if "[" not in key:
+                    return Range(self, home, [(t.body_r1, t.c1, t.body_r1
+                                               + max(t.row_count, 1) - 1,
+                                               t.c2)])
+                got = expand("=" + text.strip(), self._table_entries(),
+                             None, 0, 0)
+                if parse_address(got[1:]) is not None:
+                    return self.make_range(home, got[1:])
+        return None
+
+    def _table_entries(self):
+        wb = getattr(self.host, "wb", None)
+        return wb.all_tables() if wb is not None else []
 
     def paste(self, src, dest, cut=False, what=-4104, transpose=False):
         """Copy *src* onto *dest*'s top-left (formulas shifted), or move
         it when *cut*."""
         if not isinstance(dest, Range):
             raise VbaError(424)
-        host = self.host
+        host, home = dest.app.host, src.app.host
         r1, c1, r2, c2 = src.clipped()
         d1r, d1c = dest.box[0], dest.box[1]
         nrow, ncol = r2 - r1 + 1, c2 - c1 + 1
@@ -764,10 +694,10 @@ class Application(VbaObject):
                 if what == -4122:                    # formats only
                     fmts.append(((tr, tc), (sr, sc)))
                     continue
-                srcs = host.source(src.sheet, sr, sc) or ""
+                srcs = home.source(src.sheet, sr, sc) or ""
                 if values_only and srcs.startswith("="):
                     srcs = vba_to_source(cell_to_vba(
-                        host.value(src.sheet, sr, sc)))
+                        home.value(src.sheet, sr, sc)))
                 elif srcs.startswith("=") and not cut:
                     srcs = shift_formula(srcs, tr - sr, tc - sc)
                 writes.append((tr, tc, srcs))
@@ -781,13 +711,13 @@ class Application(VbaObject):
         if writes:
             host.set_sources(dest.sheet, writes)
         for (tr, tc), (sr, sc) in fmts:
-            f = host.get_format(src.sheet, sr, sc)
+            f = home.get_format(src.sheet, sr, sc)
             if f:
-                host.set_format(dest.sheet, [(tr, tc)], dict(f))
+                apply_look(host, dest.sheet, [(tr, tc)], f)
         if cut:
             targets = {(r, c) for r, c, _t in writes} \
-                if dest.sheet == src.sheet else set()
-            host.set_sources(src.sheet, [
+                if dest.sheet == src.sheet and home is host else set()
+            home.set_sources(src.sheet, [
                 (r, c, "") for (r, c) in sources_before
                 if (r, c) not in targets])
 
@@ -819,8 +749,8 @@ class Application(VbaObject):
             host.set_sources(dest.sheet, writes)
             f = host.get_format(src.sheet, s1r, s1c)
             if f:
-                host.set_format(dest.sheet, [(r, c) for r, c, _t in writes],
-                                dict(f))
+                apply_look(host, dest.sheet,
+                           [(r, c) for r, c, _t in writes], f)
 
     def find(self, rng, what, after=MISSING, lookin=MISSING, lookat=MISSING,
              searchorder=MISSING, searchdirection=MISSING,
@@ -913,6 +843,10 @@ class Application(VbaObject):
         parsed = parse_address(t) if not t.startswith("=") else None
         if parsed is not None:
             return self.make_range(sheet, t)
+        if not t.startswith("="):
+            named = self._named_range(sheet, t)      # [Prices]
+            if named is not None:
+                return named
         formula = t if t.startswith("=") else "=" + t
         return _from_core(self.host.evaluate(sheet, self.formula_in(
             formula)))
@@ -954,25 +888,29 @@ class Application(VbaObject):
         return os.sep
 
     def p_activeworkbook(self):
-        return self.workbook
+        return self.root.current.workbook
 
-    p_thisworkbook = p_activeworkbook
+    def p_thisworkbook(self):
+        return self.root.workbook
 
     def p_workbooks(self, index=MISSING):
+        from .excel_books import Workbooks
         wbs = Workbooks(self)
         return wbs if index is MISSING else wbs.m_item(index)
 
     def p_worksheets(self, index=MISSING):
-        s = Sheets(self)
+        s = Sheets(self.root.current)
         return s if index is MISSING else s.m_item(index)
 
     p_sheets = p_worksheets
 
     def p_activesheet(self):
-        return self.sheet_object(self.host.active_sheet())
+        app = self.root.current
+        return app.sheet_object(app.host.active_sheet())
 
     def p_range(self, cell1, cell2=MISSING):
-        return self.make_range(self.host.active_sheet(), cell1, cell2)
+        app = self.root.current
+        return app.make_range(app.host.active_sheet(), cell1, cell2)
 
     def p_cells(self, rowindex=MISSING, columnindex=MISSING):
         return self.p_activesheet().p_cells(rowindex, columnindex)
@@ -984,10 +922,12 @@ class Application(VbaObject):
         return self.p_activesheet().p_columns(index)
 
     def p_activecell(self):
+        self = self.root.current
         sel = self.host.selection()
         return Range(self, sel[0], [(sel[5], sel[6], sel[5], sel[6])])
 
     def p_selection(self):
+        self = self.root.current
         sel = self.host.selection()
         return Range(self, sel[0], [sel[1:5]])
 
@@ -1066,13 +1006,6 @@ class Application(VbaObject):
             return ans.strip().lower() in ("true", "1", "yes")
         return ans
 
-    def m_wait(self, time_):
-        return True
-
-    def m_ontime(self, *a, **kw):
-        raise VbaError(1004, "Application.OnTime is not supported in kSheet "
-                             "macros")
-
     def m_onkey(self, *a, **kw):
         return True
 
@@ -1083,7 +1016,13 @@ class Application(VbaObject):
         return True
 
     def m_goto(self, reference=MISSING, scroll=MISSING):
-        if isinstance(reference, Range):
+        if reference is not MISSING:
+            if not isinstance(reference, Range):
+                from .r1c1 import r1c1_to_a1
+                ref = to_str(reference)
+                if parse_address(ref) is None and ref[:1] in "Rr=":
+                    ref = r1c1_to_a1("=" + ref.lstrip("="), 0, 0)[1:]
+                reference = self.p_range(ref)
             reference.m_select()
         return True
 
@@ -1091,24 +1030,28 @@ class Application(VbaObject):
         return self.evaluate(to_str(name))
 
     def m_intersect(self, arg1, arg2, *more):
-        rngs = [arg1, arg2] + [m for m in more if m is not MISSING]
-        r1, c1, r2, c2 = rngs[0].box
+        rngs = [m for m in (arg1, arg2) + more if m is not MISSING]
+        areas = list(rngs[0].areas) if isinstance(rngs[0], Range) else []
         for r in rngs[1:]:
-            if r is None or r.sheet != rngs[0].sheet:
+            if not isinstance(r, Range) or r.sheet != rngs[0].sheet or \
+                    r.app is not rngs[0].app:
                 return NOTHING
-            a = r.box
-            r1, c1 = max(r1, a[0]), max(c1, a[1])
-            r2, c2 = min(r2, a[2]), min(c2, a[3])
-        if r1 > r2 or c1 > c2:
+            areas = [(max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]),
+                      min(a[3], b[3])) for a in areas for b in r.areas
+                     if a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3]
+                     and b[1] <= a[3]]
+        if not areas:
             return NOTHING
-        return Range(self, rngs[0].sheet, [(r1, c1, r2, c2)])
+        return Range(rngs[0].app, rngs[0].sheet, areas)
 
     def m_union(self, arg1, arg2, *more):
-        rngs = [arg1, arg2] + [m for m in more if m is not MISSING]
+        rngs = [m for m in (arg1, arg2) + more if m is not MISSING]
+        if any(not isinstance(m, Range) for m in rngs):
+            raise VbaError(5)
         areas = []
         for r in rngs:
             areas.extend(r.areas)
-        return Range(self, rngs[0].sheet, areas)
+        return Range(rngs[0].app, rngs[0].sheet, areas)
 
     def m_convertformula(self, formula, fromreferencestyle,
                          toreferencestyle=MISSING, toabsolute=MISSING,
@@ -1138,12 +1081,6 @@ class Application(VbaObject):
     def p_thousandsseparator(self):
         return ","
 
-    def p_activewindow(self):
-        return _Sink("Window")
-
-    def p_windows(self, index=MISSING):
-        return _Sink("Window")
-
     def m_transpose(self, arr):
         v = default_value(arr) if not isinstance(arr, VbaArray) else arr
         if not isinstance(v, VbaArray):
@@ -1152,9 +1089,6 @@ class Application(VbaObject):
         if v.ndim == 1:
             return VbaArray.from_grid([[x] for x in rows[0]])
         return VbaArray.from_grid([list(col) for col in zip(*rows)])
-
-    def new_object(self, typ):
-        return None
 
 
 class _Rev(str):

@@ -118,6 +118,12 @@ class CellValues:
         """*formula* with Table1[Col] / [@Col] … as A1 ranges."""
         if not formula:
             return formula
+        wb = self._workbook()
+        names = getattr(wb, "defined_names", None) if wb is not None \
+            else None
+        if names:
+            from .names import expand as expand_names
+            formula = expand_names(formula, names, wb.name_of_sheet(self))
         entries = self._table_entries()
         if not entries:
             return formula

@@ -78,23 +78,47 @@ class TablesCmd(QUndoCommand):
         restore(self.s, self.after)
 
 
+def full_state(sheet) -> tuple:
+    """The sheet's tables and the workbook's defined names: what moves
+    along when rows or columns are inserted or deleted."""
+    from .core.names import to_list
+    wb = sheet._workbook()
+    return snapshot(sheet), to_list(getattr(wb, "defined_names", None) or {}
+                                    if wb is not None else {})
+
+
 def shift_for(sheet, axis, at, n):
-    """Rows / columns inserted or deleted: move the tables and return
-    (before, after) for the command to undo and redo with."""
-    if not sheet._tables:
+    """Rows / columns inserted or deleted: move the tables and the names
+    and return (before, after) for the command to undo and redo with."""
+    before = full_state(sheet)
+    if not before[0] and not before[1]:
         return None
-    before = snapshot(sheet)
     T.shift(sheet._tables, axis, at, n)
-    after = snapshot(sheet)
+    if before[1]:
+        from .core.names import shift
+        wb = sheet._workbook()
+        if shift(wb.defined_names, wb.name_of_sheet(sheet), axis, at, n):
+            wb.names_changed()
+    after = full_state(sheet)
     if before == after:
         return None
-    refresh(sheet, [d["name"] for d in before])
+    if before[0] != after[0]:
+        refresh(sheet, [d["name"] for d in before[0]])
     return before, after
 
 
 def put(sheet, pair, which) -> None:
-    if pair is not None:
-        restore(sheet, pair[which])
+    if pair is None:
+        return
+    tables, names = pair[which]
+    if tables != snapshot(sheet):
+        restore(sheet, tables)
+    if pair[0][1] != pair[1][1]:
+        from .core.names import from_list
+        wb = sheet._workbook()
+        wb.defined_names.clear()
+        wb.defined_names.update(from_list(names))
+        wb.names_changed()
 
 
 # ── typing ───────────────────────────────────────────────────────────

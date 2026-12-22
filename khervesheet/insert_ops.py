@@ -1061,6 +1061,8 @@ def save_insert_data(sheet):
     hid = getattr(sheet, '_hidden', None)
     if hid and (hid.get("rows") or hid.get("cols")):
         d['hidden'] = hid
+    if getattr(sheet, '_tab_state', -1) != -1:
+        d['tab_state'] = sheet._tab_state
     if getattr(sheet, '_xml_maps', None):
         d['xml_maps'] = [dict(m) for m in sheet._xml_maps]
     ctls = getattr(sheet, '_cell_controls', {})
@@ -1090,6 +1092,8 @@ def load_insert_data(sheet, json_str):
         sheet._hidden = {"rows": list(d['hidden'].get("rows", [])),
                          "cols": list(d['hidden'].get("cols", []))}
         apply_hidden(sheet)
+    if d.get('tab_state') is not None:
+        sheet._tab_state = int(d['tab_state'])
     if d.get('filter') and hasattr(sheet, '_filter'):
         from .auto_filter import apply_rows
         sheet._filter = d['filter']

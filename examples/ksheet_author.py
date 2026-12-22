@@ -196,6 +196,7 @@ class Sheet:
         self._notes: Dict[str, dict] = {}
         self._links: Dict[str, str] = {}
         self._dropdowns: Dict[str, List[str]] = {}
+        self._buttons: Dict[str, dict] = {}
         self._charts: List[dict] = []
         self._equations: List[dict] = []
         self._row_heights: Dict[int, int] = {}
@@ -406,6 +407,19 @@ class Sheet:
         self._grow(row, col)
         return self
 
+    def button(self, row: int, col: int, label: str, macro: str,
+               span: int = 1, color: str = "#2563eb") -> "Sheet":
+        """A cell button that runs the VBA macro *macro* when clicked."""
+        self._buttons[f"{row},{col}"] = {
+            "label": label, "macro": macro, "mode": "set", "target": "",
+            "color": color}
+        self.set(row, col, label)
+        self.fmt(row, col, align="center", bold=True)
+        if span > 1:
+            self.merge(row, col, 1, span)
+        self._grow(row, col + span - 1)
+        return self
+
     # ── Embedded objects ─────────────────────────────────────────────
 
     def chart(self, series: Sequence[Series], *, at=(480, 40),
@@ -557,6 +571,8 @@ class Sheet:
             iops["links"] = self._links
         if self._dropdowns:
             iops["dropdowns"] = self._dropdowns
+        if self._buttons:
+            iops["buttons"] = self._buttons
         if iops:
             sg.attrs["insert_ops"] = json.dumps(iops)
 
@@ -629,6 +645,14 @@ class Workbook:
         self.sheets: List[Sheet] = []
         self.min_rows = min_rows
         self.min_cols = min_cols
+        self.modules: List[dict] = []       # VBA, see add_module
+
+    def add_module(self, name: str, code: str, kind: str = "standard"
+                   ) -> "Workbook":
+        """A VBA module (*kind* "standard", "class" or "document": the
+        code behind the sheet called *name*, or ThisWorkbook)."""
+        self.modules.append({"name": name, "code": code, "kind": kind})
+        return self
 
     def add_sheet(self, name: str) -> Sheet:
         s = Sheet(name)
@@ -649,7 +673,8 @@ class Workbook:
             for sheet in self.sheets:
                 apply_house_style(sheet, theme)
                 problems += [f"{sheet.name}: {p}" for p in audit(sheet)]
-            if not any(s._equations for s in self.sheets):
+            if not self.modules and \
+                    not any(s._equations for s in self.sheets):
                 problems.append("no equation anywhere (Sheet.equation)")
             self.problems = problems
             for p in problems:
@@ -660,6 +685,9 @@ class Workbook:
             f.attrs["format"] = "ksheet"
             f.attrs["version"] = 1
             f.attrs["sheet_count"] = len(self.sheets)
+            if self.modules:
+                f.attrs["vba_project"] = json.dumps(
+                    {"modules": self.modules, "codenames": {}})
             for i, sheet in enumerate(self.sheets):
                 sheet._write(f, i, self.min_rows, self.min_cols)
         return path

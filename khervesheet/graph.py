@@ -985,6 +985,12 @@ class EmbeddedChart(QWidget):
         }
         if self._axis_props:
             d["axis_props"] = self._axis_props
+        if getattr(self, "_macro_name", None):
+            d["macro_name"] = self._macro_name
+        lim = {k: v for k, v in (getattr(self, "_macro_limits", None)
+                                 or {}).items() if v is not None}
+        if lim:
+            d["macro_limits"] = lim
         # Bar chart config.
         from .bar_options import DEFAULT_BAR_CONFIG
         if self._bar_config != DEFAULT_BAR_CONFIG:
@@ -1753,6 +1759,9 @@ class EmbeddedChart(QWidget):
                     chart._annotations.append(
                         {"type": "line", "artist": line,
                          "direction": dirn, "dragger": dl})
+        chart._macro_name = d.get("macro_name")
+        chart._macro_limits = d.get("macro_limits")
+        chart._keep_limits()
         chart._canvas.draw_idle()
         return chart
 
@@ -2086,6 +2095,11 @@ class EmbeddedChart(QWidget):
         self._time_x = True
 
     # ── Live data update ─────────────────────────────────────────────
+    def _keep_limits(self):
+        """Axis ends a macro fixed (Axes(xlValue).MaximumScale = …)."""
+        from .core.charts import set_limits
+        set_limits(self._ax, getattr(self, "_macro_limits", None) or {})
+
     def _on_data_changed(self, col: int):
         """Re-read source data and refresh the chart when a plotted
         column changes on the sheet."""
@@ -2123,6 +2137,7 @@ class EmbeddedChart(QWidget):
             if len(sx) and len(sy):
                 self._ax.update_datalim(np.column_stack([sx, sy]))
         self._ax.autoscale_view()
+        self._keep_limits()
         if is_time:
             self._apply_time_x()
         elif cat_labels is not None:

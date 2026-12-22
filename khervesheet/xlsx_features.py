@@ -29,6 +29,8 @@ def _rng(rule: dict) -> str:
 
 def _literal(v) -> str:
     """A rule value as an Excel formula operand."""
+    if isinstance(v, str) and v.startswith("="):
+        return v[1:]
     try:
         return repr(float(v)).removesuffix(".0")
     except (TypeError, ValueError):
@@ -87,6 +89,12 @@ def _dxf(rule: dict):
     return DifferentialStyle(fill=fill, font=font)
 
 
+_CELL_IS = {"gt": "greaterThan", "lt": "lessThan", "eq": "equal",
+            "ne": "notEqual", "ge": "greaterThanOrEqual",
+            "le": "lessThanOrEqual", "between": "between",
+            "notbetween": "notBetween"}
+
+
 def _xl_rule(rule: dict):
     """An openpyxl conditional-formatting rule for one of ours."""
     from openpyxl.formatting.rule import (
@@ -94,11 +102,13 @@ def _xl_rule(rule: dict):
     )
     t = rule.get("type")
     top_left = _a1(rule["r1"], rule["c1"])
-    if t in ("gt", "lt", "eq", "between"):
-        op = {"gt": "greaterThan", "lt": "lessThan", "eq": "equal",
-              "between": "between"}[t]
+    if t == "expr":
+        return Rule(type="expression", dxf=_dxf(rule),
+                    formula=[str(rule["v1"]).lstrip("=")])
+    if t in _CELL_IS:
+        op = _CELL_IS[t]
         vals = [_literal(rule.get("v1"))]
-        if t == "between":
+        if t in ("between", "notbetween"):
             vals.append(_literal(rule.get("v2")))
         d = _dxf(rule)
         return CellIsRule(operator=op, formula=vals, fill=d.fill,
@@ -113,6 +123,7 @@ def _xl_rule(rule: dict):
                     else "uniqueValues", dxf=_dxf(rule))
     if t in ("top", "bottom"):
         return Rule(type="top10", rank=int(rule.get("n") or 10),
+                    percent=bool(rule.get("percent")) or None,
                     bottom=(t == "bottom") or None, dxf=_dxf(rule))
     if t in ("above_avg", "below_avg"):
         return Rule(type="aboveAverage",
@@ -249,27 +260,34 @@ def _num(f):
     try:
         return float(f)
     except (TypeError, ValueError):
-        return str(f).strip('"').replace('""', '"')
+        f = str(f)
+        if not f.startswith('"'):
+            return "=" + f                  # a cell or a formula
+        return f.strip('"').replace('""', '"')
 
 
 def _our_rule(xr, rng: dict, palette):
     t = xr.type
     rule = dict(rng)
     if t == "cellIs":
-        op = {"greaterThan": "gt", "lessThan": "lt", "equal": "eq",
-              "between": "between"}.get(xr.operator)
+        op = {v: k for k, v in _CELL_IS.items()}.get(xr.operator)
         if op is None or not xr.formula:
             return None
         rule.update(type=op, v1=_num(xr.formula[0]))
-        if op == "between" and len(xr.formula) > 1:
+        if op in ("between", "notbetween") and len(xr.formula) > 1:
             rule["v2"] = _num(xr.formula[1])
+    elif t in ("expression", "containsBlanks", "notContainsBlanks",
+               "containsErrors", "notContainsErrors", "beginsWith",
+               "endsWith", "notContainsText") and xr.formula:
+        rule.update(type="expr", v1="=" + str(xr.formula[0]))
     elif t == "containsText":
         rule.update(type="text", v1=xr.text or "")
     elif t in ("duplicateValues", "uniqueValues"):
         rule["type"] = "dup" if t == "duplicateValues" else "unique"
     elif t == "top10":
         rule.update(type="bottom" if xr.bottom else "top",
-                    n=int(xr.rank or 10))
+                    n=int(xr.rank or 10), **(
+                        {"percent": True} if xr.percent else {}))
     elif t == "aboveAverage":
         rule["type"] = ("below_avg" if xr.aboveAverage is False
                         else "above_avg")

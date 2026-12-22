@@ -49,6 +49,15 @@ def format_number(value, decimals=3):
     return s
 
 
+def fixed_places(fmt):
+    """2 for the format "0.00", 0 for "0"; None for other formats."""
+    if fmt == "0":
+        return 0
+    if fmt and fmt.startswith("0.") and not fmt[2:].strip("0"):
+        return len(fmt) - 2
+    return None
+
+
 def format_value(raw: str, fmt: str) -> str:
     """Display-format a raw cell value according to the format string.
 
@@ -93,16 +102,9 @@ def format_value(raw: str, fmt: str) -> str:
         return raw
 
     # ── Number precisions ────────────────────────────────────────
-    if fmt == "0":
-        return f"{val:.0f}"
-    if fmt == "0.0":
-        return f"{val:.1f}"
-    if fmt == "0.00":
-        return f"{val:.2f}"
-    if fmt == "0.000":
-        return f"{val:.3f}"
-    if fmt == "0.0000":
-        return f"{val:.4f}"
+    places = fixed_places(fmt)
+    if places is not None:
+        return f"{val:.{places}f}"
 
     # ── Scientific (with precision) ──────────────────────────────
     if fmt == "Scientific" or fmt.startswith("Sci"):

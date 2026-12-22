@@ -112,6 +112,21 @@ def _gettickcount64(a, interp):
     return int((time.monotonic() - _START) * 1000)
 
 
+def _getsystemmetrics(a, interp):
+    """Screen sizes and the number of monitors (0 for the rest)."""
+    w, h, n = 1920, 1080, 1
+    try:
+        from PyQt5.QtGui import QGuiApplication
+        app = QGuiApplication.instance()
+        if app is not None:
+            size = app.primaryScreen().size()
+            w, h, n = size.width(), size.height(), len(app.screens())
+    except ImportError:
+        pass
+    return {0: w, 1: h, 16: w, 17: h, 61: w, 62: h, 78: w, 79: h,
+            80: n}.get(to_long(a[0]), 0)
+
+
 def _timegettime(a, interp):
     return _gettickcount(a, interp)
 
@@ -279,6 +294,7 @@ def _rtccallbyname(a, interp):
 
 _API = {
     "rtccallbyname": _rtccallbyname,
+    "getsystemmetrics": _getsystemmetrics,
     "gettickcount": _gettickcount, "gettickcount64": _gettickcount64,
     "timegettime": _timegettime, "sleep": _sleep,
     "queryperformancecounter": _qpc, "queryperformancefrequency": _qpf,

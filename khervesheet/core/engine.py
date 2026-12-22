@@ -31,14 +31,14 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 from .compiler import compile_formula, evaluate_cell
 from .functions import build_namespace, lower_names
-from .numbers import format_number, format_value, general_display
+from .numbers import fixed_places, format_number, format_value, general_display
 from .python import (  # noqa: F401 (is_python_source is re-exported)
     PY_MARKER, PyResult, badge_for, extract_refs, is_python_source,
     source_hash, strip_marker, value_to_block,
 )
 from .refs import XREF_PATTERN, parse_cell_refs
 from .refs import letter_to_col_index
-from . import tables
+from . import names, tables
 from .values import BLANK, CellValues
 
 Cell = Tuple[int, int]
@@ -70,7 +70,6 @@ def _range_bounds(cells: str, sheet: "Sheet"):
     return (min(c1, c2), min(r1, r2)), (max(c1, c2), max(r1, r2))
 
 
-_DECIMALS = {"0": 0, "0.0": 1, "0.00": 2, "0.000": 3, "0.0000": 4}
 
 
 class Sheet(CellValues):
@@ -232,7 +231,8 @@ class Sheet(CellValues):
         nf = self.cell_formats.get((row, col))
         if not nf:
             nf = self.column_formats.get(col, self.default_format)
-        return _DECIMALS.get(nf, 3)
+        places = fixed_places(nf)
+        return 3 if places is None else places
 
     def _apply_cell_number_format(self, text, row, col, exact=None):
         """Numbers show two decimals unless the cell or column says
@@ -468,6 +468,8 @@ class Workbook:
         #: Typing just below / right of a table makes it grow (Excel's
         #: AutoExpansion); off while cells are being moved.
         self.autoexpand = True
+        #: Defined names: lower-case name → (name, "=refers to").
+        self.defined_names: Dict[str, tuple] = {}
 
     # ── Python ───────────────────────────────────────────────────────
     def may_run(self, source: str) -> bool:
@@ -518,6 +520,16 @@ class Workbook:
 
     def sheet_names(self) -> List[str]:
         return [sheet.name for sheet in self.sheets]
+
+    def name_of_sheet(self, sheet) -> str:
+        return sheet.name
+
+    def names_changed(self) -> List[tuple]:
+        """After a defined name was added, changed or removed: work the
+        formulas that may use it out again."""
+        with self._collect() as changes:
+            names.refresh(self.sheets)
+        return changes
 
     # ── Excel tables ─────────────────────────────────────────────────
     def all_tables(self) -> list:
@@ -644,6 +656,7 @@ class Workbook:
         if other is not None and other is not sheet:
             raise ValueError(f"A sheet is already called {new!r}")
         sheet.name = new
+        names.rename_sheet(self.defined_names, old, new)
         with self._collect() as changes:
             self.refresh_cross_sheet()
         return changes

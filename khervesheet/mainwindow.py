@@ -171,6 +171,8 @@ class MainWindow(QMainWindow):
             self._layout_sync_wired = True
             self._undo_stack.indexChanged.connect(
                 lambda _i: self._workbook.sync_layout_tab())
+        from . import vba_events
+        vba_events.wire(self)
         for s in self._workbook.all_sheets():
             s._undo_stack = self._undo_stack
             self._apply_live_spell_to(s)
@@ -536,6 +538,8 @@ class MainWindow(QMainWindow):
         self._build_example_files_menu(examples_menu)
         # Python (=PY) science examples (examples/python/ folder).
         self._build_python_examples_menu(examples_menu)
+        # VBA macro examples (examples/macros/ folder).
+        self._build_macro_examples_menu(examples_menu)
         # Undergraduate exercises, grouped by UK year of study.
         self._build_exercises_menu(examples_menu)
         # Templates: rich .ksheet templates (examples/templates/<cat>/)
@@ -1189,6 +1193,21 @@ class MainWindow(QMainWindow):
                 label,
                 lambda _=False, p=path: self._open_example_file(p))
 
+    def _build_macro_examples_menu(self, parent_menu):
+        """'VBA Macro Examples': workbooks with macros to run and read."""
+        import os
+        base = self._examples_dir()
+        mdir = os.path.join(base, "macros") if base else ""
+        if not os.path.isdir(mdir):
+            return
+        sub = parent_menu.addMenu("VBA Macro Examples")
+        for fn in sorted(os.listdir(mdir)):
+            if fn.lower().endswith(".ksheet"):
+                sub.addAction(
+                    os.path.splitext(fn)[0],
+                    lambda _=False, p=os.path.join(mdir, fn):
+                    self._open_example_file(p))
+
     def _build_python_examples_menu(self, parent_menu):
         """Add a 'Python Examples' submenu listing =PY science .ksheet files.
 
@@ -1384,6 +1403,13 @@ class MainWindow(QMainWindow):
         self._open_path(path)
 
     def _save_file(self) -> bool:
+        from . import vba_events
+        if vba_events.run(self, "BeforeSave", cancel=True,
+                          args=lambda app, _n: [False]):
+            return False
+        return self._save_file_now()
+
+    def _save_file_now(self) -> bool:
         if self._current_file:
             low = self._current_file.lower()
             if low.endswith(".ksheet"):
@@ -1423,6 +1449,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Prompt to save unsaved changes before closing."""
+        from . import vba_events
+        if vba_events.run(self, "BeforeClose", cancel=True):
+            event.ignore()
+            return
         if not self._maybe_save_changes():
             event.ignore()
             return
@@ -1680,6 +1710,8 @@ class MainWindow(QMainWindow):
             if path.lower().endswith(".xlsm"):
                 from . import macros
                 macros.write_to_xlsm(self, path)
+                from . import macro_security
+                macro_security.saved(self, path)
             self._status_msg(f"Exported to {path}", 5000)
         except Exception as e:
             QMessageBox.warning(self, "Export Error", str(e))
@@ -1714,6 +1746,10 @@ class MainWindow(QMainWindow):
                 proj = macros.project(self)
                 if proj.modules:
                     f.attrs['vba_project'] = json.dumps(proj.to_dict())
+                if wb.defined_names:
+                    from .core.names import to_list
+                    f.attrs['defined_names'] = json.dumps(
+                        to_list(wb.defined_names))
                 # … and its Python modules (shared code, Python macros).
                 from . import python_macros
                 py_mods = python_macros.to_save(self)
@@ -1992,6 +2028,8 @@ class MainWindow(QMainWindow):
                         sg.attrs['fit_config'] = json.dumps(fit_cfg)
 
             self._status_msg(f"Saved to {path}", 5000)
+            from . import macro_security
+            macro_security.saved(self, path)
             # Auto-commit for version history.
             self._auto_commit(path)
         except Exception as e:
@@ -2072,6 +2110,11 @@ class MainWindow(QMainWindow):
                                        else vba_raw)))
                     except (ValueError, TypeError):
                         pass
+                from .core.names import from_list
+                nm = f.attrs.get('defined_names')
+                names = from_list(json.loads(
+                    nm.decode('utf-8') if isinstance(nm, bytes) else nm)
+                    if nm is not None else ())
                 py_raw = f.attrs.get('py_modules')
                 if py_raw is not None:
                     from . import python_macros
@@ -2102,6 +2145,7 @@ class MainWindow(QMainWindow):
 
                 # Create fresh workbook.
                 wb = WorkbookWidget()
+                wb.defined_names.update(names)
                 # Remove default sheets.
                 while wb.tabs.count():
                     w = wb.tabs.widget(0)
@@ -2572,6 +2616,7 @@ class MainWindow(QMainWindow):
                             sheet._fit_custom = dict(cfg["custom"])
 
                 wb.tabs.setCurrentIndex(0)
+                wb.show_tab_states()
                 self._replace_workbook(wb)
                 self._wire_undo_to_sheets()
                 self._workbook.tabs.currentChanged.connect(

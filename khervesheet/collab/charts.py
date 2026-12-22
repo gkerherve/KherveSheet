@@ -189,6 +189,8 @@ def chart_from_spec(sheet, spec: dict):
                 setter("log")
             except ValueError:
                 pass
+    from ..core.charts import set_limits
+    set_limits(ax, spec)
     ax.grid(bool(spec.get("grid")))
     from ..ai_charts import _apply_legend, _style_one_series
     for i, color in enumerate(colors):

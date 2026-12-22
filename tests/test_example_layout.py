@@ -46,6 +46,6 @@ def test_example_layout(path):
             if i > 0:       # the panel is required on the first sheet
                 found = [p for p in found if "explanation" not in p]
             problems += [f"sheet {i}: {p}" for p in found]
-    if not equations:
+    if not equations and os.sep + "macros" + os.sep not in path:
         problems.append("no equation")
     assert not problems, "\n".join(problems)

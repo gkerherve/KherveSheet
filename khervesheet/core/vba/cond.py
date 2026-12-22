@@ -216,6 +216,13 @@ def preprocess(source: str, module: str = "Module1",
             cont = body.endswith(" _") or body == "_"
             continue
         out.append("")
+        k = no                      # a directive that goes on (" _")
+        while _strip_comment(ln).rstrip().endswith(" _") and k < len(lines):
+            ln = _strip_comment(ln).rstrip()[:-1] + lines[k]
+            lines[k] = ""
+            k += 1
+        if k > no:
+            m = _DIRECTIVE.match(ln) or m
         word = re.sub(r"\s+", " ", m.group(1).lower())
         rest = _strip_comment(m.group(2)).strip()
         if word == "const":

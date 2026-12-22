@@ -460,6 +460,12 @@ def export_workbook(workbook_widget, path: str,
             pass
     layer.finish()
     if sheets_ws:
-        wb.active = 0
+        states = [getattr(s, "_tab_state", -1) for s, _ws in sheets_ws]
+        for (_s, ws), st in zip(sheets_ws, states):
+            if st != -1:
+                ws.sheet_state = "hidden" if st == 0 else "veryHidden"
+        wb.active = states.index(-1) if -1 in states else 0
+    from .core.names import into_openpyxl
+    into_openpyxl(workbook_widget.defined_names, wb)
     wb.save(path)
     xlsx_shapes.inject(path, drawings)

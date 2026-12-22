@@ -522,12 +522,12 @@ class DeleteRowsCmd(QUndoCommand):
         self.sheet = sheet
         # rows_data: sorted list of (row_index, [(col, text, formula), ...])
         self.rows_data = rows_data
-        from .tables_ui import shift_for, snapshot
-        if sheet._tables:
-            before = snapshot(sheet)
+        from .tables_ui import full_state, shift_for
+        before = full_state(sheet)
+        if before[0] or before[1]:
             for row_idx, _cells in reversed(rows_data):
                 shift_for(sheet, "row", row_idx, -1)
-            self._tables = (before, snapshot(sheet))
+            self._tables = (before, full_state(sheet))
         else:
             self._tables = None
 
@@ -1565,9 +1565,9 @@ class SheetWidget(CellValues, QWidget):
             nf = getattr(cf, 'number_format', None)
         if not nf:
             nf = self._col_formats.get(col, self._default_format)
-        # Map format string to decimal count.
-        fmt_map = {"0": 0, "0.0": 1, "0.00": 2, "0.000": 3, "0.0000": 4}
-        return fmt_map.get(nf, 3)  # default 3
+        from .core.numbers import fixed_places
+        places = fixed_places(nf)
+        return 3 if places is None else places
 
     def numeric_column(self, col: int) -> np.ndarray:
         """Return column data as a float array (NaN for non-numeric)."""
@@ -2151,6 +2151,10 @@ class SheetWidget(CellValues, QWidget):
             self._cell_formulas[(row, col)] = new_text
             self._register_deps(row, col, new_text)
             result = self._evaluate_formula(new_text, row, col, dec)
+            if result == "#NAME?":
+                from .macros import name_error
+                if name_error(self.window(), new_text):
+                    result = self._evaluate_formula(new_text, row, col, dec)
             display = str(result)
             # Apply per-cell number format to the computed result.
             display = self._apply_cell_number_format(
@@ -2791,7 +2795,9 @@ class SheetWidget(CellValues, QWidget):
 
     def _name_box_go(self):
         from .ribbon_home import goto_ref
-        if not goto_ref(self, self._cell_ref_label.text()):
+        from .names_ui import name_box
+        text = self._cell_ref_label.text()
+        if not goto_ref(self, text) and not name_box(self, text):
             r, c = self.table.currentRow(), self.table.currentColumn()
             self._cell_ref_label.setText(
                 f"{col_index_to_letter(c)}{r + 1}" if r >= 0 and c >= 0

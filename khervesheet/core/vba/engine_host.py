@@ -28,7 +28,6 @@ class EngineHost(Host):
         self.formats = {}          # (sheet, r, c) → dict
         self.widths = {}
         self.heights = {}
-        self.notes = {}
         self.messages = []
         self._msgbox = msgbox
         self._inputbox = inputbox
@@ -86,7 +85,17 @@ class EngineHost(Host):
         return None if v is BLANK else v
 
     def text(self, sheet, r, c):
-        return self._sheet(sheet).text(r, c)
+        text = self._sheet(sheet).text(r, c)
+        code = self.formats.get((sheet, r, c), {}).get(
+            "excel_number_format")
+        v = self.value(sheet, r, c) if code else None
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            from ..numbers import format_value
+            from ..xlsx import number_format_from_xl
+            ours = number_format_from_xl(code)
+            if ours:
+                return format_value(repr(v), ours)
+        return text
 
     def source(self, sheet, r, c):
         return self._sheet(sheet).source(r, c)
@@ -95,6 +104,8 @@ class EngineHost(Host):
         s = self._sheet(sheet)
         for r, c, text in cells:
             s.set_cell(r, c, text)
+        if self.on_change is not None:
+            self.on_change(sheet, cells)
 
     def used_extent(self, sheet):
         s = self._sheet(sheet)
@@ -128,8 +139,19 @@ class EngineHost(Host):
         for r, c in cells:
             self.formats.pop((sheet, r, c), None)
 
-    def set_note(self, sheet, r, c, text):
-        self.notes[(sheet, r, c)] = text
+    def store_of(self, sheet):
+        s = self._sheet(sheet)
+        if not hasattr(s, "_macro_store"):
+            s._macro_store = {}
+        return s._macro_store
+
+    def names(self):
+        return self.wb.defined_names
+
+    def set_names(self, names):
+        self.wb.defined_names.clear()
+        self.wb.defined_names.update(names)
+        self.wb.names_changed()
 
     def column_width(self, sheet, c):
         return self.widths.get((sheet, c), 8.43)
@@ -157,7 +179,10 @@ class EngineHost(Host):
         with self._quiet():
             self._move_cells(sheet, mapping)
         if axis:
+            from ..names import shift
             tables.shift(self._sheet(sheet)._tables, axis, at, n)
+            if shift(self.wb.defined_names, sheet, axis, at, n):
+                self.wb.names_changed()
             self.tables_changed(sheet)
 
     def insert_rows(self, sheet, r, n):

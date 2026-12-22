@@ -160,7 +160,6 @@ def plot_one(ax, x, y, label, plot_type):
         # Pie charts are drawn by pie_options.plot_pie;
         # _plot_one just returns a placeholder — the real draw
         # happens in _redraw_pie or from_dict.
-        from .pie_options import plot_pie
         result = plot_pie(ax, y, None, {}, plot_type)
         if result is not None:
             return result[0]  # list of Wedge patches
@@ -395,6 +394,16 @@ def _message(ax, text):
             transform=ax.transAxes, fontsize=10, color="#666666")
 
 
+def set_limits(ax, spec: dict):
+    """Fixed axis ends: ``xMin`` … ``yMax``, each optional."""
+    for a in "xy":
+        lo, hi = spec.get(a + "Min"), spec.get(a + "Max")
+        if lo is not None or hi is not None:
+            now = getattr(ax, f"get_{a}lim")()
+            getattr(ax, f"set_{a}lim")(now[0] if lo is None else lo,
+                                       now[1] if hi is None else hi)
+
+
 def draw_chart(fig, spec: dict, read: Callable[[str], Sequence],
                fits: Optional[list] = None):
     """Draw the chart *spec* on the matplotlib figure *fig*.
@@ -514,6 +523,8 @@ def draw_chart(fig, spec: dict, read: Callable[[str], Sequence],
                     getattr(ax, f"set_{axis}scale")("log")
                 except ValueError:
                     pass
+        if not is_3d:
+            set_limits(ax, spec)
         if spec.get("grid"):
             ax.grid(True, alpha=0.4)
     if spec.get("title"):
